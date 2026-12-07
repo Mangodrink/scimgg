@@ -489,10 +489,9 @@ export class GreatOlmEncounter implements Encounter {
 
     if (target.id === OLM_HEAD_ACTOR_ID) {
       const adjusted = style === 'range' ? damage : Math.floor(damage / 3);
-      // Outside the head phase the hit lands and heals back in full on the next tick. Its stat drains
-      // are still blocked here, which is a known gap: in game, drains on the head in the phase before
-      // the head phase carry into it (great-olm-open-questions.md).
-      if (this.phase !== 'head') return { kind: 'damage', damage: adjusted, blockStatDrains: true };
+      // HP is restored next tick before the head phase, but stat drains still land. P3
+      // keeps this actor into the head phase; a burrow/rise respawns it and resets drains.
+      // https://github.com/scimgg/scimgg/issues/83 (approved correction to open question 12).
       return { kind: 'damage', damage: adjusted };
     }
 

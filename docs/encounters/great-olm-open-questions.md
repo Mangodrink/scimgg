@@ -221,14 +221,13 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       presets put the head below that hit. The simulator does not guard against this, by choice: the
       head cannot die there in a normal fight.
 
-12. **Head stat drains before the head phase (to do)**: Olm's stat drains reset when it burrows
-    between phases (the fall and rise from P1 to P2 and P2 to P3), so they must be applied again
-    each phase. Olm does not burrow between P3 and the head phase, so drains on the head in P3 carry
-    into the head phase.
-    - *Implemented (incorrect)*: every player hit on the head before the head phase blocks its stat
-      drains (`blockStatDrains: true` in `resolvePlayerHitOnOlm`), so a Dragon warhammer, Elder maul
-      or Bandos godsword special on the head in P3 has no effect on the head phase.
-    - *To do*: let drains land on the head before the head phase. The burrow reset already holds in
-      the simulator, since every part is respawned at the rise; the head keeps its P3 actor into the
-      head phase (`enterHeadPhase` only changes the phase), so drains taken in P3 would then carry
-      over.
+12. **Head stat drains before the head phase (resolved)**: Valid, targetable head hits now allow
+    stat drains in P1-P3, independently of the next-tick HP restoration. Drains reset when Olm
+    burrows between P1/P2 and P2/P3 because the risen parts are new actors. P3 drains carry into
+    the head phase because the head actor is retained. Transition and unattackable hits still
+    do 0 and block drains. This implements the correction documented in this item's original
+    version ([e0248c2](https://github.com/scimgg/scimgg/blob/e0248c21347349d3c35722c18d131818bf1f2512/docs/encounters/great-olm-open-questions.md)),
+    approved in [#83](https://github.com/scimgg/scimgg/issues/83#issuecomment-7488646204).
+    Engine regression tests exercise a real Elder maul special, HP restoration, both burrow
+    boundaries, P3-to-head persistence and the unattackable window; these are synthetic tests
+    of the documented rule, not new gameplay observations.

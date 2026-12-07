@@ -79,3 +79,13 @@ one solo raid covering P1 and group raids of 2-5 players covering every phase). 
   - In `P1`/`P2` *(recordings, 16 transitions)*: Olm stops acting when the last claw dies; the head falls **4 ticks** later and the parts rise on the opposite wall (`east` ↔ `west`) **34 ticks** after the fall. They are unattackable for **6 ticks**, the rise animations start a tick after the rise, and the first head action comes **10 ticks** after the rise (48 after the death).
   - In `P3`, killing one hand cripples it for **34 ticks (20.4 s)** (`2/2` RuneLogs, `3/3` recordings); if the other hand is not killed within 34 ticks, the crippled hand revives at full HP ("The Great Olm regains control of its right claw!" / "...left claw!") and is unattackable for 6 ticks. Killing both within the window enters **Head Phase** ("The Great Olm is giving its all. This is its final stand."), with no pause in the action cycle.
   - Defeating the Head (`7554`) in Head Phase completes the encounter ("As the Great Olm collapses, the crystal blocking your exit has been shattered.").
+
+## Head stat drains
+
+Valid head hits can drain stats before the head phase even though their HP damage is restored
+on the next tick. P1/P2 burrow-and-rise resets drains through new part actors; P3 retains the
+head actor and its drains into the head phase. Transition and unattackable hits remain blocked.
+Source: the correction recorded in item 12 of great-olm-open-questions.md at e0248c2, approved
+in [#83](https://github.com/scimgg/scimgg/issues/83#issuecomment-7488646204). No new capture is
+claimed. Engine regression coverage is in specialsAndPhases.test.ts. This encounter-only change
+bumps great_olm replay version 1 to 2; the engine stays at 23 and old digest entries are retained.

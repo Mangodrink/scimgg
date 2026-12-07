@@ -3,6 +3,7 @@ import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { GameEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
+import type { WorldState } from '../../../core/WorldState';
 import { createOlmLeftClawActor, OLM_CLENCHED_CLAW_ATTACK_MESSAGE } from '../../../npcs/olm/actors';
 import {
   OLM_HEAD_ACTIVE_LOC_ID,
@@ -77,13 +78,13 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
         { target: headNpc, style: 'range', attackKind: 'range_arrow', damage: 60, accurate: true },
         fakeCtx,
       ),
-    ).toEqual({ kind: 'damage', damage: 60, blockStatDrains: true });
+    ).toEqual({ kind: 'damage', damage: 60 });
     expect(
       rules.resolveTargetHitDamage(
         { target: headNpc, style: 'magic', attackKind: 'magic_shadow', damage: 60, accurate: true },
         fakeCtx,
       ),
-    ).toEqual({ kind: 'damage', damage: 20, blockStatDrains: true });
+    ).toEqual({ kind: 'damage', damage: 20 });
 
     // Left Claw: full melee, 1/3 magic/ranged.
     expect(
@@ -552,6 +553,93 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
       }),
     );
     expect(messages.some((m) => m.text.includes('protected'))).toBe(false);
+  });
+
+  // Approved correction: https://github.com/scimgg/scimgg/issues/83
+  // Source: great-olm-open-questions.md item 12 at e0248c2. These are engine regression
+  // scenarios for the documented rule, not newly observed gameplay captures.
+  it.each([
+    '1',
+    '2',
+    '3',
+  ] as const)('preserves a real Elder maul head drain through HP healing and the P%s boundary', (phase) => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(2),
+      startPos: [38, 44],
+      objTypeLoader: createOlmTestObjTypeLoader(),
+      combatRandom: () => 0.1,
+      mechanics: {
+        olmStartPhase: phase,
+        olmSide: 'east',
+        olmAttacks: false,
+        infiniteHealth: true,
+        infiniteStamina: true,
+      },
+    });
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    const head = world.getNpc(OLM_HEAD_ACTOR_ID)!;
+    engine.setEquipment({ weapon: 21003 });
+    engine.queueSpecialAttackToggle();
+    engine.setAttackTarget(OLM_HEAD_ACTOR_ID);
+    for (let i = 0; i < 40 && (head.debuffs?.defenceDrain ?? 0) === 0; i++) engine.advanceTick([38, 44]);
+    expect(head.debuffs?.defenceDrain).toBeGreaterThan(0);
+    const drain = head.debuffs?.defenceDrain;
+    expect(head.vitals.hp).toBeLessThan(head.vitals.maxHp);
+    engine.setAttackTarget(null);
+    engine.advanceTick([38, 44]);
+    expect(head.vitals.hp).toBe(head.vitals.maxHp);
+    expect(head.debuffs?.defenceDrain).toBe(drain);
+
+    // Lower claw HP only to shorten the setup; defeat and phase progression still run
+    // through actual player attacks and the engine's normal NPC death handling.
+    const right = world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)!;
+    right.vitals.hp = 1;
+    engine.setEquipment({ weapon: 27275, head: 21018, body: 21021, legs: 21024, amulet: 12002 });
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_RIGHT_CLAW_ACTOR_ID);
+    for (let i = 0; i < 100 && world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)?.alive; i++) engine.advanceTick([37, 48]);
+    expect(world.getNpc(OLM_RIGHT_CLAW_ACTOR_ID)).toBeNull();
+    world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!.vitals.hp = 1;
+    engine.setEquipment(LANCE_GEAR);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    for (let i = 0; i < 100 && olmState(engine).phase === Number(phase) && olmState(engine).transitionTicks === 0; i++)
+      engine.advanceTick([37, 40]);
+    engine.setAttackTarget(null);
+    if (phase === '3') {
+      expect(olmState(engine).phase).toBe('head');
+      expect(world.getNpc(OLM_HEAD_ACTOR_ID)).toBe(head);
+      expect(head.debuffs?.defenceDrain).toBe(drain);
+    } else {
+      expect(olmState(engine).transitionTicks).toBeGreaterThan(0);
+      const rules = (Reflect.get(engine, 'encounter') as GreatOlmEncounter).getEngineRules();
+      expect(
+        rules.resolveTargetHitDamage?.(
+          { target: head, style: 'melee', attackKind: 'melee_crush', damage: 60, accurate: true },
+          { tick: world.tick } as never,
+        ),
+      ).toEqual({ kind: 'damage', damage: 0, blockStatDrains: true });
+      for (let i = 0; i < 60 && olmState(engine).transitionTicks > 0; i++) engine.advanceTick([33, 44]);
+      const risen = world.getNpc(OLM_HEAD_ACTOR_ID)!;
+      expect(olmState(engine).phase).toBe(Number(phase) + 1);
+      expect(risen).not.toBe(head);
+      expect(risen.debuffs?.defenceDrain ?? 0).toBe(0);
+    }
+  });
+
+  it('blocks stat drains on the head until its targetable tick', () => {
+    const encounter = new GreatOlmEncounter(1);
+    const head = encounter.createNpcs().find((n) => n.id === OLM_HEAD_ACTOR_ID)!;
+    head.targetableFromTick = 46;
+    const hit = { target: head, style: 'melee', attackKind: 'melee_crush', damage: 60, accurate: true } as const;
+    expect(encounter.getEngineRules().resolveTargetHitDamage?.(hit, { tick: 45 } as never)).toEqual({
+      kind: 'damage',
+      damage: 0,
+      blockStatDrains: true,
+    });
+    expect(encounter.getEngineRules().resolveTargetHitDamage?.(hit, { tick: 46 } as never)).toEqual({
+      kind: 'damage',
+      damage: 20,
+    });
   });
 
   it('revives a P3 claw after 34 ticks at full HP, unattackable for 6 more, then advances to Head Phase and Victory', () => {

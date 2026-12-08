@@ -211,6 +211,109 @@ describe('useTileMarkers', () => {
   });
 });
 
+describe('useTileMarkers with several packs on', () => {
+  // Listed in this order for yama_p3, and they share two tiles.
+  const FIRST = 'yama_p3_donofly';
+  const SECOND = 'yama_p3_no_fly';
+
+  beforeEach(() => {
+    clearTileMarkerStorage();
+  });
+
+  afterEach(() => {
+    clearTileMarkerStorage();
+  });
+
+  function packs() {
+    const first = getPresetById(FIRST);
+    const second = getPresetById(SECOND);
+    if (!first || !second) throw new Error('Yama packs missing');
+    const ids = getPresetsForEncounter('yama_p3').map((p) => p.id);
+    expect(ids.indexOf(FIRST)).toBeLessThan(ids.indexOf(SECOND));
+    const firstTiles = new Set(first.markers.map((m) => `${m.x},${m.y}`));
+    const shared = second.markers.filter((m) => firstTiles.has(`${m.x},${m.y}`));
+    expect(shared.length).toBeGreaterThan(0);
+    return { first, second, shared };
+  }
+
+  it('keeps the first pack on when a second is switched on, and remembers both', () => {
+    const { result, unmount } = renderHook(() => useTileMarkers('yama_p3'));
+    act(() => {
+      result.current.togglePreset(FIRST);
+    });
+    act(() => {
+      result.current.togglePreset(SECOND);
+    });
+    expect(result.current.activePresetIds).toEqual([FIRST, SECOND]);
+    unmount();
+
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}').presetOverrides).toEqual({
+      yama_p3: { [FIRST]: true, [SECOND]: true },
+    });
+    const reloaded = renderHook(() => useTileMarkers('yama_p3'));
+    expect(reloaded.result.current.activePresetIds).toEqual([FIRST, SECOND]);
+  });
+
+  it('draws a tile two packs share once, from the pack listed first, under the user marker', () => {
+    const { first, second, shared } = packs();
+    const { result } = renderHook(() => useTileMarkers('yama_p3'));
+    act(() => {
+      result.current.togglePreset(SECOND);
+      result.current.togglePreset(FIRST);
+    });
+
+    const effective = result.current.effectiveMarkers;
+    const keys = effective.map((m) => `${m.x},${m.y}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(effective).toHaveLength(first.markers.length + second.markers.length - shared.length);
+    for (const tile of shared) {
+      expect(effective.find((m) => m.x === tile.x && m.y === tile.y)).toBe(
+        first.markers.find((m) => m.x === tile.x && m.y === tile.y),
+      );
+    }
+
+    const [userTile] = shared;
+    act(() => {
+      result.current.addMarker(userTile.x, userTile.y);
+      result.current.updateMarkerColor(userTile.x, userTile.y, '#ff00ff', 0.8, 0);
+    });
+    const atUserTile = result.current.effectiveMarkers.filter((m) => m.x === userTile.x && m.y === userTile.y);
+    expect(atUserTile).toEqual([expect.objectContaining({ color: '#ff00ff', opacity: 0.8 })]);
+  });
+
+  // The single-select build wrote every sibling off explicitly beside the chosen pack.
+  it('loads a choice saved by the single-select build unchanged', () => {
+    const ids = getPresetsForEncounter('yama_p3').map((p) => p.id);
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        presetOverrides: { yama_p3: Object.fromEntries(ids.map((id) => [id, id === FIRST])) },
+      }),
+    );
+
+    const { result } = renderHook(() => useTileMarkers('yama_p3'));
+    expect(result.current.activePresetIds).toEqual([FIRST]);
+
+    act(() => {
+      result.current.togglePreset(SECOND);
+    });
+    expect(result.current.activePresetIds).toEqual([FIRST, SECOND]);
+  });
+
+  it('switches every pack off from the clear-all path', () => {
+    const { result } = renderHook(() => useTileMarkers('yama_p3'));
+    act(() => {
+      result.current.togglePreset(FIRST);
+      result.current.togglePreset(SECOND);
+    });
+    act(() => {
+      result.current.deactivateAllPresets(getPresetsForEncounter('yama_p3').map((p) => p.id));
+    });
+    expect(result.current.activePresetIds).toEqual([]);
+    expect(result.current.effectiveMarkers).toEqual([]);
+  });
+});
+
 describe('useTileMarkers retired Zuk data', () => {
   const zukTile = { x: 30, y: 30, color: '#111111', opacity: 0.5, label: 'zuk' };
   const infernoSameTile = { x: 30, y: 30, color: '#222222', opacity: 0.6, label: 'inferno' };

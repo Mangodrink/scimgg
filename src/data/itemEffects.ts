@@ -68,6 +68,8 @@ export type EffectOp =
   /** Suspends natural decay of these skills' boosts; see `expireStatDecayLocks`. */
   | { readonly op: 'divine_decay_lock'; readonly stats: readonly CombatSkill[]; readonly durationTicks: number }
   | { op: 'apply_timed_effect'; effectType: TimedEffectType; durationTicks: number }
+  /** Prayer enhance (+): timed prayer restoration scheduled from base Prayer (`prayerEnhanceSchedule`). */
+  | { readonly op: 'prayer_enhance' }
   | {
       readonly op: 'overload';
       readonly percent: number;
@@ -110,6 +112,8 @@ export const STAT_RESTORE_FORMULAS = {
   super_restore: { percent: 0.25, flat: 8 },
   // https://oldschool.runescape.wiki/w/Sanfew_serum?oldid=15236706
   sanfew: { percent: 0.3, flat: 4 },
+  // https://oldschool.runescape.wiki/w/Revitalisation_(%2B)?oldid=15188129
+  revitalisation_plus: { percent: 0.3, flat: 11 },
 } as const;
 
 export type StatRestoreFormula = keyof typeof STAT_RESTORE_FORMULAS;
@@ -188,6 +192,29 @@ export function doseChainByStep(
     track,
     delayTicks,
     effectsFn,
+  );
+}
+
+/**
+ * A Chambers of Xeric potion's doses, 4 down to 1. Raid potions are mixed in gourd vials, which
+ * "automatically break upon drinking the last dose"
+ * (https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies?oldid=15410559, "Herblore"), so
+ * the last dose leaves nothing behind.
+ */
+function gourdDoseChain(
+  ids: readonly [number, number, number, number],
+  effectsFn: () => EffectOp[],
+): Record<number, ItemActionDef> {
+  return Object.fromEntries(
+    ids.map((id, index): [number, ItemActionDef] => [
+      id,
+      {
+        track: 'potion',
+        delayTicks: 3,
+        consume: index === ids.length - 1 ? { type: 'remove' } : { type: 'replace', withId: ids[index + 1] },
+        effects: effectsFn(),
+      },
+    ]),
   );
 }
 
@@ -345,6 +372,36 @@ export const ITEM_ACTIONS: Readonly<Record<number, ItemActionDef>> = {
     51,
   ),
 
+  // The other strong Chambers of Xeric potions. Ids (4..1 doses) are each page's infobox, matching
+  // RuneLite gameval `ItemID.RAIDS_VIAL_*_STRONG_4.._1` at e521e5a965e291ccaffd8be0439ed25dea3cf0d9.
+  //
+  // Revitalisation (+) (20960..20957): restores each drained stat and Prayer by 11 + 30% of its base
+  // level, not Hitpoints (https://oldschool.runescape.wiki/w/Revitalisation_(%2B)?oldid=15188129;
+  // https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Potions?oldid=15366366 "except for hitpoints").
+  ...gourdDoseChain([20960, 20959, 20958, 20957], () => [
+    { op: 'restore_all_stats', formula: 'revitalisation_plus' },
+    { op: 'restore_prayer_formula', formula: 'revitalisation_plus' },
+  ]),
+
+  // Prayer enhance (+) (20972..20969): see `prayerEnhanceSchedule` for the restore formula and the
+  // 290 s / 275 s duration notes. A dose drunk while one is running restarts it from the new dose
+  // (RuneLite `TimersAndBuffsPlugin` restarts its timer on every drink); the page does not say.
+  ...gourdDoseChain([20972, 20971, 20970, 20969], () => [{ op: 'prayer_enhance' }]),
+
+  // Xeric's aid (+) (20984..20981): heals floor(15% HP) + 5 above max, boosts Defence floor(20%) + 5,
+  // and lowers Attack, Strength, Magic and Ranged by floor(10%) + 4
+  // (https://oldschool.runescape.wiki/w/Xeric%27s_aid_(%2B)?oldid=15188135). The page does not say
+  // which level the drains scale from; like the Saradomin brew above they use the CURRENT level,
+  // as RuneLite's `SaradominBrew(0.15, 0.2, 0.1, 5, 4)` for these ids does (`BoostedStatBoost`).
+  ...gourdDoseChain([20984, 20983, 20982, 20981], () => [
+    { op: 'overheal_formula', scaleStat: 'hitpoints', percent: 0.15, flat: 5 },
+    { op: 'boost_formula', stat: 'defence', scaleStat: 'defence', percent: 0.2, flat: 5 },
+    { op: 'drain_formula', stat: 'attack', percent: 0.1, flat: 4 },
+    { op: 'drain_formula', stat: 'strength', percent: 0.1, flat: 4 },
+    { op: 'drain_formula', stat: 'magic', percent: 0.1, flat: 4 },
+    { op: 'drain_formula', stat: 'ranged', percent: 0.1, flat: 4 },
+  ]),
+
   // https://oldschool.runescape.wiki/w/Forgotten_brew?oldid=15191164: Magic and Prayer from BASE
   // levels; Attack, Strength and Defence drained from each one's CURRENT level.
   ...doseChainByStep(27629, 3, 229, 'potion', 3, () => [
@@ -468,6 +525,7 @@ const PREPOT_EFFECT_OPS: ReadonlySet<EffectOp['op']> = new Set([
   'divine_decay_lock',
   'saturated_heart',
   'apply_timed_effect',
+  'prayer_enhance',
   'overload',
   'cure_poison',
   'cure_venom',

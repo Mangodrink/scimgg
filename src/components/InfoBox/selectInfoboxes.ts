@@ -69,6 +69,21 @@ export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettin
     });
   }
 
+  const prayerEnhanceTicksRemaining = state.prayerEnhanceTicksRemaining ?? 0;
+
+  if (prayerEnhanceTicksRemaining > 0) {
+    const prayerEnhanceTimeText = formatTicksToClock(prayerEnhanceTicksRemaining);
+    infoboxes.push({
+      id: 'prayer-enhance-plus',
+      itemId: INFOBOX_ITEM_IDS.prayerEnhancePlus,
+      text: prayerEnhanceTimeText,
+      ticksRemaining: prayerEnhanceTicksRemaining,
+      sampledAtTick: state.currentTick,
+      tooltipTitle: 'Prayer enhance (+)',
+      tooltipDetail: `Restoring prayer (${prayerEnhanceTimeText} remaining)`,
+    });
+  }
+
   const ticksRemaining = saturatedHeartTicksRemaining(state.combatTimers);
 
   if (ticksRemaining > 0) {

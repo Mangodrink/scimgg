@@ -365,6 +365,8 @@ export interface SimulationState {
   soulreaperStacks?: number;
   /** Remaining ticks on an active Overload (+) timer; absent when inactive. */
   overloadTicksRemaining?: number;
+  /** Remaining ticks on an active Prayer enhance (+) timer; absent when inactive. */
+  prayerEnhanceTicksRemaining?: number;
   combatTimers: CombatTimers;
   inventory: Inventory;
   groundItems: readonly GroundItem[];

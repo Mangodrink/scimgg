@@ -1297,8 +1297,9 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
   pluginOption('tileMarkers', 'Tile Markers', 'Presets', {
     resultTitle: 'Tile marker presets',
-    description: 'Ready-made tile markers for the current encounter, each with a switch and an export.',
-    keywords: ['tile presets', 'encounter tiles', 'safespot tiles', 'premade markers', 'export preset'],
+    description:
+      'Ready-made tile markers for the current encounter, any number at once, each with a switch and an export.',
+    keywords: ['tile presets', 'tile packs', 'encounter tiles', 'safespot tiles', 'premade markers', 'export preset'],
     availability: 'Encounters with presets',
     whenUnavailable: { reason: 'Available in encounters that have presets.' },
   }),

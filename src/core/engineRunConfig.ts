@@ -75,7 +75,10 @@ export interface EngineRunBootstrap {
 // Version 22: Healing Blade restores from the uncapped roll on the swing tick, and its roll on a
 // bee swarm is always the special's maximum. Version 21 plays back only.
 // Version 23: Scythe swings can divide their hits among multiple NPCs. Version 22 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 23;
+// Version 24: Revitalisation (+), Prayer enhance (+) (a new timed prayer restore) and Xeric's aid (+)
+// take effect when drunk, and their last dose leaves no vial; an imported setup could already carry
+// these ids, which did nothing before. Overload (+) is unchanged. Version 23 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 24;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

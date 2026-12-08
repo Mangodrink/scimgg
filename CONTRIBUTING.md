@@ -183,7 +183,9 @@ Tile packs are the RuneLite ground-marker layouts a player can switch on from th
 plugin. They all live in [`src/data/tilePackPresets.ts`](./src/data/tilePackPresets.ts):
 
 1. Declare a `TilePackPreset` constant and add it to its encounter's list (`YAMA_P3_PRESETS`,
-   `ZUK_PRESETS`), or pass it to `registerPresets` for an encounter that has none yet.
+   `ZUK_PRESETS`), or pass it to `registerPresets` for an encounter that has none yet. Players can
+   switch on several packs at once; where two of them mark the same tile, the pack listed first
+   draws it (a player's own marker beats both).
 2. Fill in its fields:
    - `id`: unique and permanent. Saved pack toggles are keyed by it, so never rename one.
    - `name` and `description`: what the player sees in the pack list. American spelling, no

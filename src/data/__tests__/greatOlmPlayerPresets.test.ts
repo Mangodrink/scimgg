@@ -27,11 +27,15 @@ function inventoryNames(key: OlmKey, slots: readonly number[]): (string | undefi
 const ZIG_ZAG = [0, 4, 1, 5, 2, 6, 3, 7] as const;
 const ROWS_3_4 = ZIG_ZAG.map((slot) => slot + 8);
 
-const BREW = 6685;
-const RESTORE = 3024;
+const SARADOMIN_BREW = 6685;
+const SUPER_RESTORE = 3024;
+const XERICS_AID = 20984;
+const REVITALISATION = 20960;
+const PRAYER_ENHANCE = 20972;
 const SANFEW = 10925;
 const OVERLOAD = 20996;
 const STAMINA = 12625;
+const BOOST_POTIONS = [OVERLOAD, STAMINA, PRAYER_ENHANCE];
 
 describe('Great Olm loadout presets', () => {
   it('offers the four sets, Max (Sanguinesti) first, then the fallback', () => {
@@ -87,7 +91,18 @@ describe('Great Olm loadout presets', () => {
     expect(equipment.weapon).toBe(magic);
     expect(carried).toContain(melee);
     expect(carried).toContain(ranged);
-    for (const supply of [OVERLOAD, STAMINA, SANFEW, BREW, RESTORE]) expect(carried).toContain(supply);
+    for (const supply of [...BOOST_POTIONS, SANFEW, XERICS_AID, REVITALISATION]) expect(carried).toContain(supply);
+  });
+
+  // By Olm the raid's own potions have taken the outside brews' and restores' place.
+  it.each(OLM_KEYS)('%s carries the Chambers of Xeric potions as cataloged potions', (key) => {
+    const carried = preset(key).inventory.map((item) => item?.id);
+    expect(carried).not.toContain(SARADOMIN_BREW);
+    expect(carried).not.toContain(SUPER_RESTORE);
+    expect(carried.filter((id) => id === PRAYER_ENHANCE)).toHaveLength(1);
+    expect(findInventoryItem(XERICS_AID)).toMatchObject({ name: "Xeric's aid (+)(4)", category: 'potions' });
+    expect(findInventoryItem(REVITALISATION)).toMatchObject({ name: 'Revitalisation (+)(4)', category: 'potions' });
+    expect(findInventoryItem(PRAYER_ENHANCE)).toMatchObject({ name: 'Prayer enhance (+)(4)', category: 'potions' });
   });
 
   it('lays out both Max sets as a melee switch, a ranged switch and the Elder maul', () => {
@@ -187,10 +202,13 @@ describe('Great Olm loadout presets', () => {
 
     const indexesOf = (id: number) => ids.flatMap((item, index) => (item === id ? [index] : []));
     // A brew past the restore count may only overflow into the bottom row, beside the utilities.
-    for (const index of indexesOf(BREW)) expect(index % 4 < 2 || index === 26, `${key} brew at ${index}`).toBe(true);
-    for (const index of [...indexesOf(RESTORE), ...indexesOf(SANFEW)]) {
-      expect(index % 4, `${key} restore at ${index}`).toBeGreaterThanOrEqual(2);
-    }
+    const brews = indexesOf(XERICS_AID);
+    const restores = [...indexesOf(REVITALISATION), ...indexesOf(SANFEW)];
+    for (const index of brews) expect(index % 4 < 2 || index === 26, `${key} brew at ${index}`).toBe(true);
+    for (const index of restores) expect(index % 4, `${key} restore at ${index}`).toBeGreaterThanOrEqual(2);
+    // Boost potions come first, so the Prayer enhance sits with the overload and stamina potion.
+    const lastBoost = Math.max(...BOOST_POTIONS.flatMap(indexesOf));
+    expect(lastBoost, `${key} boost potions before brews and restores`).toBeLessThan(Math.min(...brews, ...restores));
   });
 });
 

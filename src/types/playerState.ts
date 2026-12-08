@@ -112,7 +112,13 @@ export function createDefaultPoisonState(): PoisonState {
   return { poisonVarp: 0, poisonTickCounter: POISON_TICK_INTERVAL, startedTick: null };
 }
 
-export type EffectType = 'saturated_heart' | 'delayed_heal' | 'overload' | 'preserve' | TimedEffectType;
+export type EffectType =
+  | 'saturated_heart'
+  | 'delayed_heal'
+  | 'overload'
+  | 'prayer_enhance'
+  | 'preserve'
+  | TimedEffectType;
 
 export type TimedEffectType = 'stamina' | 'prayer_regeneration';
 
@@ -151,14 +157,25 @@ export interface OverloadEffectTimer extends EffectTimerBase {
   };
 }
 
+/**
+ * Prayer enhance (+): one prayer point every `intervalTicks`, the last on the tick the timer runs
+ * out, so `tickDuration` is the restore count times the interval (`prayerEnhanceSchedule`).
+ */
+export interface PrayerEnhanceEffectTimer extends EffectTimerBase {
+  type: 'prayer_enhance';
+  data: {
+    intervalTicks: number;
+  };
+}
+
 export interface StatusEffectTimer extends EffectTimerBase {
-  type: Exclude<EffectType, 'delayed_heal' | 'overload'>;
+  type: Exclude<EffectType, 'delayed_heal' | 'overload' | 'prayer_enhance'>;
   /** Stamina extended by the ring of endurance; cleared when ring removal halves the remaining time. */
   ringExtended?: boolean;
   data?: undefined;
 }
 
-export type EffectTimer = DelayedHealEffectTimer | OverloadEffectTimer | StatusEffectTimer;
+export type EffectTimer = DelayedHealEffectTimer | OverloadEffectTimer | PrayerEnhanceEffectTimer | StatusEffectTimer;
 
 /** The skills whose boosts naturally decay, and which decay locks cover. */
 export const COMBAT_SKILLS = ['attack', 'strength', 'defence', 'ranged', 'magic'] as const;

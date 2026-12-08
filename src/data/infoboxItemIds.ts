@@ -17,4 +17,9 @@ export const INFOBOX_ITEM_IDS = {
   surgePotion: 30875,
   /** Overload (+)(4) — matches RuneLite's GameTimer.OVERLOAD icon in CoX. */
   overloadPlus: 20996,
+  /**
+   * Prayer enhance (+)(4), the potion this sim offers. RuneLite's GameTimer.PRAYER_ENHANCE paints
+   * the weak (-)(4) for every tier.
+   */
+  prayerEnhancePlus: 20972,
 } as const;

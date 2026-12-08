@@ -3593,6 +3593,7 @@ export class SimulationEngine {
       if (
         itemRules?.blockPrayerRestore &&
         (effect.op === 'restore_prayer_formula' ||
+          effect.op === 'prayer_enhance' ||
           (effect.op === 'apply_timed_effect' && effect.effectType === 'prayer_regeneration'))
       )
         return false;
@@ -3858,6 +3859,18 @@ export class SimulationEngine {
         continue;
       }
       const nextTicksRemaining = effect.ticksRemaining - 1;
+
+      // Ahead of the expiry check: the last of a prayer enhance's restores lands on its expiry tick.
+      if (
+        effect.type === 'prayer_enhance' &&
+        player.alive &&
+        (effect.tickDuration - nextTicksRemaining) % effect.data.intervalTicks === 0
+      ) {
+        player.prayerState = {
+          ...player.prayerState,
+          points: Math.min(player.prayerState.maxPoints, player.prayerState.points + 1),
+        };
+      }
 
       if (nextTicksRemaining <= 0) {
         // A delayed heal that comes due on the tick a queued hit killed the player must not

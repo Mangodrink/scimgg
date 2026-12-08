@@ -1779,6 +1779,13 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
     // monsters, lockpick). Every set wears magic: solo players take the mage hand down first
     // ("Great Olm" section), and the default set plays the beginner 3:0 mage hand and 4:1 melee hand
     // methods that section recommends.
+    //
+    // Supplies are the raid's own strong potions, which by Olm replace the column's outside ones: each
+    // Saradomin brew is a Xeric's aid (+) and each super restore a Revitalisation (+), the same roles
+    // with larger effects, and one restore gives its slot to a Prayer enhance (+), which restores
+    // prayer over its duration ("Great Olm": "each player should have at least one overload, one prayer
+    // enhance, 2-3 restores and 6-7 brews"). The Prayer enhance follows the other boost potions; the
+    // Sanfew serum stays, as the column brings it.
     max_sang_tbow: {
       // CoX Strategies, "Setups" table, "Max" column, with the Sanguinesti staff (Equipment, Magic
       // tab, weapon row 3; "Great Olm Right Claw" table) for its Tumeken's shadow: a 4-tick staff for
@@ -1819,13 +1826,13 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         { id: 21003 }, // Elder maul (two-handed)
         { id: 20996 }, // Overload (+)(4)
         { id: 12625 }, // Stamina potion(4)
+        { id: 20972 }, // Prayer enhance (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
         { id: 10925 }, // Sanfew serum(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
         { id: 25818 }, // Book of the dead
         { id: 27281 }, // Divine rune pouch
       ]),
@@ -1874,14 +1881,14 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         { id: 20996 }, // Overload (+)(4)
         { id: 21003 }, // Elder maul (two-handed)
         { id: 12625 }, // Stamina potion(4)
-        { id: 3024 }, // Super restore(4)
+        { id: 20972 }, // Prayer enhance (+)(4)
         { id: 10925 }, // Sanfew serum(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
         { id: 25818 }, // Book of the dead
         { id: 27281 }, // Divine rune pouch
       ]),
@@ -1928,18 +1935,18 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         { id: 23975 }, // Crystal body
         { id: 23971 }, // Crystal helm
         null, // Free: the off-hand drops here when a two-handed weapon is equipped
-        { id: 10925 }, // Sanfew serum(4)
+        { id: 20972 }, // Prayer enhance (+)(4)
         { id: 11804 }, // Bandos godsword (two-handed)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 10925 }, // Sanfew serum(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
         { id: 27281 }, // Divine rune pouch
       ]),
       supplies: {
@@ -1982,23 +1989,23 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         { id: 12625 }, // Stamina potion(4)
         { id: 9185 }, // Rune crossbow
         { id: 10499 }, // Ava's accumulator
+        { id: 20972 }, // Prayer enhance (+)(4)
         { id: 10925 }, // Sanfew serum(4)
-        { id: 3024 }, // Super restore(4)
         { id: 2503 }, // Black d'hide body
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
         { id: 11804 }, // Bandos godsword (two-handed)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 3024 }, // Super restore(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
-        { id: 6685 }, // Saradomin brew(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20960 }, // Revitalisation (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
+        { id: 20984 }, // Xeric's aid (+)(4)
         { id: 12791 }, // Rune pouch
       ]),
       supplies: {

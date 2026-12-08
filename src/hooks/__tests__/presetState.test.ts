@@ -36,44 +36,36 @@ describe('presetChoicesFor', () => {
 });
 
 describe('togglePresetOverrides', () => {
-  it('multi leaves the other presets alone', () => {
-    expect(togglePresetOverrides({}, KIND, PRESETS, 'b', 'multi')).toEqual({ [KIND]: { b: true } });
+  it('leaves the other presets alone, so several stay on together', () => {
+    const once = togglePresetOverrides({}, KIND, PRESETS, 'b');
+    expect(once).toEqual({ [KIND]: { b: true } });
+    const twice = togglePresetOverrides(once, KIND, PRESETS, 'c');
+    expect(twice).toEqual({ [KIND]: { b: true, c: true } });
+    expect(resolveActivePresetIds(PRESETS, presetChoicesFor(twice, KIND))).toEqual(['a', 'b', 'c']);
   });
 
-  it('single switches the other presets in scope off explicitly', () => {
-    // 'a' must be recorded false, not merely absent, or its defaultActive
-    // would switch it straight back on.
-    expect(togglePresetOverrides({}, KIND, PRESETS, 'b', 'single')).toEqual({
-      [KIND]: { a: false, b: true, c: false },
-    });
-  });
-
-  it('single does not touch presets outside the scope it was given', () => {
-    const overrides = { [KIND]: { zuk_pack: true } };
-    expect(togglePresetOverrides(overrides, KIND, PRESETS, 'b', 'single')).toEqual({
-      [KIND]: { zuk_pack: true, a: false, b: true, c: false },
-    });
-  });
-
-  it('switching off never reactivates siblings under single', () => {
-    const overrides = { [KIND]: { a: false, b: true, c: false } };
-    expect(togglePresetOverrides(overrides, KIND, PRESETS, 'b', 'single')).toEqual({
-      [KIND]: { a: false, b: false, c: false },
-    });
+  it('switches one preset off without touching the others', () => {
+    const overrides = { [KIND]: { a: false, b: true, c: true } };
+    expect(togglePresetOverrides(overrides, KIND, PRESETS, 'b')).toEqual({ [KIND]: { a: false, b: false, c: true } });
   });
 
   it('turns a defaultActive preset off on first toggle', () => {
-    expect(togglePresetOverrides({}, KIND, PRESETS, 'a', 'multi')).toEqual({ [KIND]: { a: false } });
+    expect(togglePresetOverrides({}, KIND, PRESETS, 'a')).toEqual({ [KIND]: { a: false } });
+  });
+
+  it('ignores an id outside the scope it was given', () => {
+    const overrides = { [KIND]: { b: true } };
+    expect(togglePresetOverrides(overrides, KIND, PRESETS, 'missing')).toBe(overrides);
   });
 
   it('keeps each encounter kind that shares a preset id on its own choice', () => {
     // Yama's contracts are offered the base fight's packs, so the same ids
     // recur across kinds; a choice made on one must not follow the user.
-    const base = togglePresetOverrides({}, 'yama_p3', PRESETS, 'b', 'single');
-    const contract = togglePresetOverrides(base, 'yama_p3_glyphic', PRESETS, 'c', 'single');
+    const base = togglePresetOverrides({}, 'yama_p3', PRESETS, 'b');
+    const contract = togglePresetOverrides(base, 'yama_p3_glyphic', PRESETS, 'c');
 
-    expect(resolveActivePresetIds(PRESETS, presetChoicesFor(contract, 'yama_p3'))).toEqual(['b']);
-    expect(resolveActivePresetIds(PRESETS, presetChoicesFor(contract, 'yama_p3_glyphic'))).toEqual(['c']);
+    expect(resolveActivePresetIds(PRESETS, presetChoicesFor(contract, 'yama_p3'))).toEqual(['a', 'b']);
+    expect(resolveActivePresetIds(PRESETS, presetChoicesFor(contract, 'yama_p3_glyphic'))).toEqual(['a', 'c']);
   });
 });
 

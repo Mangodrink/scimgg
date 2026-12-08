@@ -5,7 +5,7 @@ import {
   STAT_RESTORE_FORMULAS,
   type StatRestoreFormula,
 } from '../data/itemEffects';
-import { prayerRestoreAmount } from '../data/prayerRestoration';
+import { prayerEnhanceSchedule, prayerRestoreAmount } from '../data/prayerRestoration';
 import type { Inventory } from '../types/inventory';
 import type {
   CombatTimers,
@@ -410,6 +410,23 @@ export function applyEffectOp(op: EffectOp, state: ItemActionState, modifiers?: 
     case 'apply_timed_effect': {
       const ringExtended = op.effectType === 'stamina' && modifiers?.ringOfEnduranceEquipped === true;
       return handleApplyTimedEffect(state, op.effectType, op.durationTicks * (ringExtended ? 2 : 1), ringExtended);
+    }
+
+    case 'prayer_enhance': {
+      const { restores, intervalTicks } = prayerEnhanceSchedule(state.stats.prayer.max);
+      const durationTicks = restores * intervalTicks;
+      const timer: EffectTimer = {
+        id: `prayer_enhance_${state.currentTick}`,
+        type: 'prayer_enhance',
+        ticksRemaining: durationTicks,
+        tickDuration: durationTicks,
+        startedTick: state.currentTick,
+        data: { intervalTicks },
+      };
+      return {
+        ...state,
+        activeEffects: [...state.activeEffects.filter((effect) => effect.type !== 'prayer_enhance'), timer],
+      };
     }
 
     case 'overload': {

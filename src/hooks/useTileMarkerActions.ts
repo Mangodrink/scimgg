@@ -24,7 +24,7 @@ export function useTileMarkerActions({ encounterKind, state, setState }: UseTile
     [state.markersByEncounter, encounterKind],
   );
 
-  /** Packs offered for this encounter; also the scope single-select applies to. */
+  /** Packs offered for this encounter, in the order that settles a tile two active packs share. */
   const encounterPresets = useMemo(() => getPresetsForEncounter(encounterKind), [encounterKind]);
   const activePresetIds = useMemo(
     () => resolveActivePresetIds(encounterPresets, presetChoicesFor(state.presetOverrides, encounterKind)),
@@ -145,18 +145,12 @@ export function useTileMarkerActions({ encounterKind, state, setState }: UseTile
     (x: number, y: number) => markers.find((marker) => marker.x === x && marker.y === y),
     [markers],
   );
-  /** Single-select: choosing a pack switches the encounter's other packs off. */
+  /** Multi-select: any number of the encounter's packs can be on together. */
   const togglePreset = useCallback(
     (presetId: string) =>
       setState((prev) => ({
         ...prev,
-        presetOverrides: togglePresetOverrides(
-          prev.presetOverrides,
-          encounterKind,
-          encounterPresets,
-          presetId,
-          'single',
-        ),
+        presetOverrides: togglePresetOverrides(prev.presetOverrides, encounterKind, encounterPresets, presetId),
       })),
     [encounterKind, encounterPresets, setState],
   );
@@ -181,14 +175,24 @@ export function useTileMarkerActions({ encounterKind, state, setState }: UseTile
     [encounterKind, setState],
   );
 
+  /**
+   * One marker per tile: the user's own marker wins, then the active pack listed
+   * first for the encounter, so overlapping packs never draw a tile twice.
+   */
   const effectiveMarkers = useMemo(() => {
-    const presetMarkers: TileMarker[] = [];
-    for (const preset of encounterPresets) {
-      if (activePresetIds.includes(preset.id)) presetMarkers.push(...preset.markers);
+    const activePresets = encounterPresets.filter((preset) => activePresetIds.includes(preset.id));
+    if (activePresets.length === 0) return markers;
+    const seen = new Set(markers.map((m) => tileMarkerKey(m.x, m.y)));
+    const merged = [...markers];
+    for (const preset of activePresets) {
+      for (const marker of preset.markers) {
+        const key = tileMarkerKey(marker.x, marker.y);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(marker);
+      }
     }
-    if (presetMarkers.length === 0) return markers;
-    const userTiles = new Set(markers.map((m) => tileMarkerKey(m.x, m.y)));
-    return [...markers, ...presetMarkers.filter((m) => !userTiles.has(tileMarkerKey(m.x, m.y)))];
+    return merged;
   }, [markers, activePresetIds, encounterPresets]);
 
   return {

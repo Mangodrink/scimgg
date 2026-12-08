@@ -243,21 +243,15 @@ export function useLineMarkerActions({ encounterKind, availablePresets, state, s
   );
 
   /**
-   * Multi-select: line groups are composable overlays, unlike the tile packs'
-   * competing strategies. Enabling also un-hides the group's lines — a user who
-   * deleted segments and then re-enables it expects the whole group back.
+   * Multi-select: line groups are composable overlays. Enabling also un-hides
+   * the group's lines — a user who deleted segments and then re-enables it
+   * expects the whole group back.
    */
   const togglePreset = useCallback(
     (presetId: string) => {
       const preset = availablePresets.find((entry) => entry.id === presetId);
       setState((prev) => {
-        const presetOverrides = togglePresetOverrides(
-          prev.presetOverrides,
-          encounterKind,
-          availablePresets,
-          presetId,
-          'multi',
-        );
+        const presetOverrides = togglePresetOverrides(prev.presetOverrides, encounterKind, availablePresets, presetId);
         if (!preset || !presetOverrides[encounterKind]?.[presetId]) return { ...prev, presetOverrides };
 
         const restored = new Set(preset.lines.map(lineMarkerKeyOf));

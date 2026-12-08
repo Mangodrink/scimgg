@@ -2,11 +2,9 @@
  * Shared activation model for marker preset packs.
  *
  * Tile packs and line groups are the same mechanism — named bundles of markers
- * a user switches on per encounter — so they share this state shape. What they
- * do NOT share is the selection policy: tile packs are competing strategies for
- * one fight and only one may be on ({@link PresetSelection} `'single'`), while
- * line groups are reference overlays that compose (`'multi'`). Declaring that
- * per registry keeps the difference intentional instead of re-implemented.
+ * a user switches on per encounter — so they share this state shape. Both are
+ * multi-select: switching one pack on or off never touches the others, and the
+ * hooks merge the markers of every active pack.
  *
  * Activation is stored as explicit per-preset choices rather than a list of
  * active ids. A list cannot tell "never touched" from "switched off", which
@@ -30,8 +28,6 @@ export interface SelectablePreset {
   defaultActive?: boolean;
 }
 
-export type PresetSelection = 'single' | 'multi';
-
 /** One encounter kind's choices, keyed by preset id; a missing entry means "never touched". */
 export type PresetChoices = Record<string, boolean>;
 
@@ -52,30 +48,21 @@ export function resolveActivePresetIds(presets: readonly SelectablePreset[], cho
 }
 
 /**
- * Flips one preset within `encounterKind`. Under `'single'` the other presets in
- * `presets` are switched off explicitly — `presets` is the set in scope (one
- * encounter's packs), so choosing a pack never disturbs another encounter's choice.
+ * Flips one preset within `encounterKind`, leaving every other choice alone.
+ * `presets` is the set in scope (one encounter's packs); it resolves the
+ * preset's current state, including its `defaultActive`.
  */
 export function togglePresetOverrides(
   overrides: PresetOverrides,
   encounterKind: string,
   presets: readonly SelectablePreset[],
   presetId: string,
-  selection: PresetSelection,
 ): PresetOverrides {
   const target = presets.find((preset) => preset.id === presetId);
-  // An id outside the scope has no resolvable state, and writing one would let
-  // 'single' switch every real preset off in favor of a preset that isn't there.
+  // An id outside the scope has no resolvable state, so there is nothing to flip.
   if (!target) return overrides;
   const choices = presetChoicesFor(overrides, encounterKind);
-  const turningOn = !isPresetActive(target, choices);
-  const next: PresetChoices = { ...choices, [presetId]: turningOn };
-  if (turningOn && selection === 'single') {
-    for (const preset of presets) {
-      if (preset.id !== presetId) next[preset.id] = false;
-    }
-  }
-  return { ...overrides, [encounterKind]: next };
+  return { ...overrides, [encounterKind]: { ...choices, [presetId]: !isPresetActive(target, choices) } };
 }
 
 /** Switches the given presets on for one encounter kind, leaving everything else untouched. */

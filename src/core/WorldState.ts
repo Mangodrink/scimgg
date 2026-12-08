@@ -415,6 +415,10 @@ export function toSimulationState(world: WorldState, engineSnapshot: EngineSnaps
       const overload = player.activeEffects?.find((effect) => effect.type === 'overload');
       return overload && overload.ticksRemaining > 0 ? { overloadTicksRemaining: overload.ticksRemaining } : {};
     })(),
+    ...(() => {
+      const enhance = player.activeEffects?.find((effect) => effect.type === 'prayer_enhance');
+      return enhance && enhance.ticksRemaining > 0 ? { prayerEnhanceTicksRemaining: enhance.ticksRemaining } : {};
+    })(),
     combatTimers: player.combatTimers,
     inventory: player.inventory,
     groundItems: world.groundItems.map((item) => ({ ...item, position: [...item.position] as Coordinate })),

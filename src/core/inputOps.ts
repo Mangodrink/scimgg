@@ -73,8 +73,9 @@ export interface PendingPrayerProjectionInput {
  * correctly turns it ON. The optimistic UI and the tick have to answer from the same walk.
  *
  * Only consumables are interpreted. A thrall cast also spends points within a tick but is not
- * predicted (see the loop). A timed `prayer_regeneration` effect deliberately does NOT count: it is
- * an `EffectTimer` whose `startedTick` guard stops it granting a point on the tick it was drunk.
+ * predicted (see the loop). A timed `prayer_regeneration` or `prayer_enhance` effect deliberately does
+ * NOT count: it is an `EffectTimer` whose `startedTick` guard stops it granting a point on the tick it
+ * was drunk.
  */
 export function projectPendingPrayerInput(input: PendingPrayerProjectionInput): PrayerInputOutcome {
   let hasPrayerPoints = input.hasPrayerPoints;

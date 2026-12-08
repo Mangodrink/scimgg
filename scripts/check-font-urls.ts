@@ -48,7 +48,8 @@ export function checkFontUrls(dist: string): string[] {
     const text = readFileSync(file, 'utf-8');
     const stale = unversionedFontUrls(text);
     versioned += text.split(`.ttf?v=${FONT_URL_VERSION}`).length - 1;
-    for (const url of new Set(stale)) problems.push(`${path.relative(dist, file)} references ${url}`);
+    for (const url of new Set(stale))
+      problems.push(`${path.relative(dist, file).split(path.sep).join('/')} references ${url}`);
   }
   if (versioned === 0) problems.push(`no file in ${dist} references a font at ?v=${FONT_URL_VERSION}`);
   return problems;

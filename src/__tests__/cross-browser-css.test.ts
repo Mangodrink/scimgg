@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { cssRuleBlocks, withoutCssComments } from '../test/helpers/cssRules';
@@ -27,7 +27,7 @@ function projectSheets(): Sheet[] {
   for (const entry of readdirSync(SRC, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.css')) continue;
     const path = join(entry.parentPath, entry.name);
-    out.push({ file: path.slice(SRC.length), css: readFileSync(path, 'utf8') });
+    out.push({ file: path.slice(SRC.length).split(sep).join('/'), css: readFileSync(path, 'utf8') });
   }
   return out;
 }

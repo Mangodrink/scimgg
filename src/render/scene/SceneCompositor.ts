@@ -78,7 +78,7 @@ import type {
   TerrainMesh3DCommand,
 } from '../core/commands';
 import { createQueue, resetQueue } from '../core/commands';
-import { calculateVisualPlayerPosition } from '../core/interpolation';
+import { calculateVisualPlayerPosition, playerPushVisual } from '../core/interpolation';
 import { ImmutableMeshSource, type MeshUploadData } from '../core/meshSource';
 import { sharedModelTextureIndex } from '../core/modelTextures';
 import {
@@ -2181,6 +2181,7 @@ export class SceneCompositor {
     // clock freeze below so a held/scrubbed frame doesn't free-run or replay sound.
     const paused = ctx.timeline?.paused ?? ctx.replayPaused ?? false;
     const unprocessedEvents = this.getUnprocessedEvents(events);
+    let pushAnimationTick: number | undefined;
     for (const event of unprocessedEvents) {
       const eventRecord = event as Record<string, unknown>;
 
@@ -2199,11 +2200,23 @@ export class SceneCompositor {
       if (!history && event.type === 'item_consumed') {
         this.playerAnimController?.triggerConsume();
       }
-      // Flinch on every incoming hit, including blocked/zero-damage ones — OSRS
+      if (!history && isCoreEvent(event, 'player_pushed')) {
+        const sequence = this.loadFrameBasedSeqById(event.animationId);
+        if (sequence) {
+          this.playerAnimController?.triggerAttackWithSequence(sequence);
+          pushAnimationTick = event.tick;
+        }
+      }
+      // Flinch on incoming hits, including blocked/zero-damage ones — OSRS
       // schedules the defend animation from the attacker and never gates it on
       // damage. Whether it actually plays is decided by the controller's
       // forcedPriority arbitration, which keeps it from cutting off an attack.
-      if (!history && event.type === 'hit_applied' && eventRecord.targetId === 'player') {
+      if (
+        !history &&
+        event.type === 'hit_applied' &&
+        eventRecord.targetId === 'player' &&
+        pushAnimationTick !== event.tick
+      ) {
         this.playerAnimController?.triggerBlock();
       }
       const spellAnimId = eventRecord.animationId;
@@ -2379,15 +2392,18 @@ export class SceneCompositor {
     let isTurning: boolean;
     let locomotionState: 'walk' | 'turnLeft' | 'turnRight' | 'walkBack' | null;
 
-    if (ctx.playerVisual) {
-      visualPosition = ctx.playerVisual.position;
-      isVisuallyMoving = ctx.playerVisual.isVisuallyMoving;
-      simIsMoving = ctx.playerVisual.simIsMoving;
-      stepFacingAngle = ctx.playerVisual.facingAngle;
-      stepTargetAngle = ctx.playerVisual.targetAngle;
-      visualIsRunning = ctx.playerVisual.isRunning;
-      isTurning = ctx.playerVisual.isTurning;
-      locomotionState = ctx.playerVisual.locomotionState;
+    const playerVisual =
+      ctx.playerVisual ??
+      playerPushVisual(simulationState, (interpolatedTick ?? currentTick) - currentTick, playerFacingAngle);
+    if (playerVisual) {
+      visualPosition = playerVisual.position;
+      isVisuallyMoving = playerVisual.isVisuallyMoving;
+      simIsMoving = playerVisual.simIsMoving;
+      stepFacingAngle = playerVisual.facingAngle;
+      stepTargetAngle = playerVisual.targetAngle;
+      visualIsRunning = playerVisual.isRunning;
+      isTurning = playerVisual.isTurning;
+      locomotionState = playerVisual.locomotionState;
     } else {
       const tickProgress = (interpolatedTick ?? currentTick) - currentTick;
       const result = calculateVisualPlayerPosition(

@@ -59,6 +59,27 @@ describe('replay presentation', () => {
     expect(sample.playerVisual.facingAngle).toBe(facing);
   });
 
+  it('samples a forced slide without walking or turning when seeking across its tick', () => {
+    const { store, frames } = recording();
+    const state: SimulationState = { ...frames[0].state, playerPushed: true, playerMovementPath: [] };
+    const pushedFrame = { ...frames[0], state };
+    store.setHistory([pushedFrame, { ...frames[1], startMs: 900 }]);
+
+    for (const [time, position] of [
+      [300, [10.5, 10.5]],
+      [0, [10, 10]],
+      [600, [11, 11]],
+    ] as const) {
+      store.set(time, undefined);
+      expect(getReplayPresentation(store.getSnapshot(), { ...pushedFrame, frameIndex: 0 }).playerVisual).toMatchObject({
+        position,
+        simIsMoving: false,
+        locomotionState: null,
+        facingAngle: 1024,
+      });
+    }
+  });
+
   it('holds motion at the end of a tick that ran late, so the render clock never runs back', () => {
     const { frames } = recording();
     const timed = [

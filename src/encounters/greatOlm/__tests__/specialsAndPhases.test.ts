@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type EncounterGraphicTarget, isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
-import type { GameEvent } from '../../../core/events/types';
+import { type GameEvent, isCoreEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import { createOlmLeftClawActor, OLM_CLENCHED_CLAW_ATTACK_MESSAGE } from '../../../npcs/olm/actors';
@@ -31,6 +31,7 @@ import {
 import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
+import { OLM_BURST_SHOVE_ATTACKS } from './fixtures/olmBurstShoveCapture';
 import { createOlmTestEngine, createOlmTestObjTypeLoader, olmState } from './olmTestHelpers';
 
 function makeEngine(mechanics: Partial<MechanicsConfig> = {}, startPos: Coordinate = [37, 41], seed = 4242) {
@@ -1906,6 +1907,55 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(fromClench.specs).toEqual([
       { tick: 43, seqId: OLM_SEQS.leftClaw.crystalBurstSoloSpec, solo: true },
       { tick: 59, seqId: OLM_SEQS.leftClaw.lightningSoloSpec, solo: true },
+    ]);
+  });
+
+  it.each(OLM_BURST_SHOVE_ATTACKS)('keeps the attack target through Crystal Burst ($name)', ({
+    attackDueOnShove,
+    staysInRange,
+    animationId,
+    seed,
+    landing,
+  }) => {
+    const start: Coordinate = [37, 40];
+    const engine = makeEngine({ olmSpecials: false }, start, seed);
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    engine.setAttackTarget(OLM_LEFT_CLAW_ACTOR_ID);
+    const meleeAttacks = () =>
+      engine.getLastTickEvents().filter((event) => isCoreEvent(event, 'attack_started') && event.sourceId === 'player');
+    const cast = () => engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+
+    if (!attackDueOnShove) cast();
+    engine.advanceTick(start);
+    expect(meleeAttacks()).toEqual([expect.objectContaining({ tick: 1, targetId: OLM_LEFT_CLAW_ACTOR_ID })]);
+    if (attackDueOnShove) cast();
+    const shoveTick = attackDueOnShove ? 5 : 4;
+    for (let tick = 2; tick < shoveTick; tick++) {
+      engine.advanceTick(start);
+      expect(meleeAttacks()).toEqual([]);
+    }
+
+    engine.advanceTick(start);
+    expect(engine.getState()).toMatchObject({
+      attackTarget: OLM_LEFT_CLAW_ACTOR_ID,
+      playerPushed: true,
+      playerPreviousPosition: start,
+      playerPosition: landing,
+      playerMovementPath: [],
+    });
+    expect(engine.getLastTickEvents()).toContainEqual(
+      expect.objectContaining({ tick: shoveTick, type: 'player_pushed', animationId }),
+    );
+    expect(meleeAttacks()).toEqual([]);
+
+    // Feed the landing tile as the neutral walk target, with no fresh attack click.
+    engine.advanceTick(landing);
+    expect(engine.getState().playerPushed).toBeUndefined();
+    const { playerMovementPath } = engine.getState();
+    expect(playerMovementPath).toHaveLength(staysInRange ? 0 : 1);
+    expect(meleeAttacks()).toEqual([
+      expect.objectContaining({ tick: shoveTick + 1, targetId: OLM_LEFT_CLAW_ACTOR_ID }),
     ]);
   });
 

@@ -12,7 +12,7 @@ import type { AnimationSequence } from './animation';
 import type { ReplayEffectSourceFrame } from './replayEffectContext';
 import type { PrimarySpec } from './replayPrimaryIndex';
 
-export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro';
+export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro' | 'push';
 export type PlayerPrimaryClip = { readonly sequence: AnimationSequence; readonly kind: PlayerPrimaryKind };
 export type PlayerPrimaryCue = {
   readonly tick: number;
@@ -64,10 +64,13 @@ export function describePlayerPrimaries(frame: ReplayEffectSourceFrame): readonl
   const cues: PlayerPrimaryCue[] = [];
   let attack: PlayerPrimaryCue | undefined;
   let intro: PlayerPrimaryCue | undefined;
+  let push: PlayerPrimaryCue | undefined;
   const equipment = frame.state.playerEquipment;
   for (const event of frame.events) {
     if (event.type === 'item_consumed')
       cues.push({ tick: event.tick, kind: 'consume', sequenceIds: [PLAYER_EAT_SEQ_ID] });
+    if (isCoreEvent(event, 'player_pushed'))
+      push = { tick: event.tick, kind: 'push', sequenceIds: [event.animationId] };
     if (isCoreEvent(event, 'hit_applied') && event.targetId === 'player')
       cues.push({
         tick: event.tick,
@@ -104,5 +107,6 @@ export function describePlayerPrimaries(frame: ReplayEffectSourceFrame): readonl
   }
   if (intro) cues.push(intro);
   if (attack) cues.push(attack);
+  if (push) cues.push(push);
   return cues;
 }

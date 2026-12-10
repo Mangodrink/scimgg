@@ -68,6 +68,7 @@ import {
   OLM_CLAW_SPECIAL,
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
+  OLM_CRYSTAL_BURST_SHOVE_SEQ_ID,
   OLM_CYCLE_STEP,
   OLM_NPC_SPAWNS,
   OLM_PHASE_ANIM_EVENT,
@@ -2117,11 +2118,7 @@ export class GreatOlmEncounter implements Encounter {
     );
     if (targets.length === 0) return;
     const target = targets[Math.floor(this.random() * targets.length)];
-    // TODO: Reimplement shoves using a dedicated exactmove primitive (1-tick visual glide
-    // delay1=0/delay2=30, immediate true tile, 1-tick action lock on tick t while keeping attack
-    // target, play player seq 1114) instead of teleportPlayer(), which snaps and clears interaction.
-    // See docs/encounters/great-olm-open-questions.md #15.
-    ctx.teleportPlayer(target, ctx.world.getPlayer()?.facing ?? 0);
+    ctx.pushPlayer(target, { animationId: OLM_CRYSTAL_BURST_SHOVE_SEQ_ID, preserveAttackTarget: true });
   }
 
   private randomInt(min: number, max: number): number {

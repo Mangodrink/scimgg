@@ -331,6 +331,8 @@ export interface SimulationState {
   playerPosition: Coordinate;
   playerPreviousPosition: Coordinate;
   playerMovementPath: Coordinate[];
+  /** A one-tick slide from playerPreviousPosition, independent of the walking path. */
+  playerPushed?: true;
   playerFacingAngle: number;
   playerIsMoving: boolean;
   playerIsRunning: boolean;

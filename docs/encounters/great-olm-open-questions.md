@@ -296,7 +296,7 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         ~100–150t runs (`3->3: 18, 4->4: 35` vs `3->4: 10, 4->3: 8`); kept at `4t` in the simulator
         until the underlying state/timer toggle is identified.
 
-15. **Crystal Burst shove as `exactmove` with knockback animation (to do)**: Crystal Burst shoves
+15. **Crystal Burst facing, standalone walk queue and shatter graphic**: Crystal Burst shoves
     are forced moves (`exactmove`), not walked steps and not snapping teleports.
     - *Observed (RSProx `N = 38`: `sub-820` 29, `sub-3282` 3, `sub-3285` 3, `sub-3389` 2, `sub-843`
       1; `11` east, `27` west)*:
@@ -329,43 +329,9 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
       - One tick after the eruption (`loc_del` of `30034`), alongside `sound_area` `3821`, `map_anim`
         `1338` (`raids_olm_central_shattercrystal`) plays on every crystal tile (`289/289` across
         RSProx; also `20/20` in the sampled recording).
-    - *Implemented*: `GreatOlmEncounter.shovePlayerOffTile()` selects uniformly at random from the
-      walkable adjacent 8-neighbors via `this.random()`, then calls `ctx.teleportPlayer()`. That
-      matches the immediate true-tile move and lack of multi-tick stun, but snaps the model instead
-      of sliding (`previousPosition = position`), clears the player's attack target via
-      `endPlayerInteraction()` instead of holding a 1-tick action lock while keeping the target,
-      and does not play sequence `1114`.
-    - *To do*: implement a dedicated forced-move primitive instead of reusing walking (which drives
-      locomotion, tile-by-tile occupancy steps, facing overwrites, and primary-anim movement blocks)
-      or `teleportPlayer()` (which snaps and drops interaction):
-      1. **State (`SimulationState`)**: add an optional `playerExactMove?: { tick, from, to,
-         startDelayCycles, endDelayCycles, facingAngle }` (forwarded through `WorldState.ts` and
-         `src/replay/replayClipContext.ts` and cleared once expired). Keeping it separate from
-         `playerPreviousPosition` / `playerMovementPath` avoids being overwritten when Band 4
-         `applyPlayerMovement()` runs after Band 3 `completeNpcBand()`.
-      2. **Engine (`EncounterContext.exactMovePlayer`)**: keep `teleportPlayer()` for snap warps;
-         have `exactMovePlayer()` jump `player.position` straight to `to` with
-         `worldState.occupancy.reconcile()`, populate `player.exactMove`, clear `movementPath` /
-         `isMoving` / `isRunning`, lock Band 4 actions/movement for tick `t` (`lockPlayerActionsUntil(t + 1)`)
-         without calling `endPlayerInteraction()` unless `clearInteraction` is requested, emit a
-         `player_exact_move` core event (carrying optional `sequenceId`), update
-         `src/test/helpers/playerControlStubs.ts`, and bump `ENGINE_RUN_BOOTSTRAP_VERSION`.
-      3. **Render interpolation (idle base, no walk cycle)**:
-         - Stateless helper (`calculateVisualPlayerPosition()` in
-           `src/render/core/interpolation.ts`, feeding 2D `RenderViewport.tsx`,
-           `replayPresentation.ts`, `replayActorHistory.ts`, and `SceneCompositor.ts`'s fallback):
-           lerp `from -> to` over `[startDelayCycles, endDelayCycles]` from elapsed cycles, hold
-           `exactMove.facingAngle`, and report `isVisuallyMoving: false`.
-         - Live 3D (`PlayerVisualTracker` + `RenderViewport3D.tsx`): add `startExactMove(exactMove)`
-           and invoke it instead of `snapToUnwalkedPlacement()` when a new `playerExactMove` arrives;
-           clear `pathQueue`, ignore primary-anim movement blocking so `1114` never stalls the glide,
-           keep `isVisuallyMoving` / `simIsMoving` `false`, hold `facingAngle`, and settle on `to`.
-      4. **Player sequence `1114`**: add `1114` (`agilityarena_player_spikedback`) to
-         `PLAYER_ANIMATION_SEQ_IDS` in `src/data/weaponAnimations.ts` so `scripts/trim-cache.ts`
-         retains it in production builds (otherwise the player will T-pose). Dispatch
-         `player_exact_move.sequenceId` live in `SceneCompositor.ts` via `loadFrameBasedSeqById()`
-         and on replay seek in `describePlayerPrimaries()` (`src/render/core/replayPrimaryCues.ts`)
-         with `replaces: true` so the same-tick `hit_applied` defend flinch cannot suppress it.
-      5. **Shatter graphic `1338`**: check that spotanim `1338` (`raids_olm_central_shattercrystal`)
-         is retained in the trimmed cache and emit it on the crystal tile one tick after eruption
-         when `30034` is removed (alongside `sound_area` `3821`).
+    - *Implemented*: Crystal Burst uses `pushPlayer` to place the true tile immediately, slide over
+      30 cycles with sequence `1114`, preserve the attack target, and suppress movement and attack
+      launches for the eruption tick. The attack cooldown and pending hits continue normally.
+    - *Still open*: the full facing rule (particularly the east-side cardinal angle by source
+      tile) and whether the standalone walk queue survives. The shatter graphic `1338` is a
+      separate presentation change.

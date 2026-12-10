@@ -11,6 +11,9 @@ export const GREAT_OLM_KIND = 'great_olm';
 
 export const OLM_CLAW_SPECIAL_EVENT = 'olm_claw_special';
 /** A Crystal Burst erupting at `position` (its sound cue; the eruption has no graphic). */
+// All 38 shoves in the capture audit use this sequence (issue #91).
+export const OLM_CRYSTAL_BURST_SHOVE_SEQ_ID = 1114;
+
 export const OLM_CRYSTAL_BURST_EVENT = 'olm_crystal_burst';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
 

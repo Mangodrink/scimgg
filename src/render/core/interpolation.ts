@@ -1,4 +1,4 @@
-import type { Coordinate } from '../../types/simulation';
+import type { Coordinate, SimulationState } from '../../types/simulation';
 import type { StartPositionPreparation } from '../../types/startPositionPreparation';
 
 /**
@@ -595,6 +595,28 @@ export function calculateVisualPlayerPosition(
   const facingAngle = calculateAngleFromDelta(dx, dy, fallbackAngle);
 
   return { position: [visualX, visualY], isVisuallyMoving: true, facingAngle };
+}
+
+/** Sample a forced slide independently of locomotion and primary animation movement blocking. */
+export function playerPushVisual(
+  state: Pick<SimulationState, 'playerPushed' | 'playerPreviousPosition' | 'playerPosition'>,
+  tickProgress: number,
+  facingAngle = 0,
+): PlayerVisualState | undefined {
+  if (!state.playerPushed) return undefined;
+  const progress = Math.max(0, Math.min(tickProgress, 1));
+  const [fromX, fromY] = state.playerPreviousPosition;
+  const [toX, toY] = state.playerPosition;
+  return {
+    position: [fromX + (toX - fromX) * progress, fromY + (toY - fromY) * progress],
+    facingAngle,
+    targetAngle: facingAngle,
+    isVisuallyMoving: false,
+    simIsMoving: false,
+    isTurning: false,
+    isRunning: false,
+    locomotionState: null,
+  };
 }
 
 /**

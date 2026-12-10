@@ -323,6 +323,12 @@ export interface EncounterContext {
    */
   teleportPlayer: (position: Coordinate, facing: number) => void;
   /**
+   * Before the player band, place the player on a new true tile and slide there over one tick.
+   * Discards the queued walk and prevents walking and attack launches on this tick only.
+   * Attack cooldown and pending hits remain intact. Preserving the attack target is opt-in.
+   */
+  pushPlayer: (position: Coordinate, options: { animationId: number; preserveAttackTarget?: boolean }) => void;
+  /**
    * The encounter's run state has changed its `getEngineRules()` (a modifier took effect): the engine
    * re-reads them, applying a changed `playerMaxHpReduction` from base max HP without healing.
    */

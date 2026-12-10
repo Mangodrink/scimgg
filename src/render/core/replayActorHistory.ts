@@ -2,7 +2,7 @@ import type { Coordinate, NpcSnapshot } from '../../types/simulation';
 import type { ActorVisualPositionResolver } from '../effects/projectileAim';
 import { interpolateNpcPosition, npcCrawlProgress } from '../npc/npcRenderPosition';
 import { isNpcStandingAt } from '../npc/npcStanding';
-import { calculateVisualPlayerPosition } from './interpolation';
+import { calculateVisualPlayerPosition, playerPushVisual } from './interpolation';
 import type { ReplayEffectSourceFrame } from './replayEffectContext';
 import type { ReplayEffectDestination } from './replayEffectIndex';
 
@@ -54,11 +54,15 @@ export class ReplayActorHistory {
         if (actorId === 'player') {
           const state = stateEntry?.state;
           if (!state) return null;
-          return calculateVisualPlayerPosition(
-            state.playerPreviousPosition,
-            state.playerMovementPath,
-            state.playerPosition,
-            Math.max(0, Math.min(1, cycle / 30 - state.currentTick)),
+          const progress = cycle / 30 - state.currentTick;
+          return (
+            playerPushVisual(state, progress) ??
+            calculateVisualPlayerPosition(
+              state.playerPreviousPosition,
+              state.playerMovementPath,
+              state.playerPosition,
+              progress,
+            )
           ).position;
         }
         const actors = presence === 'snapshot' ? this.snapshotActors : this.actors;

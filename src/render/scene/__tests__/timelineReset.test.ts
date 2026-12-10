@@ -1141,6 +1141,26 @@ describe('SceneCompositor replay delayed cues', () => {
     expect(engine.play).not.toHaveBeenCalled();
   });
 
+  it('plays the Crystal Burst clip over its incoming hit during live play and replay seeking', () => {
+    const { controller, type, system } = installPlayer();
+    const [blockId] = getPlayerBlockAnimations(undefined, undefined);
+    type(blockId).forcedPriority = 6;
+    const block = system.createSequenceFromSeqType(type(blockId));
+    if (!block) expect.fail('Missing block fixture');
+    controller['animationSet'].block = block;
+
+    const events: GameEvent[] = [
+      { type: 'player_pushed', tick: 10, eventId: 2, animationId: 1114 },
+      { type: 'hit_applied', tick: 10, eventId: 3, targetId: 'player' },
+    ];
+    draw(6000, { events, replayHistory: undefined });
+    expect(controller.getFrameState()).toMatchObject({ seqId: 1114 });
+
+    const frames = [{ state: context.simulationState, events }];
+    draw(6300, { events: [], replayHistory: { frames, throughFrameIndex: 0 } });
+    expect(controller.getFrameState()).toMatchObject({ seqId: 1114 });
+  });
+
   it('uses a later replay animation candidate when the preferred sequence is unavailable', () => {
     const { controller, lookup, system, type } = installPlayer();
     const attack: GameEvent = {

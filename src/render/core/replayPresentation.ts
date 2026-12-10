@@ -1,7 +1,7 @@
 import type { ReplayFramePreview, ReplayFrameSnapshot } from '../../core/replayFrameStore';
 import { frameIndexAtMs, frameStartMs } from '../../core/replayTimeline';
 import { OSRS_TICK_MS } from '../../types/simulation';
-import { calculateVisualPlayerPosition, type PlayerVisualState } from './interpolation';
+import { calculateVisualPlayerPosition, type PlayerVisualState, playerPushVisual } from './interpolation';
 
 export function getReplayPresentation(snapshot: ReplayFrameSnapshot | undefined, fallback: ReplayFramePreview) {
   const completedSnapshot = snapshot?.preview?.completedBoundary === true;
@@ -31,7 +31,7 @@ export function getReplayPresentation(snapshot: ReplayFrameSnapshot | undefined,
     state.playerFacingAngle,
   );
   const facingAngle = state.attackTarget ? state.playerFacingAngle : visual.facingAngle;
-  const playerVisual: PlayerVisualState = {
+  const playerVisual: PlayerVisualState = playerPushVisual(state, tickProgress, state.playerFacingAngle) ?? {
     ...visual,
     facingAngle,
     targetAngle: facingAngle,

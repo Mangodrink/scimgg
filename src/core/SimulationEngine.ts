@@ -509,6 +509,8 @@ export class SimulationEngine {
    * Cleared at the start of every advanced tick; see {@link didLastTickDiscardWalkTarget}.
    */
   private walkTargetDiscarded = false;
+  /** The origin of any forced slide started this tick, also guarding the player band. */
+  private playerPushOrigin: Coordinate | undefined;
   /** Whether the last advanced tick had the player stunned (`EncounterEngineRules.playerStunned`). */
   private lastTickStunned = false;
   /** Run at the start of the next tick; see {@link queueEncounterCommand}. */
@@ -658,6 +660,7 @@ export class SimulationEngine {
       setProtectionPrayer,
       disableProtectionPrayersUntil: (untilTick: number): void => this.disableProtectionPrayersUntil(untilTick),
       teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
+      pushPlayer: (position, options): void => this.pushPlayer(position, options),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
       releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
@@ -704,6 +707,20 @@ export class SimulationEngine {
     this.worldState.occupancy.reconcile(this.worldState.actors.values());
   }
 
+  /** See {@link EncounterContext.pushPlayer}. */
+  private pushPlayer(position: Coordinate, options: Parameters<EncounterContext['pushPlayer']>[1]): void {
+    const player = this.player();
+    this.playerPushOrigin ??= player.position;
+    this.endPlayerInteraction(options.preserveAttackTarget);
+    player.position = [...position];
+    player.previousPosition = this.playerPushOrigin;
+    player.movementPath = [];
+    player.isMoving = false;
+    player.isRunning = false;
+    this.worldState.occupancy.reconcile(this.worldState.actors.values());
+    this.tickEvents.emit({ type: 'player_pushed', animationId: options.animationId });
+  }
+
   /** See {@link EncounterContext.lockPlayerActionsUntil}. */
   private lockPlayerActionsUntil(unlockTick: number): void {
     if (!Number.isSafeInteger(unlockTick)) {
@@ -728,13 +745,13 @@ export class SimulationEngine {
   }
 
   /**
-   * Ends the player's interaction and queued walk, shared by a teleport and an action lock. The walk
+   * Ends the queued walk and interactions, with an opt-in to carry combat targeting through a push. The walk
    * target is owned by the caller, so the walk ends by discarding it: no step toward it this tick
    * (unless the player already took it), and the caller drops it before the next.
    */
-  private endPlayerInteraction(): void {
+  private endPlayerInteraction(preserveAttackTarget = false): void {
     const player = this.player();
-    clearPlayerAttackIntent(player);
+    if (!preserveAttackTarget) clearPlayerAttackIntent(player);
     player.pendingItemPickup = null;
     player.pendingNpcInteraction = undefined;
     this.walkTargetDiscarded = true;
@@ -744,7 +761,7 @@ export class SimulationEngine {
    * Whether the tick just advanced discarded the walk target it was given: the player's actions were
    * locked ({@link EncounterContext.lockPlayerActionsUntil}), as the game drops clicks made while the
    * player is delayed, the player's movement was bound ({@link EncounterContext.bindPlayerMovementUntil}),
-   * or the player was teleported ({@link EncounterContext.teleportPlayer}), which ends the queued walk.
+   * or the player was moved by {@link EncounterContext.teleportPlayer} or {@link EncounterContext.pushPlayer}.
    * Every caller that carries a walk target into the next tick (the live loop,
    * a manual step, the tutorial fast-forward, a replay takeover's resume target) clears it when this
    * is true, so any further state that drops the walk belongs here. A reconstructed engine answers for its last
@@ -1474,6 +1491,7 @@ export class SimulationEngine {
     const specEnergyAtTickStart = player.specialAttack.energy;
     // Before anything that can return early or set it, so it only ever answers for this tick.
     this.walkTargetDiscarded = false;
+    this.playerPushOrigin = undefined;
 
     this.worldState.tick = nextTick;
     this.tickEvents.setTick(nextTick);
@@ -1619,7 +1637,7 @@ export class SimulationEngine {
     } else {
       movementResult = playerMoveAutopath(player.position, playerClickTarget, shouldRun);
     }
-    const didMove = this.applyPlayerMovement(player, movementResult);
+    const didMove = !this.playerPushOrigin && this.applyPlayerMovement(player, movementResult);
 
     this.recordActorHistory(player.history, nextTick, player.position);
 
@@ -1640,24 +1658,26 @@ export class SimulationEngine {
     }
 
     // BAND 4 — PLAYER post-move interaction.
-    processPlayerAutoAttack(player, {
-      random: this.rollCombat,
-      world: this.worldState,
-      tickEvents: this.tickEvents,
-      combatSystem: this.combatSystem,
-      infiniteHealth: this.mechanicsConfig.infiniteHealth,
-      encounterRules: this.getEncounterRules(),
-      resolveTargetHitDamage: this.targetHitResolver(),
-      combatSupplies: player.combatSupplies,
-      lookupItemStats: (itemId): EquipmentStats | null => this.lookupItemStats(itemId),
-      onPlayerAttackStarted: (info): void => {
-        this.thrallSystem.onPlayerAttackStarted(info.targetId, info.tick);
-        this.notifyPlayerAttackStarted(info);
-      },
-      onDamageApplied: (info: DamageAppliedInfo): void => {
-        this.onCombatDamageApplied(info);
-      },
-    });
+    if (!this.playerPushOrigin) {
+      processPlayerAutoAttack(player, {
+        random: this.rollCombat,
+        world: this.worldState,
+        tickEvents: this.tickEvents,
+        combatSystem: this.combatSystem,
+        infiniteHealth: this.mechanicsConfig.infiniteHealth,
+        encounterRules: this.getEncounterRules(),
+        resolveTargetHitDamage: this.targetHitResolver(),
+        combatSupplies: player.combatSupplies,
+        lookupItemStats: (itemId): EquipmentStats | null => this.lookupItemStats(itemId),
+        onPlayerAttackStarted: (info): void => {
+          this.thrallSystem.onPlayerAttackStarted(info.targetId, info.tick);
+          this.notifyPlayerAttackStarted(info);
+        },
+        onDamageApplied: (info: DamageAppliedInfo): void => {
+          this.onCombatDamageApplied(info);
+        },
+      });
+    }
     // After the attack band, so an axe attack on the decay tick re-arms the clock (and rolls with
     // every stack) before any stack can decay.
     player.soulreaper = tickSoulreaperDecay(player.soulreaper, nextTick);
@@ -4284,6 +4304,8 @@ export class SimulationEngine {
 
     const state = toSimulationState(this.worldState, this);
     state.pendingSpecialAttackActive = this.projectSpecialAttackState();
+    // A subsequent teleport overwrites previousPosition and takes precedence over the visual slide.
+    if (this.playerPushOrigin === player.previousPosition) state.playerPushed = true;
     return state;
   }
 
@@ -4325,6 +4347,7 @@ export class SimulationEngine {
     this.playerActionsUnlockTick = Number.NEGATIVE_INFINITY;
     this.playerMovementUnbindTick = Number.NEGATIVE_INFINITY;
     this.walkTargetDiscarded = false;
+    this.playerPushOrigin = undefined;
     this.lastTickStunned = false;
     this.pendingNpcDefeats = [];
     // A command queued against the old run must not land in the new one.

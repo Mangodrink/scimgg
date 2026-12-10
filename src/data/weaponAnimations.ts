@@ -593,5 +593,6 @@ export const PLAYER_ANIMATION_SEQ_IDS: readonly number[] = [
     UNARMED_BLOCK,
     GENERIC_SHIELD_BLOCK,
     PLAYER_EAT_SEQ_ID,
+    1114, // Crystal Burst knockback
   ]),
 ];

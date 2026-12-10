@@ -2,7 +2,7 @@ import type { EncounterContext } from '../../core/encounters/types';
 
 type PlayerControlOps = Pick<
   EncounterContext,
-  'teleportPlayer' | 'lockPlayerActionsUntil' | 'bindPlayerMovementUntil' | 'releasePlayerMovementBind'
+  'teleportPlayer' | 'pushPlayer' | 'lockPlayerActionsUntil' | 'bindPlayerMovementUntil' | 'releasePlayerMovementBind'
 >;
 
 function unexpected(name: keyof PlayerControlOps): never {
@@ -17,6 +17,7 @@ function unexpected(name: keyof PlayerControlOps): never {
 export function createUnusedPlayerControlOps(): PlayerControlOps {
   return {
     teleportPlayer: () => unexpected('teleportPlayer'),
+    pushPlayer: () => unexpected('pushPlayer'),
     lockPlayerActionsUntil: () => unexpected('lockPlayerActionsUntil'),
     bindPlayerMovementUntil: () => unexpected('bindPlayerMovementUntil'),
     releasePlayerMovementBind: () => unexpected('releasePlayerMovementBind'),

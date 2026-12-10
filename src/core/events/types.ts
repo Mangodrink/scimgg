@@ -57,6 +57,7 @@ export type RicochetFlight = {
 };
 
 export type CoreGameEvent =
+  | ({ type: 'player_pushed'; animationId: number } & BaseGameEvent)
   | ({
       type: 'attack_started';
       sourceId: ActorId;

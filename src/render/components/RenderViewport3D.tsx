@@ -62,7 +62,7 @@ import type {
 } from '../core/commands';
 import { healthBarFillWidthPx, OVERLAY_LAYER_Z_INDEX } from '../core/commands';
 import { fpsReporter } from '../core/fpsReporter';
-import { PlayerVisualTracker } from '../core/interpolation';
+import { PlayerVisualTracker, playerPushVisual } from '../core/interpolation';
 import { sharedModelTextureIndex } from '../core/modelTextures';
 import {
   isContextStatusRenderer,
@@ -1874,7 +1874,13 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       sceneRuntimeRef.current.lastObservedPlayerTile = [observedTile[0], observedTile[1]];
 
       let teleported = false;
-      if (currentState.currentTick !== tracker.lastProcessedTick) {
+      const pushVisual = playerPushVisual(currentState, tickProgress, currentState.playerFacingAngle);
+      if (pushVisual && currentState.currentTick !== tracker.lastProcessedTick) {
+        // The slide is sampled from the tick clock. Start the next normal route at the landing tile.
+        tracker.reset(...currentState.playerPosition);
+        tracker.facingAngle = currentState.playerFacingAngle;
+        tracker.lastProcessedTick = currentState.currentTick;
+      } else if (currentState.currentTick !== tracker.lastProcessedTick) {
         tracker.enqueueTickMovement(currentState.currentTick, movementPath, currentState.playerIsRunning);
         teleported = tracker.snapToUnwalkedPlacement(currentState.playerPosition, currentState.playerFacingAngle);
         if (movementPath.length === 0) {
@@ -1892,12 +1898,14 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       };
       tracker.setPrimaryAnimBlocking(primaryAnimMovementBlock.blocksRunning, primaryAnimMovementBlock.blocksWalking);
 
-      const playerVisual = replayPresentation
-        ? tracker.advance(replayDeltaMs, 1)
-        : tracker.advance(
-            restoredSample?.firstFrame && !restoredSample.held ? tickProgress * tickIntervalMs : actorDeltaMs,
-            speedMultiplierRef.current,
-          );
+      const playerVisual =
+        pushVisual ??
+        (replayPresentation
+          ? tracker.advance(replayDeltaMs, 1)
+          : tracker.advance(
+              restoredSample?.firstFrame && !restoredSample.held ? tickProgress * tickIntervalMs : actorDeltaMs,
+              speedMultiplierRef.current,
+            ));
 
       // Before any camera input: a cutscene's view freezes the player's angles and zoom until it ends.
       const cutscene = sceneBuilderRef.current.getCutsceneFrame?.(currentState, interpolatedTick) ?? null;

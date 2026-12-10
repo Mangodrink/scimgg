@@ -41,7 +41,7 @@ import type {
 } from '../core/commands';
 import { healthBarFillWidthPx, OVERLAY_LAYER_Z_INDEX } from '../core/commands';
 import { fpsReporter } from '../core/fpsReporter';
-import { calculateVisualPlayerPosition, startPositionPreparationVisual } from '../core/interpolation';
+import { calculateVisualPlayerPosition, playerPushVisual, startPositionPreparationVisual } from '../core/interpolation';
 import type { Renderer } from '../core/renderer';
 import { getReplayPresentation } from '../core/replayPresentation';
 import { RestoredPresentationClock } from '../core/restoredPresentation';
@@ -948,7 +948,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
       const preparationVisual = preparation
         ? startPositionPreparationVisual(preparation, now, tickIntervalMs)
         : undefined;
-      const playerVisual = replayPresentation?.playerVisual ?? preparationVisual;
+      const playerVisual = replayPresentation?.playerVisual ?? playerPushVisual(state, tickProgress, state.playerFacingAngle) ?? preparationVisual;
 
       const { position: visualPos } =
         playerVisual ??

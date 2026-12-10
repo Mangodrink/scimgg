@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReplayPanelPresentation, useReportPanelPresentation } from '../../contexts/ReplayPresentationContext';
 import type { SpellCastContext } from '../../core/combat/runeAvailability';
 import type { AmmoSlot } from '../../core/encounters/types';
+import type { GamePanelShowRequest } from '../../core/gamePanelTabStore';
 import type { ReplayClickType } from '../../core/ReplayRecorder';
 import { type ReplayMobilePanelModes, resolveReplayMobilePanelModes } from '../../core/replayPresentation';
 import type { ItemActionOption } from '../../data/itemEffects';
@@ -434,6 +435,11 @@ interface GamePanelProps {
   activeTab?: GamePanelTab;
   replayActiveTab?: GamePanelTab;
   onActiveTabChange?: (tab: GamePanelTab) => void;
+  /**
+   * A request to show a tab with the side panel open, as its keybind does (`GamePanelTabStore.show`):
+   * each new object is one request. Refused while a replay owns the panel.
+   */
+  showTabRequest?: GamePanelShowRequest | null;
   clientLayoutMode?: ClientLayoutMode;
   transparentSidePanel?: boolean;
   hotkeysCloseSidePanel?: boolean;
@@ -672,6 +678,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
   activeTab: controlledActiveTab,
   replayActiveTab,
   onActiveTabChange,
+  showTabRequest = null,
   clientLayoutMode = 'modern',
   transparentSidePanel = true,
   hotkeysCloseSidePanel = false,
@@ -987,6 +994,11 @@ export const GamePanel: React.FC<GamePanelProps> = ({
       showTabRef.current('prayer');
     }
   }, [quickPrayerSetupOpen, quickPrayerSetupRequest]);
+
+  // `showTab` refuses it while a replay owns the panel.
+  useEffect(() => {
+    if (showTabRequest !== null) showTabRef.current(showTabRequest.tab);
+  }, [showTabRequest]);
 
   useEffect(() => {
     onQuickPrayerSelectionsReady?.(effectiveQuickPrayerSelections);

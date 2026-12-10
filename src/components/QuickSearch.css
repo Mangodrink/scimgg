@@ -36,6 +36,7 @@
   max-height: 100%;
   background: var(--color-bg-solid);
   border: 1px solid var(--modal-card-border);
+  border-top: 2px solid var(--chrome-cap-edge);
   border-radius: var(--modal-radius);
   font-family: "RuneScape Bold 12", sans-serif;
   color: var(--color-text-body);
@@ -72,6 +73,7 @@
 .quick-search__field {
   flex: none;
   padding: 12px;
+  background: var(--chrome-cap-bg);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -129,7 +131,8 @@
   color: var(--color-accent-text);
 }
 
-.quick-search-row.is-selected .drawer-search-result__chevron {
+.quick-search-row.is-selected .drawer-search-result__chevron,
+.quick-search-row.is-selected .drawer-search-result__crumb {
   color: var(--color-secondary);
 }
 

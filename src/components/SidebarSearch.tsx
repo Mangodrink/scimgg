@@ -18,6 +18,7 @@ import {
   unavailability,
 } from './searchResults';
 import { getRevealAvailability, revealSetting, useSettingsRevealListener } from './settingsReveal';
+import { CloseButton } from './ui/CloseButton';
 import { HoverHintButton } from './ui/HoverHintControl';
 
 /**
@@ -293,17 +294,12 @@ function SidebarSearchField({
         spellCheck={false}
         enterKeyHint="search"
       />
-      <button
-        type="button"
+      <CloseButton
         className="drawer-search__clear"
         aria-label="Close search"
         onMouseDown={(event) => event.preventDefault()}
         onClick={collapse}
-      >
-        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true" focusable="false">
-          <path d="M1 1L11 11M11 1L1 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      </button>
+      />
     </div>
   );
 }

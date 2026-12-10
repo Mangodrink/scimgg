@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeGlyphMarkup } from '../../../components/ui/closeGlyph';
 import type { SpotlightStep } from '../../types';
 
 type DestroyCb = () => void;
@@ -358,6 +359,22 @@ describe('SpotlightRunner — callbacks', () => {
 });
 
 describe('SpotlightRunner — close button delegates to driver.destroy()', () => {
+  it("draws Driver's close as the app's one close X, on every step, action steps included", () => {
+    const runner = newRunner();
+    runner.start({
+      steps: [mkStep('a'), { ...mkStep('b'), action: { event: 'evt-b', waitingText: 'do b', completedText: 'did b' } }],
+    });
+    const inst = driverInstances[0];
+    for (const index of [0, 1]) {
+      if (index > 0) inst.moveTo(index);
+      const close = inst.__popover?.closeButton;
+      expect(close?.classList.contains('close-button'), `step ${index}`).toBe(true);
+      expect(close?.getAttribute('aria-label')).toBe('Close tour');
+      expect(close?.innerHTML).toBe(closeGlyphMarkup());
+      expect(close?.textContent).toBe('');
+    }
+  });
+
   it('onCloseClick destroys the Driver.js instance', () => {
     const runner = newRunner();
     runner.start({ steps: [mkStep('a')] });
@@ -409,6 +426,45 @@ describe('SpotlightRunner — a modal, menu or popover the user opens over the t
     expect(body.contains(TOUR_SUSPENDED_CLASS)).toBe(true);
     // Driver's `.driver-active *` rule is what left a modal's close button unclickable.
     expect(body.contains('driver-active')).toBe(false);
+  });
+
+  // A last step that sends the player off (pick a fight): doing it is the end of the tour.
+  describe('a step that ends when the player opens something from it', () => {
+    const lastSteps = () => [mkStep('a'), { ...mkStep('b'), endsWhenLayerOpens: true }];
+
+    it('ends the tour, finished, instead of waiting behind the layer', async () => {
+      const onDestroyed = vi.fn();
+      newRunner({ onDestroyed }).start({ steps: lastSteps(), resumeFromStep: 1, visitedSteps: [0] });
+      body.add('driver-active');
+      open('<div aria-modal="true" role="dialog"></div>');
+      await settle();
+
+      expect(driverInstances[0].destroy).toHaveBeenCalledTimes(1);
+      expect(onDestroyed).toHaveBeenCalledWith(expect.objectContaining({ reachedLastStep: true, lastStep: 1 }));
+      expect(body.contains(TOUR_SUSPENDED_CLASS)).toBe(false);
+    });
+
+    it('only steps aside on any other step', async () => {
+      newRunner().start({ steps: lastSteps() });
+      body.add('driver-active');
+      open('<div aria-modal="true" role="dialog"></div>');
+      await settle();
+
+      expect(driverInstances[0].destroy).not.toHaveBeenCalled();
+      expect(body.contains(TOUR_SUSPENDED_CLASS)).toBe(true);
+    });
+
+    it('does not end for a layer that was already open when the step came up', async () => {
+      const layer = open('<div aria-modal="true" role="dialog"></div>');
+      newRunner().start({ steps: lastSteps(), resumeFromStep: 1, visitedSteps: [0] });
+      await settle();
+
+      expect(driverInstances[0].destroy).not.toHaveBeenCalled();
+      expect(body.contains(TOUR_SUSPENDED_CLASS)).toBe(true);
+      layer.remove();
+      await settle();
+      expect(body.contains(TOUR_SUSPENDED_CLASS)).toBe(false);
+    });
   });
 
   it('comes back, re-placed, when the layer closes', async () => {
@@ -764,6 +820,34 @@ describe('SpotlightRunner — action step skip', () => {
     expect(popover?.nextButton.classList.contains('driver-popover-btn-disabled')).toBe(false);
     expect(document.querySelector('.tutorial-action-indicator')?.className).toBe('tutorial-action-indicator completed');
     expect(skipBtn()).toBeNull();
+  });
+
+  // A gate with no completed line (one that moves on by itself): nothing to read once it is done.
+  describe('a gate with no completed line', () => {
+    const silentStep = (id: string): SpotlightStep => ({
+      kind: 'spotlight',
+      popover: { title: id, description: `desc-${id}` },
+      action: { event: `evt-${id}`, waitingText: `do ${id}` },
+    });
+    const strip = () => document.querySelector('.tutorial-action-indicator');
+
+    it('shows the waiting line, then takes the strip away once the player has acted', () => {
+      newRunner().start({ steps: [silentStep('a'), mkStep('b')] });
+      expect(strip()?.textContent).toContain('do a');
+
+      window.dispatchEvent(new CustomEvent('evt-a'));
+
+      expect(strip()).toBeNull();
+      expect(driverInstances[0].__popover?.nextButton.classList.contains('driver-popover-btn-disabled')).toBe(false);
+    });
+
+    it('shows no strip on a step already done, and leaves Next live', () => {
+      newRunner().start({ steps: [silentStep('a'), mkStep('b')], isReplay: true });
+
+      expect(strip()).toBeNull();
+      expect(skipBtn()).toBeNull();
+      expect(driverInstances[0].__popover?.nextButton.classList.contains('driver-popover-btn-disabled')).toBe(false);
+    });
   });
 
   it('omits the skip control on a step already completed in a prior run', () => {

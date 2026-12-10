@@ -11,7 +11,6 @@ import { REPLAY_CLICK_PIXEL_SCALE } from './replayClickVisuals';
 import { interpolateCursor, projectActiveClicks, projectActiveHolds } from './replayCursorProjection';
 import { type TapEdges, tapEdgesFor } from './replayTapDisc';
 import { TooltipAPIContext } from './Tooltip/tooltipTypes';
-import '../tutorial/components/DemoCursorLayer.css';
 import './ReplayCursorLayer.css';
 
 const REPLAY_CURSOR_INPUT_GATE_OWNER = Symbol('replay-cursor-input-gate');

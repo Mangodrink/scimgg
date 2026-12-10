@@ -18,7 +18,7 @@
   align-items: baseline;
   gap: 6px;
   font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--color-text-body);
   /* A status readout, never a target: it sits over the arena and must not eat
      clicks meant for the scene. */

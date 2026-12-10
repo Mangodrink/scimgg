@@ -144,6 +144,7 @@ describe('filterSpotlightSteps — real tutorial fixtures', () => {
       <div data-tab="spellbook"></div>
       <div data-tutorial="minimap"></div>
       <div class="top-chrome__item"><button data-tutorial="practice-launcher"></button></div>
+      <div class="top-chrome__item"><button data-tutorial="replay-launcher"></button></div>
       <div class="top-chrome__item">
         <div class="launcher-menu">
           <button data-menu-item="settings"></button>
@@ -164,8 +165,8 @@ describe('filterSpotlightSteps — real tutorial fixtures', () => {
     // Every skipIfMissing step finds its target, so the touch filter is the only thing dropping any.
     expect(desktop.filteredSteps).toHaveLength(main.length);
     const desktopOnlyCount = main.filter((s: SpotlightStep) => s.desktopOnly).length;
-    // Move and resize the game panel, the wrench tab and its Keybinds step, and Quick Search (Ctrl + K).
-    expect(desktopOnlyCount).toBe(6);
+    // The Practice launcher (desktop chrome), the wrench tab, and Quick search (Ctrl + K).
+    expect(desktopOnlyCount).toBe(3);
     expect(desktop.filteredSteps.length - touch.filteredSteps.length).toBe(desktopOnlyCount);
     expect(touch.filteredSteps.every((s: SpotlightStep) => !s.desktopOnly)).toBe(true);
   });
@@ -177,8 +178,8 @@ describe('filterSpotlightSteps — real tutorial fixtures', () => {
 
     expect(desktop.filteredSteps).toHaveLength(adv.length);
     const desktopOnlyCount = adv.filter((s: SpotlightStep) => s.desktopOnly).length;
-    // Open Practice (desktop chrome) and Ctrl + K: prayer and spell filtering open with a touch hold too.
-    expect(desktopOnlyCount).toBe(2);
+    // Moving and resizing panels needs Alt and a mouse: filtering prayers and spells opens with a touch hold too.
+    expect(desktopOnlyCount).toBe(1);
     expect(desktop.filteredSteps.length - touch.filteredSteps.length).toBe(desktopOnlyCount);
     expect(touch.filteredSteps.every((s: SpotlightStep) => !s.desktopOnly)).toBe(true);
   });
@@ -243,40 +244,23 @@ describe('filterSpotlightSteps — touch copy', () => {
   });
 });
 
-// Getting Started and Advanced can start with the Plugins drawer already open (the picker leaves it).
-// An open-Plugins step pointing only at the button would read as missing while the drawer is open,
-// and filtering it out would leave the panel step's guard no step to fall back to once Plugins is
-// closed: it would spotlight the closed drawer and complete by itself. So the step stays, pointed at
-// the open drawer.
-describe.each([
-  ['Getting Started', onboardingMainTutorial],
-  ['Advanced', onboardingAdvancedTutorial],
-])('%s, started with the Plugins drawer open', (_name, tour) => {
+// Getting Started can start with the Plugins drawer already open (the picker leaves it). Its
+// Plugins step points at the button without asking for it to be opened; a step pointing only at
+// the button would read as missing while the drawer covers it and be dropped, so it points at the
+// open drawer instead.
+describe('Getting Started, started with the Plugins drawer open', () => {
   beforeEach(() => {
     document.body.innerHTML =
       '<div class="top-chrome__item"><button data-tutorial="plugins-button">Plugins</button></div>' +
       '<aside class="plugins-overlay open"></aside>';
   });
 
-  it('keeps the open-Plugins step, pointed at the open drawer and already done', () => {
-    const { filteredSteps } = filterSpotlightSteps(tour.steps as SpotlightStep[]);
-    const open = filteredSteps.find((s) => s.popover.title === 'Plugins');
+  it('keeps the Plugins step, pointed at the open drawer', () => {
+    const { filteredSteps } = filterSpotlightSteps(onboardingMainTutorial.steps as SpotlightStep[]);
+    const plugins = filteredSteps.find((s) => s.popover.title === 'Plugins');
 
-    expect(open).toBeDefined();
-    const target = typeof open?.element === 'function' ? open.element() : null;
+    expect(plugins).toBeDefined();
+    const target = typeof plugins?.element === 'function' ? plugins.element() : null;
     expect(target).toBe(document.querySelector('.plugins-overlay'));
-    expect(open?.action?.validate?.(undefined)).toBe(true);
-  });
-
-  it('sends the panel step back to it once Plugins is closed', () => {
-    const { filteredSteps, originalToFiltered } = filterSpotlightSteps(tour.steps as SpotlightStep[]);
-    const openIndex = filteredSteps.findIndex((s) => s.popover.title === 'Plugins');
-    const panel = filteredSteps.find((s) => s.popover.title === 'The Plugins Panel');
-
-    document.querySelector('.plugins-overlay')?.classList.remove('open');
-
-    expect(panel?.resumeGuard?.isReady()).toBe(false);
-    expect(openIndex).toBeGreaterThanOrEqual(0);
-    expect(originalToFiltered.get(panel?.resumeGuard?.fallbackStep ?? -1)).toBe(openIndex);
   });
 });

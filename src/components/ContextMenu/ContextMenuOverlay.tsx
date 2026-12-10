@@ -626,6 +626,7 @@ export const ContextMenuOverlay: React.FC = () => {
   return createPortal(
     <div
       ref={overlayRef}
+      data-context-menu-input-catcher=""
       {...REPLAY_CLICK_OWNERSHIP_PROPS.explicit}
       role="dialog"
       aria-label={isReplaying ? 'Recorded context menu' : undefined}

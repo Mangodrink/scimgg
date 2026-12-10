@@ -1,6 +1,8 @@
 import type { ResolvedYamaAttackPattern } from '../../npcs/yama/timing';
 import type { Coordinate } from '../../types/simulation';
 import {
+  FIREBALL_EXPLOSION_OFFSET,
+  FIREBALL_IMPACT_OFFSET,
   FIREBALL_SET_DURATION,
   FIREBALL_SET_OFFSETS,
   type FireballAngle,
@@ -58,13 +60,13 @@ export function getFireballFallProgress(
 ): { phase: FireballPhase; progress: number } {
   const ticksInto = currentTick - startTick;
 
-  if (ticksInto < 3) {
-    return { phase: 'falling', progress: ticksInto / 3 };
+  if (ticksInto < FIREBALL_IMPACT_OFFSET) {
+    return { phase: 'falling', progress: ticksInto / FIREBALL_IMPACT_OFFSET };
   }
-  if (ticksInto < 4) {
+  if (ticksInto < FIREBALL_EXPLOSION_OFFSET) {
     return { phase: 'impact', progress: 0 };
   }
-  if (ticksInto < 5) {
+  if (ticksInto < FIREBALL_EXPLOSION_OFFSET + 1) {
     return { phase: 'explosion', progress: 1 };
   }
   return { phase: 'done', progress: 1 };
@@ -275,12 +277,16 @@ function toResolver(shape: YamaFireballStart | FireballShapeResolver): FireballS
   return typeof shape === 'function' ? shape : () => ({ start: shape, side: 'player1' });
 }
 
-export function getFireballPhasesForTick(
+/**
+ * The bursts of the cycles around `tick` (the one it is in and the one before, whose last burst can
+ * still be falling), each with its three sets: the one schedule every reader of a burst goes through.
+ */
+function burstsAround(
   tick: number,
   seed: number,
   pattern: ResolvedYamaAttackPattern,
-  shape: YamaFireballStart | FireballShapeResolver = 'random',
-): FireballPhaseInfo[] {
+  shape: YamaFireballStart | FireballShapeResolver,
+): FireballPhaseInfo[][] {
   const resolveShape = toResolver(shape);
   const cycleStart = pattern.beatStartTick;
   const cycleLength = getCycleLength(pattern);
@@ -288,7 +294,7 @@ export function getFireballPhasesForTick(
 
   if (tick < cycleStart) return [];
 
-  const results: FireballPhaseInfo[] = [];
+  const bursts: FireballPhaseInfo[][] = [];
   const tickOffset = tick - cycleStart;
   const currentCycle = Math.floor(tickOffset / cycleLength);
 
@@ -297,24 +303,45 @@ export function getFireballPhasesForTick(
       const burstStartTick = cycle * cycleLength + burstCycleTicks[burstIdx];
       const globalBurstIndex = cycle * burstCycleTicks.length + burstIdx;
       const { start, side } = resolveShape(globalBurstIndex);
-
-      for (let setIdx = 0; setIdx < FIREBALL_SET_OFFSETS.length; setIdx++) {
-        const startTick = burstStartTick + FIREBALL_SET_OFFSETS[setIdx];
-        const endTick = startTick + FIREBALL_SET_DURATION - 1;
-
-        if (tick >= startTick && tick <= endTick) {
-          results.push({
+      bursts.push(
+        FIREBALL_SET_OFFSETS.map((offset, setIdx) => {
+          const startTick = burstStartTick + offset;
+          return {
             startTick,
-            endTick,
+            endTick: startTick + FIREBALL_SET_DURATION - 1,
             angle: getFireballAngle(globalBurstIndex, setIdx, seed, start, side),
             instanceId: getFireballInstanceId(cycle, burstIdx, setIdx),
-          });
-        }
-      }
+          };
+        }),
+      );
     }
   }
 
-  return results;
+  return bursts;
+}
+
+export function getFireballPhasesForTick(
+  tick: number,
+  seed: number,
+  pattern: ResolvedYamaAttackPattern,
+  shape: YamaFireballStart | FireballShapeResolver = 'random',
+): FireballPhaseInfo[] {
+  return burstsAround(tick, seed, pattern, shape)
+    .flat()
+    .filter((set) => tick >= set.startTick && tick <= set.endTick);
+}
+
+/**
+ * The sets of the burst whose first set is aimed on `tick`, in order, or null when none is: the
+ * same schedule {@link getFireballPhasesForTick} reads, for a reader that plans around a whole burst.
+ */
+export function getFireballBurstAimedOn(
+  tick: number,
+  seed: number,
+  pattern: ResolvedYamaAttackPattern,
+  shape: YamaFireballStart | FireballShapeResolver = 'random',
+): FireballPhaseInfo[] | null {
+  return burstsAround(tick, seed, pattern, shape).find(([first]) => first.startTick === tick) ?? null;
 }
 
 export function getFireballImpactTiles(center: Coordinate, angle: FireballAngle): Coordinate[] {

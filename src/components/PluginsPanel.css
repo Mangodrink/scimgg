@@ -214,8 +214,9 @@
 /* No text-shadow: the pixel face fuzzes below 14px. */
 .plugin-group-label {
   margin-bottom: 2px;
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--color-text-muted);
@@ -260,7 +261,9 @@
      is lighter than the 16px control labels beneath it, and an Options zone reads
      as a slab of bold text rather than a labeled group. */
   color: var(--color-secondary);
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 16px;
+  font-family: "RuneScape Plain 11", sans-serif;
   text-transform: uppercase;
   letter-spacing: 1px;
 }
@@ -290,10 +293,11 @@
 
 .tile-preset-title {
   color: var(--color-text-muted);
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 13px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 1px;
 }
 
 .tile-preset-bulk-actions {
@@ -331,8 +335,10 @@
 }
 .tile-preset-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  row-gap: 4px;
   padding: 6px;
   border: 1px solid transparent;
   border-radius: 2px;
@@ -364,7 +370,8 @@
 .tile-preset-item-name {
   color: var(--color-secondary);
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 16px;
   transition: color 0.15s ease;
 }
 
@@ -378,16 +385,17 @@
 
 .tile-preset-item-count {
   color: var(--color-text-muted);
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
 }
 
 .tile-preset-item-toggle {
   width: 100%;
   display: flex;
-  flex-direction: row;
+  flex-flow: row wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   background: none;
   border: none;
   padding: 0;
@@ -397,13 +405,20 @@
   text-shadow: inherit;
   text-align: left;
 }
+/* The name takes the first line; the switch and the actions sit under it, so a long name never
+   wraps into a narrow column and every preset is the same two lines. */
+.tile-preset-item-toggle > .tile-preset-item-toggle {
+  flex: 1 1 100%;
+}
 
 .tile-preset-item-link {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 16px;
+  line-height: 16px;
+  font-family: "RuneScape Plain 11", sans-serif;
   color: var(--color-text-muted);
   border: 1px solid var(--color-border);
   border-radius: 3px;
@@ -422,8 +437,9 @@
 
 .tile-preset-export-btn {
   flex-shrink: 0;
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 10px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-text-muted);
   background: rgba(0, 0, 0, 0.2);
   border: 1px solid var(--color-border);
@@ -441,7 +457,7 @@
 }
 
 .tile-preset-link-icon {
-  font-size: 10px;
+  font-size: 16px;
 }
 
 .tile-preset-link-text {
@@ -493,13 +509,15 @@
 
 .npc-highlight-chip {
   padding: 2px 6px;
-  font-size: 11px;
-  line-height: 1;
+  font-size: 16px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  line-height: 16px;
 }
 
 .tile-marker-io-status {
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-secondary);
   text-align: center;
   padding: 4px 0;
@@ -587,9 +605,9 @@
 }
 
 .tick-offset-axis {
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
-  line-height: 1;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--color-text-muted);
@@ -654,9 +672,9 @@
 }
 
 .tick-color-all__label {
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
-  line-height: 1;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   letter-spacing: 1px;
   text-transform: uppercase;
   /* Muted until the cycle actually is one color, at which point the label
@@ -744,10 +762,15 @@
 
 .ti-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   padding-left: 26px; /* align with label (18px swatch + 8px gap) */
   transition: opacity 0.15s ease;
+}
+
+.ti-controls .osrs-checkbox__label {
+  white-space: nowrap;
 }
 
 .ti-control-group {
@@ -758,7 +781,9 @@
 
 .ti-control-label {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: 16px;
+  line-height: 16px;
+  font-family: "RuneScape Bold 12", sans-serif;
 }
 
 .compact-orbs-field {
@@ -771,8 +796,9 @@
 
 .compact-orbs-field-label {
   /* No text-shadow: the pixel face fuzzes below 14px. */
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--color-text-muted);
@@ -813,9 +839,9 @@
 }
 
 .compact-orbs-segment__label {
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
-  line-height: 1;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
 }
 
 .compact-orbs-segment:hover {
@@ -895,9 +921,9 @@
 /* A plugin whose setting the current client layout ignores. Grayed rather than
    hidden, so the toggle a user already switched on still reads as theirs. */
 .plugin-unavailable-note {
-  font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 12px;
-  line-height: 1.3;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 18px;
   color: var(--color-secondary);
   padding-bottom: 6px;
 }
@@ -920,9 +946,9 @@
 }
 
 .compact-orbs-hint {
-  font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 12px;
-  line-height: 1.3;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 18px;
   color: var(--color-text-muted);
 }
 
@@ -952,9 +978,9 @@
   border-radius: 2px;
   background: transparent;
   color: var(--color-text-muted);
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 12px;
-  line-height: 1;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   cursor: pointer;
   transition:
     color 0.15s ease,
@@ -1013,9 +1039,9 @@
 }
 
 .menu-swaps-field-label {
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
-  line-height: 1.2;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -1183,7 +1209,7 @@
   .app-container:not(.has-fixed-layout) .tile-preset-item-link,
   .app-container:not(.has-fixed-layout) .tile-preset-export-btn {
     padding: 4px 8px;
-    font-size: 11px;
+    font-size: 16px;
   }
   .app-container:not(.has-fixed-layout) .ti-swatch {
     width: 22px;
@@ -1223,15 +1249,31 @@
   padding-left: 6px;
 }
 
-/* An off plugin's options stay at full strength and editable; this says when they take effect.
-   Never auto-enabled: the switch in the row's header, kept in view below, is the player's. */
-.plugin-off-note {
+/* What the plugin does, the first line of an open row (data/pluginDescriptions.ts): a sentence, so
+   the body face in body ink at the native em, set off from the options' label ink below it. The
+   closed list carries no description: it stays a list of names. */
+.plugin-description {
   margin: 0;
   padding-left: 6px;
   font-family: "RuneScape Plain 12", sans-serif;
   font-size: 16px;
   line-height: 20px;
-  color: var(--color-secondary);
+  color: var(--color-text-body);
+  /* A row with no options ends on this line: its last gap is the body's own padding. */
+  text-wrap: pretty;
+}
+
+/* An off plugin's options stay at full strength and editable; this says when they take effect.
+   Never auto-enabled: the switch in the row's header, kept in view below, is the player's. */
+.plugin-off-note {
+  /* A hint under the description's sentence (DESIGN.md: Plain 11 on an 18px line, muted), pulled
+     up to it so the two read as one block above the options. */
+  margin: -8px 0 0;
+  padding-left: 6px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 18px;
+  color: var(--color-text-muted);
 }
 
 /* An open row's header stays at the top of the list while its options scroll under it, so the

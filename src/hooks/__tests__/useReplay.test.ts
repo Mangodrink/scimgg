@@ -2,6 +2,7 @@
 
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHAT_LOG_LIMIT, ChatLogProjection } from '../../components/chatLog';
 import { setArenaConfig } from '../../core/constants';
 import type { GameEvent } from '../../core/events/types';
 import {
@@ -56,7 +57,7 @@ import {
 import { animationFrames } from '../../util/animationFrames';
 import { log } from '../../util/Logger';
 import { type GameFrameRect, getGameFrameRect } from '../../util/viewportBounds';
-import { TAKE_OVER_UNAVAILABLE_TEXT, useReplay } from '../useReplay';
+import { TAKE_OVER_UNAVAILABLE_TEXT, TRAINING_DISPLAY_FRAMES, useReplay } from '../useReplay';
 
 vi.mock('../../util/viewportBounds', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../util/viewportBounds')>();
@@ -1107,7 +1108,7 @@ describe('useReplay core playback', () => {
           result.current.replayPractice.onClearStart();
         });
         expect(result.current.replayPractice.startTick).toBe(4);
-        expect(result.current.replayPractice.message).toBe('Restoring tick…');
+        expect(result.current.replayPractice.message).toBe('Restoring tick');
         expect(result.current.replayPractice.error).toBeNull();
         await act(async () => {
           await pending;
@@ -1455,7 +1456,7 @@ describe('useReplay core playback', () => {
           pending = result.current.controlProps.onTakeOver();
         });
         expect(result.current.replayPractice.error).toBeNull();
-        expect(result.current.replayPractice.message).toBe('Restoring tick…');
+        expect(result.current.replayPractice.message).toBe('Restoring tick');
         expect(result.current.controlProps.takeOverError).toBeNull();
         await act(async () => {
           await pending;
@@ -4991,5 +4992,148 @@ describe('useReplay modifier track', () => {
     });
 
     expect(result.current.modifierTrack).toEqual([]);
+  });
+});
+
+describe('useReplay training runs', () => {
+  const VIEWPORT: ReplayViewportState = {
+    kind: 'orbit3d',
+    pitchDeg: 30,
+    yawDeg: 10,
+    fovScale: 1,
+    target: { x: 0, y: 0, z: 0 },
+  };
+  const TRACKS = [
+    'recordCursorClick',
+    'recordCursorSample',
+    'notePointerIsTouch',
+    'recordViewportSample',
+    'recordPresentationState',
+    'recordMenuState',
+    'recordModifierSample',
+  ] as const;
+
+  afterEach(() => {
+    publishLiveReplayMenuState(null);
+    vi.restoreAllMocks();
+  });
+
+  function drive(result: { current: ReturnType<typeof useReplay> }, ticks: number) {
+    const state = result.current.displayState;
+    for (let tick = 1; tick <= ticks; tick++) {
+      result.current.recordFrame(tick, state.playerPosition, { ...state, currentTick: tick }, [], {
+        viewportState: VIEWPORT,
+      });
+    }
+  }
+
+  function touchEveryTrack(result: { current: ReturnType<typeof useReplay> }) {
+    result.current.recordCursorClick(10, 10, 'ui');
+    result.current.recordViewportSample(5, VIEWPORT);
+    result.current.recordPresentationState(validPresentationSample().state as ReplayPresentationState, 5);
+    publishLiveReplayMenuState({
+      entries: [],
+      position: { x: 0, y: 0 },
+      hoveredIndex: -1,
+      submenuParentIndex: -1,
+      hoveredSubmenuIndex: -1,
+      submenuPosition: null,
+    } as unknown as ReplayMenuState);
+    __resetKeyStateForTest();
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: 5 }));
+    window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 5, clientY: 5, button: 0 }));
+  }
+
+  it('records a bounded display history and none of the replay-only tracks', () => {
+    const { result, rerender } = createHook();
+    const spies = TRACKS.map((name) => vi.spyOn(ReplayRecorder.prototype, name));
+    act(() => result.current.startRun(RUN_CONFIG, result.current.displayState, undefined, 'training'));
+    act(() => touchEveryTrack(result));
+    act(() => drive(result, TRAINING_DISPLAY_FRAMES * 3));
+    // The recorder grows in place; a render reads its current frames.
+    rerender();
+    for (const spy of spies) expect(spy, spy.getMockName()).not.toHaveBeenCalled();
+    const history = result.current.displayHistory;
+    expect(history.length).toBeGreaterThanOrEqual(TRAINING_DISPLAY_FRAMES);
+    expect(history.length).toBeLessThanOrEqual(TRAINING_DISPLAY_FRAMES * 2);
+    // The newest frames, in order, ending on the newest tick.
+    expect(history.at(-1)?.state.currentTick).toBe(TRAINING_DISPLAY_FRAMES * 3);
+    expect(history.map((frame) => frame.state.currentTick)).toEqual(
+      history.map((_, index) => TRAINING_DISPLAY_FRAMES * 3 - history.length + 1 + index),
+    );
+    expect(result.current.captureDisplayFrame()?.state.currentTick).toBe(TRAINING_DISPLAY_FRAMES * 3);
+  });
+
+  it('keeps the chat lines of trimmed frames, at most a chat log of them', () => {
+    const { result, rerender } = createHook();
+    act(() => result.current.startRun(RUN_CONFIG, result.current.displayState, undefined, 'training'));
+    const state = result.current.displayState;
+    const line = (tick: number, eventId: number): GameEvent => ({
+      type: 'game_message',
+      tick,
+      eventId,
+      kind: 'game',
+      segments: [{ text: `line ${eventId}` }],
+    });
+    const record = (tick: number, events: GameEvent[]) =>
+      result.current.recordFrame(tick, state.playerPosition, { ...state, currentTick: tick }, events, {});
+    const chat = new ChatLogProjection();
+    const lines = () => {
+      rerender();
+      const history = result.current.displayHistory;
+      return chat.sample({ history, frameIndex: history.length - 1, state, tick: 0 }).map((entry) => entry.key);
+    };
+
+    // One early message, then quiet frames well past a trim.
+    act(() => record(1, [line(1, 1)]));
+    act(() => {
+      for (let tick = 2; tick <= TRAINING_DISPLAY_FRAMES * 2 + 2; tick++) record(tick, []);
+    });
+    expect(lines()).toEqual(['1']);
+    expect(result.current.displayHistory[0].state.currentTick).toBeGreaterThan(1);
+
+    // A chatty stretch: only the newest lines a chat log shows ride across the next trims.
+    let tick = TRAINING_DISPLAY_FRAMES * 2 + 3;
+    act(() => {
+      for (let id = 2; id <= CHAT_LOG_LIMIT + 50; id++) record(tick++, [line(tick, id)]);
+      for (let quiet = 0; quiet < TRAINING_DISPLAY_FRAMES * 4; quiet++) record(tick++, []);
+    });
+    const kept = lines();
+    expect(kept).toHaveLength(CHAT_LOG_LIMIT);
+    expect(kept.at(-1)).toBe(String(CHAT_LOG_LIMIT + 50));
+    const carried = result.current.displayHistory[0].events.filter((event) => event.type === 'game_message');
+    expect(carried.length).toBeLessThanOrEqual(CHAT_LOG_LIMIT);
+  });
+
+  it('records no touch press on a replay-click-owned scene element', () => {
+    const world = document.createElement('div');
+    world.setAttribute(REPLAY_CLICK_OWNER_ATTRIBUTE, REPLAY_CLICK_OWNERS.world);
+    document.body.appendChild(world);
+    try {
+      const { result } = createHook();
+      const pressed = vi.spyOn(ReplayRecorder.prototype, 'recordCursorPress');
+      const touched = vi.spyOn(ReplayRecorder.prototype, 'notePointerIsTouch');
+      act(() => result.current.startRun(RUN_CONFIG, result.current.displayState, undefined, 'training'));
+      act(() => {
+        world.dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'touch', clientX: 40, clientY: 50 }),
+        );
+      });
+      expect(pressed).not.toHaveBeenCalled();
+      expect(touched).not.toHaveBeenCalled();
+      expect(getGameFrameRect).not.toHaveBeenCalled();
+    } finally {
+      world.remove();
+    }
+  });
+
+  it('leaves a normal recording whole, with its tracks', () => {
+    const { result } = createHook();
+    const click = vi.spyOn(ReplayRecorder.prototype, 'recordCursorClick');
+    act(() => result.current.startRun(RUN_CONFIG, result.current.displayState));
+    act(() => result.current.recordCursorClick(10, 10, 'ui'));
+    act(() => drive(result, TRAINING_DISPLAY_FRAMES * 3));
+    expect(click).toHaveBeenCalled();
+    expect(result.current.exportReplayData().frames).toHaveLength(TRAINING_DISPLAY_FRAMES * 3 + 1);
   });
 });

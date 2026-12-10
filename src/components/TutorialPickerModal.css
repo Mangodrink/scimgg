@@ -1,443 +1,679 @@
-.tutorial-picker-backdrop {
+.tp-overlay {
   position: fixed;
   inset: 0;
   z-index: 1300;
-  background: var(--modal-backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-}
-.tp-shell {
-  position: relative;
-  width: min(880px, 100%);
-  height: 480px;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-bg-solid);
-  border: 1px solid var(--modal-card-border);
-  border-radius: var(--modal-radius);
+  padding: 20px;
+  background: var(--modal-backdrop);
+  color: var(--color-text-body);
   font:
     16px / 20px "RuneScape Plain 12",
     sans-serif;
-  color: var(--color-text-body);
 }
-.tp-shell,
-.tp-shell * {
+.tp-overlay,
+.tp-overlay * {
   box-sizing: border-box;
+}
+.tp-shell {
+  --tp-gutter: 24px;
+  --tp-row-inset: 14px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(840px, 100%);
+  max-height: 100%;
+  border: 1px solid var(--modal-card-border);
+  border-top-color: var(--chrome-cap-edge);
+  border-radius: var(--modal-radius);
+  background: var(--color-bg-solid);
 }
 .tp-shell::before {
   content: "";
   position: absolute;
   inset: -1px;
-  border: 1px solid transparent;
   border-radius: inherit;
   box-shadow: var(--modal-card-shadow);
   pointer-events: none;
 }
-.tp-header {
+.tp-shell[data-page="course"]:has(.tp-columns[data-paired]) {
+  width: min(1120px, 100%);
+}
+/* Docked beside the live scene (TRAINING_PANEL_WIDTH_PX): the overlay is the panel's box, with no
+   scrim, and its columns stack. Layout only; the look is the centred page's. */
+.tp-overlay[data-presentation="panel"] {
+  inset: 0 var(--tp-dock-right, 0px) 0 auto;
+  width: 440px;
+  padding: 0;
+  background: none;
+}
+.tp-shell[data-presentation="panel"],
+.tp-shell[data-presentation="panel"][data-page="course"]:has(.tp-columns[data-paired]) {
+  width: 100%;
+  height: 100%;
+}
+.tp-preview {
+  flex-basis: 100%;
+}
+.tp-head {
   display: flex;
-  align-items: center;
+  flex: none;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 4px 8px 4px 16px;
+  padding: 18px 12px 18px var(--tp-gutter);
+  background: var(--chrome-cap-bg);
   border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg-elevated);
+}
+.tp-head .close-button {
+  width: 44px;
+  height: 44px;
+}
+.tp-head-actions {
+  display: flex;
   flex: none;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
 }
-.tp-heading {
+.tp-head-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--color-border);
+}
+:root[data-mobile-ui] .tp-head-actions {
+  gap: 6px;
+}
+.tp-identity {
+  min-width: 0;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+.tp-shell[data-page="course"] .tp-identity {
+  /* Center the first 36px title line on the 44px actions, even when the title wraps. */
+  align-self: flex-start;
+  padding-top: 4px;
+  column-gap: 8px;
+}
+.tp-head h1 {
+  overflow-wrap: anywhere;
   margin: 0;
-  font:
-    16px / 20px "RuneScape Bold 12",
-    sans-serif;
   color: var(--color-heading);
+  font:
+    32px / 36px "RuneScape Bold 12",
+    sans-serif;
 }
-.tp-header .close-button {
-  min-width: 44px;
-  min-height: 44px;
+.tp-subtitle {
+  color: var(--color-secondary);
+}
+/* The original quiet text link (`.tp-link` gives it its ink and face); the rule beside it keeps it
+   apart from Close, as the drawers' headers do for their search mark. */
+.tp-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 .tp-body {
-  flex: 1;
-  display: grid;
-  /* Whole-pixel pane boundaries keep the independently scrolling detail's text on an opaque layer. */
-  grid-template-columns: 176px 264px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  min-height: 0;
-}
-.tp-rail {
-  display: flex;
-  flex-direction: column;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 8px;
-  background: var(--color-surface);
+  overscroll-behavior: contain;
+  padding: 0;
+  background: var(--color-bg-solid);
+}
+.tp-columns > section {
+  padding: 20px var(--tp-gutter);
+}
+.tp-columns[data-paired] {
+  display: grid;
+  grid-template-columns: minmax(0, 10fr) minmax(0, 11fr);
+}
+.tp-columns[data-paired] > section:first-child {
+  background: var(--chrome-cap-bg);
   border-right: 1px solid var(--color-border);
 }
-.tp-rail-section {
-  color: var(--color-text-muted);
-  font-family: "RuneScape Plain 11", sans-serif;
-  padding: 4px 8px 8px;
+.tp-body h2,
+.tp-body h3,
+.tp-choice b {
+  margin: 0;
+  color: var(--color-heading);
+  font:
+    16px / 20px "RuneScape Bold 12",
+    sans-serif;
 }
-.tp-rail-items {
+.tp-body h3 {
+  color: var(--color-secondary);
+}
+.tp-body .tp-home h2 {
+  margin-bottom: 12px;
+}
+.tp-lesson-head {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 16px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
 }
-.tp-rail-item {
+.tp-path,
+.tp-topic,
+.tp-destination {
+  margin-top: 14px;
+}
+/* Space separates lessons; a rule separates one group of them from the next. */
+.tp-topic + .tp-topic {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+.tp-topic-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin-bottom: 4px;
+}
+.tp-topic-head p {
+  margin: 0;
+}
+/* A mechanic is a lookup, not another numbered path. Its topic and title share one press area. */
+.tp-columns[data-compact] .tp-topic {
+  margin-top: 4px;
+}
+.tp-columns[data-compact] .tp-topic + .tp-topic {
+  padding-top: 3px;
+}
+.tp-columns[data-compact] .tp-path {
+  margin-top: 6px;
+}
+.tp-topic-label {
+  flex: 0 0 30%;
+  overflow-wrap: anywhere;
+  color: var(--color-secondary);
+}
+.tp-watch {
+  color: var(--color-heading);
+  font-family: "RuneScape Bold 12", sans-serif;
+}
+.tp-choice {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 8px;
+  gap: 12px;
+  /* The text keeps the column's edge; the press area and its fill reach into the gutter. */
+  width: calc(100% + 2 * var(--tp-row-inset));
+  margin-inline: calc(-1 * var(--tp-row-inset));
+  padding: 8px var(--tp-row-inset);
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--modal-radius);
   background: transparent;
-  color: var(--color-secondary);
-  font:
-    16px / 20px "RuneScape Bold 12",
-    sans-serif;
+  color: var(--color-text-body);
   cursor: pointer;
   text-align: left;
+  touch-action: manipulation;
+  font: inherit;
 }
-.tp-rail-item:hover {
-  background: var(--color-surface-hover);
+.tp-choice + .tp-choice {
+  margin-top: 4px;
 }
-.tp-rail-item.active,
-.tp-rail-item.active:hover {
-  background: var(--color-surface-inset);
-  border-color: var(--color-primary-structure);
+.tp-choice-text {
+  min-width: 0;
+}
+.tp-topic-label + .tp-choice-text,
+.tp-choice[data-node] .tp-choice-text {
+  flex: 1;
+}
+.tp-choice b {
   color: var(--color-accent-text);
 }
-.tp-rail-progress {
-  color: var(--color-text-muted);
-  font-family: "RuneScape Plain 11", sans-serif;
+.tp-choice-text > span {
+  display: block;
+  margin-top: 2px;
 }
-.tp-curriculum {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: var(--color-surface);
-  border-right: 1px solid var(--color-border);
-  padding-bottom: 12px;
-}
-.tp-curriculum-header {
-  padding: 16px;
-  border-bottom: 1px solid var(--color-border);
-}
-.tp-curriculum-eyebrow {
-  display: none;
-}
-.tp-curriculum-title {
-  margin: 0;
+.tp-choice small {
+  display: block;
   color: var(--color-secondary);
-  font:
-    16px / 20px "RuneScape Bold 12",
-    sans-serif;
+  font: inherit;
 }
-.tp-section {
-  padding: 12px 8px 0;
-}
-.tp-section-label {
-  padding: 0 8px 8px;
-  color: var(--color-text-muted);
-  font-family: "RuneScape Plain 11", sans-serif;
-}
-.tp-lesson {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 36px;
-  margin: 0 0 4px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: 2px;
-  background: transparent;
+.tp-arrow {
+  display: inline-flex;
+  flex: none;
   color: var(--color-secondary);
-  font:
-    16px / 20px "RuneScape Bold 12",
-    sans-serif;
-  text-align: left;
-  cursor: pointer;
 }
-.tp-lesson:hover {
-  background: var(--color-surface-hover);
+.tp-choice[data-primary] {
+  border-color: var(--color-secondary);
+  background-color: var(--primary-dim);
 }
-.tp-lesson.active,
-.tp-lesson.active:hover {
-  background: var(--color-surface-inset);
-  border-color: var(--color-primary-structure);
+.tp-choice[data-primary] b,
+.tp-choice[data-primary] .tp-arrow {
   color: var(--color-heading);
 }
-.tp-lesson-status {
-  width: 12px;
-  height: 12px;
+.tp-choice:hover {
+  background-color: var(--color-surface-hover);
+}
+/* The suggestion survives the pointer: it lightens like the primary button and keeps its frame. */
+.tp-choice[data-primary]:hover {
+  border-color: var(--color-secondary);
+  background-color: color-mix(in srgb, var(--color-secondary) 18%, var(--color-bg-elevated));
+}
+.tp-choice:active,
+.tp-link:active {
+  background: var(--color-surface-inset);
+}
+/* The learning path is drawn as one: numbered places joined by a line, ending at the fight they
+   build. Each row paints its own segment as a background image, down the middle of its number.
+   Nothing here is positioned: a positioned row inside the scrolling body loses its LCD text. */
+.tp-path + .tp-destination {
+  margin-top: 0;
+}
+.tp-path > .tp-choice + .tp-choice {
+  margin-top: 0;
+}
+.tp-choice[data-node] {
+  justify-content: flex-start;
+  padding-block: 10px;
+  background-image: linear-gradient(var(--color-border), var(--color-border));
+  /* Join across both transparent button borders, not just their inner padding boxes. */
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  background-size: 2px 100%;
+  background-position: calc(var(--tp-row-inset) + 12px) 0;
+}
+.tp-path > .tp-choice[data-node]:first-child {
+  background-size: 2px 50%;
+  background-position: calc(var(--tp-row-inset) + 12px) 100%;
+}
+.tp-choice[data-node="end"],
+.tp-path:not(:has(+ .tp-destination)) > .tp-choice[data-node]:last-child {
+  background-size: 2px 50%;
+}
+.tp-node {
+  flex: none;
   display: grid;
   place-items: center;
-  color: var(--color-success);
-}
-.tp-lesson-status svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-}
-.tp-lesson-status.pending::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 50%;
-}
-.tp-lesson-status.progress::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  background: var(--color-primary);
-  border-radius: 50%;
-}
-.tp-lesson-duration {
-  color: var(--color-text-muted);
-  font:
-    16px / 20px "RuneScape Plain 11",
-    sans-serif;
-}
-.tp-detail {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--color-bg-solid);
-}
-.tp-detail-reading {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: var(--color-bg-solid);
-  padding: 20px;
-}
-.tp-detail-eyebrow {
-  font-family: "RuneScape Plain 11", sans-serif;
-  color: var(--color-text-muted);
-  margin-bottom: 8px;
-}
-.tp-detail-eyebrow[data-status="running"] {
-  color: var(--color-success);
-}
-.tp-detail-title {
-  margin: 0 0 12px;
-  color: var(--color-heading);
-  font:
-    16px / 20px "RuneScape Bold 12",
-    sans-serif;
-}
-.tp-detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin-bottom: 16px;
-}
-.tp-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-text-muted);
-  font-family: "RuneScape Plain 11", sans-serif;
-  padding: 2px 6px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-}
-.tp-pill--beginner {
-  color: var(--color-success);
-}
-.tp-pill-icon {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.2;
-}
-.tp-prereqs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-.tp-prereqs-label {
-  color: var(--color-text-muted);
-}
-.tp-prereqs-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-primary-structure);
+  border-radius: var(--modal-radius);
+  background: var(--color-surface-inset);
   color: var(--color-secondary);
-  font: inherit;
-  cursor: pointer;
-}
-.tp-prereqs-chip:hover {
-  background: var(--color-surface-hover);
-  border-color: var(--color-primary-structure);
-}
-.tp-prereqs-chip svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: var(--color-success);
-  stroke-width: 1.5;
-}
-.tp-detail-desc {
-  margin: 0 0 20px;
   font:
-    16px / 24px "RuneScape Plain 12",
-    sans-serif;
-  color: var(--color-text-body);
-  max-width: 60ch;
-}
-.tp-progress,
-.tp-mobile-note {
-  margin: 0;
-  color: var(--color-text-muted);
-  font:
-    16px / 20px "RuneScape Plain 11",
+    16px / 16px "RuneScape Bold 12",
     sans-serif;
 }
-.tp-progress.completed {
-  color: var(--color-success);
+/* Where to start: the one filled place on the path. */
+.tp-choice[data-primary] .tp-node {
+  border-color: var(--color-secondary);
+  background: var(--color-secondary);
+  color: var(--color-surface-inset);
 }
-.tp-mobile-note {
-  margin-top: 8px;
-}
-.tp-cta,
-.tp-cta-confirm {
-  flex: none;
-  margin: 0;
-  padding: 8px 20px 12px;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-bg-solid);
-}
-.tp-cta {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.tp-cta-confirm-text {
-  margin: 0 0 12px;
-  font:
-    16px / 20px "RuneScape Plain 12",
-    sans-serif;
-}
-.tp-cta-confirm-text strong {
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-weight: normal;
-}
-.tp-cta-confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+/* The end of the path is the app's own mark: the crest's diamond. */
+.tp-choice[data-node="end"] .tp-node {
+  /* Clipped, not rotated: a transform would put the mark on its own layer inside the scroller
+     and cost the rows beside it their LCD text. */
+  width: 18px;
+  height: 18px;
+  margin: 0 3px;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-primary);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 .tp-start {
-  min-height: 36px;
-  min-width: 88px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 4px 0;
 }
-:root[data-mobile-ui] .tp-shell .tp-start {
-  min-height: 44px;
+.tp-start + .tp-start {
+  margin-top: 8px;
 }
-.tp-reset-link {
-  min-height: 44px;
+/* The explanation is part of the real button's target. */
+.tp-start .osrs-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.tp-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 6px var(--tp-gutter);
+  background: var(--chrome-cap-bg);
+  border-top: 1px solid var(--color-border);
+}
+.tp-link {
+  min-height: 32px;
+  padding: 4px;
   border: 0;
   background: transparent;
-  padding: 8px 0;
-  font: inherit;
-  color: var(--color-secondary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
+  touch-action: manipulation;
+  color: var(--color-secondary);
+  font: inherit;
 }
-.tp-reset-link:hover {
+.tp-link:hover {
   color: var(--color-accent-text);
+  background: var(--color-surface-hover);
 }
-.tp-mobile-course-select {
-  display: none;
+.tp-lesson-head .tp-link {
+  text-decoration: underline;
+  text-decoration-color: var(--color-primary-structure);
+  text-underline-offset: 3px;
 }
-.tp-empty {
-  padding: 24px;
-}
-@media (max-width: 600px), (max-height: 540px) {
-  .tutorial-picker-backdrop {
-    padding: 8px;
-  }
+@media (max-height: 620px) {
   .tp-shell {
-    height: 100%;
+    --tp-gutter: 16px;
+    --tp-row-inset: 9px;
   }
-  .tp-body {
-    grid-template-columns: 280px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+  .tp-overlay {
+    padding: 6px;
   }
-  .tp-rail {
-    display: none;
+  .tp-head {
+    padding-block: 6px;
   }
-  .tp-mobile-course-select {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--color-border);
+  .tp-columns > section {
+    padding-block: 10px;
   }
-  .tp-mobile-course-select-label {
-    color: var(--color-text-muted);
+  .tp-path,
+  .tp-topic,
+  .tp-destination {
+    margin-top: 8px;
   }
-  .tp-mobile-course-select select {
-    min-width: 0;
-    flex: 1;
-    min-height: 44px;
-    padding: 8px;
-    border: 1px solid var(--color-border);
-    border-radius: 2px;
-    background: var(--color-surface-inset);
-    color: var(--color-secondary);
-    font:
-      16px / 20px "RuneScape Bold 12",
-      sans-serif;
+  .tp-choice {
+    padding-block: 5px;
   }
-  .tp-detail-reading {
-    padding: 16px 20px;
+  .tp-choice[data-node] {
+    padding-block: 6px;
   }
-  .tp-lesson,
-  .tp-start {
-    min-height: 44px;
+  .tp-choice + .tp-choice {
+    margin-top: 2px;
+  }
+  .tp-topic + .tp-topic {
+    padding-top: 8px;
+  }
+  .tp-foot {
+    padding-block: 2px;
   }
 }
-@media (max-width: 600px) {
-  .tp-shell {
-    height: min(640px, 100%);
+@media (max-width: 640px) {
+  .tp-columns[data-paired] {
+    display: block;
   }
-  .tp-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(160px, 2fr) minmax(0, 3fr);
-  }
-  .tp-curriculum {
+  .tp-columns[data-paired] > section:first-child {
     border-right: 0;
     border-bottom: 1px solid var(--color-border);
   }
-  .tp-curriculum-header {
-    display: none;
+}
+@media (max-width: 380px) {
+  .tp-start {
+    grid-template-columns: 116px minmax(0, 1fr);
+    gap: 8px;
   }
 }
-@media (pointer: coarse) {
-  .tp-rail-item,
-  .tp-lesson,
-  .tp-start {
-    min-height: 44px;
+/* Docked, the paired columns stack in the panel (after the base and narrow-window rules it overrides). */
+.tp-shell[data-presentation="panel"] .tp-columns[data-paired] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tp-shell[data-presentation="panel"] {
+  --tp-gutter: 20px;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+.tp-shell[data-presentation="panel"]::before {
+  content: none;
+}
+.tp-shell[data-presentation="panel"] .tp-body {
+  flex: 1;
+}
+/* Once a lesson is chosen, it is the one filled row; the suggestion keeps its filled number. */
+.tp-shell:has(.tp-choice[data-selected]) .tp-choice[data-primary]:not([data-selected]) {
+  border-color: transparent;
+  background-color: transparent;
+}
+.tp-shell[data-presentation="panel"] .tp-columns[data-paired] > section:first-child {
+  border-right: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.tp-shell[data-presentation="panel"] .tp-choice {
+  padding-block: 7px;
+}
+.tp-shell[data-presentation="panel"] .tp-columns > section {
+  padding-block: 16px;
+}
+/* The lesson playing in the scene: the selection's brass well and accent edge. */
+.tp-choice[data-selected],
+.tp-choice[data-selected]:hover {
+  border-color: var(--color-primary);
+  background-color: var(--primary-dim);
+}
+.tp-choice[data-selected] b {
+  color: var(--color-heading);
+}
+.tp-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 2px 0 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-body);
+}
+.tp-notice [data-confirm-leave] {
+  padding: 4px 8px;
+  border: 1px solid var(--color-primary-structure);
+  color: var(--color-heading);
+  font-family: "RuneScape Bold 12", sans-serif;
+}
+.tp-notice-actions {
+  display: flex;
+  gap: 8px;
+}
+.tp-shell[data-presentation="panel"] .tp-foot {
+  padding-block: 10px;
+}
+.tp-preview > p {
+  margin: 4px 0 10px;
+}
+.tp-preview-outcome {
+  display: block;
+  margin-top: 3px;
+}
+.tp-preview .tp-start {
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 12px;
+}
+.tp-preview .tp-start > span {
+  color: var(--color-secondary);
+  font:
+    16px / 18px "RuneScape Plain 11",
+    sans-serif;
+}
+
+/* The larger directories keep their bearings still: only the list moves under its search field.
+   Both panes own their opaque scrolling surface, including when a tour's leave question wraps. */
+.tp-shell[data-library] {
+  width: min(920px, 100%);
+  height: min(620px, 100%);
+}
+.tp-shell[data-library][data-presentation="panel"] {
+  width: 100%;
+  height: 100%;
+}
+.tp-shell[data-library] .tp-body {
+  display: flex;
+  flex: 1;
+  padding: 0;
+}
+.tp-library {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tp-large-home {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.tp-library[data-index] {
+  grid-template-columns: 204px minmax(0, 1fr);
+}
+.tp-simulator,
+.tp-library-rail {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px var(--tp-gutter);
+  background: var(--chrome-cap-bg);
+  border-right: 1px solid var(--color-border);
+}
+.tp-simulator h2 {
+  margin-bottom: 12px;
+}
+.tp-library-rail {
+  padding-inline: 12px;
+}
+.tp-library-rail h2 {
+  margin: 16px 8px 6px;
+}
+.tp-library-rail button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--modal-radius);
+  background: transparent;
+  color: var(--color-text-body);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.tp-library-rail button:hover {
+  background: var(--color-surface-hover);
+}
+.tp-library-rail button[aria-pressed="true"] {
+  background: var(--primary-dim);
+  border-color: var(--color-primary-structure);
+  color: var(--color-heading);
+}
+.tp-library-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.tp-library-tools {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px var(--tp-gutter);
+  border-bottom: 1px solid var(--color-border);
+}
+.tp-search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-inset);
+  color: var(--color-secondary);
+}
+.tp-search:has(input:focus) {
+  border-color: var(--color-primary);
+}
+.tp-search input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 2px;
+  border: 0;
+  background: var(--color-surface-inset);
+  color: var(--color-text-body);
+  font: inherit;
+}
+.tp-search input::placeholder {
+  color: var(--color-text-muted);
+}
+.tp-compact-groups {
+  display: none;
+  min-height: 36px;
+  max-width: 44%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-inset);
+  color: var(--color-heading);
+  font: inherit;
+}
+.tp-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-bg-solid);
+}
+.tp-empty,
+.tp-fight-results {
+  padding: 8px var(--tp-gutter);
+}
+.tp-results .tp-columns > section + section {
+  border-top: 1px solid var(--color-border);
+}
+.tp-shell[data-presentation="panel"] .tp-library {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tp-shell[data-presentation="panel"] .tp-library-rail {
+  display: none;
+}
+.tp-shell[data-presentation="panel"] .tp-compact-groups {
+  display: block;
+}
+@media (max-width: 640px) {
+  .tp-library[data-index] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tp-library-rail {
+    display: none;
+  }
+  .tp-compact-groups {
+    display: block;
+  }
+  .tp-large-home {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, auto) minmax(140px, 1fr);
+  }
+  .tp-simulator {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+}
+:root[data-mobile-ui] .tp-search input,
+:root[data-mobile-ui] .tp-compact-groups {
+  min-height: 42px;
+}
+
+:root[data-mobile-ui] .tp-shell[data-msheet="card"] button {
+  min-height: 44px;
+}
+:root[data-mobile-ui] .tp-lesson-head {
+  min-height: 44px;
+}
+
+@media (min-width: 641px) and (max-height: 540px) {
+  /* The two columns own the sheet down to its bottom edge, not just the height of their rows. */
+  :root[data-mobile-ui] .tp-body[data-msheet="body"]:has(> .tp-columns[data-paired]) {
+    padding-bottom: 0;
+  }
+  :root[data-mobile-ui] .tp-body > .tp-columns[data-paired] {
+    min-height: 100%;
   }
 }

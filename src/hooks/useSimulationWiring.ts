@@ -16,21 +16,16 @@ import type { ReplayExportAction } from '../components/ReplayControls';
 import type { QueuedEquipmentAction } from '../core/actors/types';
 import { SIMULATION_START_TICK } from '../core/constants';
 import type { EncounterCommand } from '../core/encounters/commands';
-import type {
-  AmmoSlot,
-  EncounterCompletionOwnership,
-  EncounterPracticeRestart,
-  EquipmentClickSlot,
-  InterfacePress,
-} from '../core/encounters/types';
+import type { AmmoSlot, EncounterPracticeRestart, EquipmentClickSlot, InterfacePress } from '../core/encounters/types';
+import type { EngineRunConfig } from '../core/engineRunConfig';
 import type { EmittableGameEvent } from '../core/events/TickEvents';
 import type { GameEvent } from '../core/events/types';
 import type { PendingInputOp } from '../core/inputOps';
 import { interfacePressesIn } from '../core/interfacePresses';
 import { type PrayerInputState, type QueuedPrayerAction, resolvePrayerActions } from '../core/prayerInput';
-import type { ReplayUiState, ReplayViewportState } from '../core/ReplayRecorder';
+import type { ReplayFrame, ReplayUiState, ReplayViewportState } from '../core/ReplayRecorder';
 import type { ReplayOverlays, ReplayPresentationState } from '../core/replayPresentation';
-import { type EquipmentInputState, SimulationEngine } from '../core/SimulationEngine';
+import { type EngineAction, type EquipmentInputState, SimulationEngine } from '../core/SimulationEngine';
 import { resolveEquipmentItemName } from '../data/equipmentCatalog';
 import type { ItemActionOption } from '../data/itemEffects';
 import { formatLoadout } from '../debug/dumpLoadout';
@@ -41,6 +36,9 @@ import { isSyntheticInput, runSyntheticInput } from '../input/inputProvenance';
 import type { FightStartCountdownPhase } from '../render/graphics/sceneObjectTypes';
 import type { ObjTypeLoader } from '../rs/config/objtype/ObjTypeLoader';
 import type { PlayerEquipment } from '../rs/model/PlayerModelLoader';
+import { applyTakeInput, type SeekBoundary } from '../training/driver';
+import type { LearnerInputPolicy, LearnerIntent } from '../training/host';
+import { TAKE_ACTION_TYPES, type TakeAction } from '../training/model';
 import { tickBus } from '../tutorial/runtime/tickBus';
 import { getWeaponCategoryKey } from '../types/attackStyles';
 import { type CombatSupplies, createEmptyCombatSupplies } from '../types/encounterLoadout';
@@ -67,10 +65,19 @@ import {
 } from '../util/loadoutUtils';
 import { TickTimingMonitor } from '../util/TickTimingMonitor';
 import { InputLagBuffer, inputLagWallClockDelay } from './inputLagBuffer';
+import {
+  applyAcceptedIntent,
+  type DispatchInput,
+  type LearnerIntentAdmission,
+  type TrainingRunSeam,
+} from './trainingHost';
 import { useBackgroundSuspended } from './useBackgroundSuspended';
 import { type FightStartCountdownDescriptor, useFightStartCountdown } from './useFightStartCountdown';
 import { type UseReplayReturn, useReplay } from './useReplay';
 import { useSentInputPreview, useSentInputPreviewRef } from './useSentInputPreview';
+
+/** The actions a player makes themselves, which a training gate judges as such. */
+const PLAYER_ACTIONS: ReadonlySet<string> = new Set(TAKE_ACTION_TYPES);
 
 declare global {
   interface Window {
@@ -171,6 +178,7 @@ export type PrayerBits = Readonly<Partial<Record<PrayerType, boolean>>>;
  * Everything the prayer book and the prayer orb render, composed once here so no
  * consumer re-derives it from engine projections.
  */
+
 export interface PrayerPresentation {
   /** Each slot's base prayers before local bits: committed state, or the Instant Prayer prediction. */
   readonly protection: PrayerType | null;
@@ -370,7 +378,7 @@ function resolvePredictedSet(
 
 /**
  * What a viewer with no input of their own sees: committed state, no prediction.
- * Replay and demo playback render recorded ticks, so nothing is ever in flight.
+ * A replay renders recorded ticks, so nothing is ever in flight.
  */
 export function committedPrayerPresentation(state: {
   activePrayer: PrayerType | null;
@@ -428,6 +436,11 @@ export interface UseSimulationWiringReturn {
   /** Set the tutorial hold; the running tick freezes or resumes at that moment. Use this, not the engine. */
   setTutorialPaused: (paused: boolean) => void;
   handleMarkOfDarknessCast: () => void;
+  /**
+   * Sends an engine action as the player's own input, as a control that sends that action does:
+   * refused where the player's input is, through input lag, recorded, then applied and published.
+   */
+  sendPlayerAction: (action: EngineAction) => void;
   handleDeathChargeCast: () => void;
   handleThrallCast: (spellName: string) => void;
   handleIndependentPrayerChange: (prayer: PrayerType) => void;
@@ -441,12 +454,34 @@ export interface UseSimulationWiringReturn {
    * would leave the recording and the live tick on the old run.
    */
   resetForTutorial: (setup: TutorialRunSetup) => void;
-  handleTutorialReset: (completionOwnership: EncounterCompletionOwnership) => void;
   handleRunToggle: () => void;
   handleSceneReady: () => void;
   handleSpecialAttackToggle: () => void;
   handleSwapInventorySlots: (fromIndex: number, toIndex: number) => void;
   handleExecuteEncounterCommand: (command: EncounterCommand) => boolean;
+  /** The run as training borrows it; see {@link TrainingRunSeam}. Stable for the hook's lifetime. */
+  training: TrainingRunSeam;
+  /** Whether training has blocked the learner's own input; the viewport's clicks check it at ingress too. */
+  isLearnerInputBlocked: () => boolean;
+  /**
+   * Gameplay intent ingress (see {@link LearnerIntentAdmission}): the viewport's clicks are decided
+   * here too, so a Guided gate sees every gameplay intent once, before lag and previews.
+   */
+  admitLearnerIntent: LearnerIntentAdmission;
+  /** Whether the clock runs by itself: the player's auto-advance, or training's self-paced release (Watch). */
+  clockAutoAdvances: boolean;
+  /**
+   * The restart shortcut (Ctrl+R), routed once by who owns the run: a drill re-arms; otherwise replay
+   * practice's retry, which falls back to the fight's own retry.
+   */
+  handleRestartShortcut: () => void;
+  /**
+   * Bumped at each real attempt boundary (a training re-arm), even one landing on the same tick: the
+   * scene's timeline identity, and what a click rendered against an earlier attempt is checked by.
+   */
+  presentationAttempt: number;
+  /** The attempt now, read synchronously (the state above lags a render behind). */
+  getPresentationAttempt: () => number;
   /**
    * The encounter's own practice session for the live run (Inferno's waves), or null in a replay
    * and in every encounter without one. Its restarts take `handleExecuteEncounterCommand`, and
@@ -485,7 +520,7 @@ export interface UseSimulationWiringReturn {
 export function useSimulationWiring({
   activeMechanicsConfig,
   attackStylePerCategory,
-  autoAdvance,
+  autoAdvance: playerAutoAdvance,
   pauseWhenUnfocused,
   modalPaused,
   graphicsHeld = false,
@@ -642,6 +677,45 @@ export function useSimulationWiring({
 
   const inputLagBufferRef = useRef(new InputLagBuffer());
   /**
+   * Training's hold on the run, from its first quiet prepare or pre-roll: the engine it claimed and
+   * the player's own run config there, restored on leaving. While it holds the mounted engine, the
+   * player's setup (mechanics, stats, a preset pick) does not reach the engine.
+   */
+  const trainingRunRef = useRef<{
+    readonly engine: SimulationEngine;
+    readonly playerRunConfig: EngineRunConfig;
+  } | null>(null);
+  /** Whether training holds the mounted engine's run: the drill's, not the player's fight. */
+  const trainingHoldsRun = useCallback(() => trainingRunRef.current?.engine === engineRef.current, []);
+  /** Mirrors {@link trainingRunRef} for what renders from it (the practice bar, the clock). */
+  const [trainingHeld, setTrainingHeld] = useState(false);
+  /**
+   * Whether training's latest release asked the clock to run by itself (Watch playing or stepping
+   * the demonstration), whatever the player's auto-advance. A Solo release asks for the player's own
+   * pace, so with auto-advance off they step it by hand. The setting itself is never changed.
+   */
+  const [trainingDrivesClock, setTrainingDrivesClock] = useState(false);
+  const autoAdvance = playerAutoAdvance || trainingDrivesClock;
+  /** The drill's restart, while one holds the run: every restart control and the shortcut go there. */
+  const trainingRestartRef = useRef<(() => void) | null>(null);
+  /**
+   * Training's view of the covering-modal hold (`modalPaused`): the same flag that stops ticks also
+   * holds a session's timers and setups (`TrainingRunSeam.covered`). Told on commit, before paint.
+   */
+  const trainingCoveredRef = useRef(modalPaused);
+  const trainingCoverListeners = useRef(new Set<(covered: boolean) => void>()).current;
+  useLayoutEffect(() => {
+    if (trainingCoveredRef.current === modalPaused) return;
+    trainingCoveredRef.current = modalPaused;
+    for (const listener of [...trainingCoverListeners]) listener(modalPaused);
+  }, [modalPaused, trainingCoverListeners]);
+  /** Training's learner input policy, decided at gameplay ingress before lag and previews; see {@link admitLearnerIntent}. */
+  const learnerInputPolicyRef = useRef<LearnerInputPolicy>('allowed');
+  const isLearnerInputBlocked = useCallback(() => learnerInputPolicyRef.current === 'blocked', []);
+  const presentationAttemptRef = useRef(0);
+  const [presentationAttempt, setPresentationAttempt] = useState(0);
+  const getPresentationAttempt = useCallback(() => presentationAttemptRef.current, []);
+  /**
    * Active-clock time the running tick is scheduled to end, published by the
    * real-time tick loop; null while that loop is not running or its engine cannot
    * advance. The tick runs on the first animation frame at or after it, which may be later.
@@ -710,10 +784,10 @@ export function useSimulationWiring({
     [inputArrivalTime],
   );
 
-  const dispatchSpecialAttackInput = (op: PendingInputOp, apply: () => void): void => {
+  const dispatchSpecialAttackInput = (op: PendingInputOp, apply: () => void, dispatch: DispatchInput): void => {
     sentSpecialAttackOpsRef.current = [...sentSpecialAttackOpsRef.current, op];
     setSentSpecialAttackOps(sentSpecialAttackOpsRef.current);
-    dispatchInput(() => {
+    dispatch(() => {
       sentSpecialAttackOpsRef.current = sentSpecialAttackOpsRef.current.filter((pending) => pending !== op);
       setSentSpecialAttackOps(sentSpecialAttackOpsRef.current);
       apply();
@@ -1444,6 +1518,8 @@ export function useSimulationWiring({
 
   useEffect(() => {
     const current = engineRef.current;
+    // A training baseline owns the run's mechanics; leaving training applies the player's.
+    if (trainingRunRef.current?.engine === engineRef.current) return;
     const countsDown = () => encounterCountsDownFightStart(current.getEncounterKind(), current.getMechanicsConfig());
     const countedDown = countsDown();
     current.setMechanicsConfig(activeMechanicsConfig);
@@ -1480,7 +1556,8 @@ export function useSimulationWiring({
   useEffect(() => {
     playerEquipmentRef.current = playerConfig.equipment;
     resetInstantInventoryPreview();
-    if (!isFullyLoaded || !persistEquipmentEncounterKind) return;
+    if (!isFullyLoaded || !persistEquipmentEncounterKind || trainingRunRef.current?.engine === engineRef.current)
+      return;
     engineRef.current.setEquipment(playerConfig.equipment);
     // NOTE: we intentionally do NOT persist playerConfig.equipment back into the
     // per-encounter loadout store here. This effect fires for in-fight equipment
@@ -1494,6 +1571,7 @@ export function useSimulationWiring({
   useEffect(() => {
     if (playerStatsRef.current === playerConfig.stats) return;
     playerStatsRef.current = playerConfig.stats;
+    if (trainingRunRef.current?.engine === engineRef.current) return;
     engineRef.current.setPlayerStats(playerConfig.stats);
     setSimulationState(engineRef.current.getState());
   }, [playerConfig.stats]);
@@ -1742,6 +1820,11 @@ export function useSimulationWiring({
 
     const tick = (timestamp: number) => {
       if (!running) return;
+      // Training handed the clock back to manual stepping; this loop goes on the next render.
+      if (!autoAdvanceRef.current) {
+        animationFrameId = animationFrames.request(tick);
+        return;
+      }
       const callbackMs = performance.now();
       if (document.visibilityState === 'hidden') {
         lastCallbackMs = null;
@@ -1973,15 +2056,19 @@ export function useSimulationWiring({
     syncLiveAudioHold(liveAudioHoldInputsRef.current, engineRef.current);
   };
 
-  /** Restart the scene's run with its stored loadout; false when the intro forbids it. */
+  /**
+   * Restart the scene's run with its stored loadout; false when the intro forbids it. `restoring`: not
+   * the player's restart but a run put back (leaving training), which the intro never forbids.
+   */
   const resetSceneRun = (options?: {
     readonly configure?: () => void;
     readonly practiceRestart?: EncounterPracticeRestart;
     readonly startPosition?: Coordinate;
     readonly keepWornEquipment?: boolean;
     readonly freshEngine?: () => SimulationEngine | null;
+    readonly restoring?: boolean;
   }): boolean => {
-    if (simulationState.introActive && !replay.replayMode) return false;
+    if (!options?.restoring && simulationState.introActive && !replay.replayMode) return false;
     const activeEncounter =
       sceneState.kind === 'encounter'
         ? sceneState.encounterKind
@@ -2011,7 +2098,7 @@ export function useSimulationWiring({
    * now builds a different encounter (a modifier set saved, edited or reset since), the run starts
    * on a fresh engine, as an entry would build it; a changed start wave alone resets this one.
    */
-  const restartFight = (practiceRestart?: EncounterPracticeRestart) => {
+  const restartFight = (practiceRestart?: EncounterPracticeRestart, keepWornEquipment = true, restoring = false) => {
     const startPosition = practiceRestart
       ? practiceRestart.startPosition
       : (engineRef.current.planRestartStart() ?? undefined);
@@ -2019,7 +2106,7 @@ export function useSimulationWiring({
       ? () => createRestartEngine(engineRef.current, practiceRestart?.runMechanics)
       : undefined;
     if (
-      resetSceneRun({ practiceRestart, startPosition, keepWornEquipment: true, freshEngine }) &&
+      resetSceneRun({ practiceRestart, startPosition, keepWornEquipment, freshEngine, restoring }) &&
       sceneState.kind === 'encounter' &&
       !replay.replayMode
     ) {
@@ -2027,21 +2114,21 @@ export function useSimulationWiring({
       startFightStartCountdown('fresh');
     }
   };
-  const handleReset = () => restartFight();
+  // The restart controls: a drill's run restarts through the drill.
+  const handleReset = () => {
+    if (trainingHoldsRun()) trainingRestartRef.current?.();
+    else restartFight();
+  };
   const practiceRestartRef = useRef(restartFight);
   practiceRestartRef.current = restartFight;
 
-  // Tutorial runs are held by their own steps, so neither of these counts down.
+  // Tutorial Mode's run is held by its own pause, so it does not count down.
   const resetForTutorial = ({ mechanicsConfig, ...loadout }: TutorialRunSetup): void => {
     cancelFightStartCountdown();
     resetRun(loadout, () => {
       engineRef.current.setMechanicsConfig(mechanicsConfig);
       setTutorialPaused(true);
     });
-  };
-  const handleTutorialReset = (completionOwnership: EncounterCompletionOwnership): void => {
-    engineRef.current.setCompletionOwnership(completionOwnership);
-    resetSceneRun();
   };
 
   const handleIntroComplete = useCallback(() => {
@@ -2059,14 +2146,13 @@ export function useSimulationWiring({
   /**
    * Seek the simulation forward to `toTick` in one synchronous batch. Completes
    * the landing intro first (so `canAdvance()` becomes true), then advances
-   * tick-by-tick, publishing each tick to the tick bus (so visuals + the demo
-   * cursor stay in sync) and recording replay frames. The final
-   * `setSimulationState` flips React `introActive` false, which restarts the
-   * intro-gated RAF tick loop from `toTick`.
+   * tick-by-tick, publishing each tick to the tick bus (so visuals stay in
+   * sync) and recording replay frames. The final `setSimulationState` flips
+   * React `introActive` false, which restarts the intro-gated RAF tick loop
+   * from `toTick`.
    *
-   * Used by tutorial demos to skip the dead lead-up before the first scripted
-   * beat. No-op in replay mode. Runs even while graphics are held: the tutorial
-   * treats the seek as done, so dropping it would desync the demo script.
+   * The dev harness's `fastForwardTo`, to reach a tick. No-op in replay mode.
+   * Runs even while graphics are held: the caller treats the seek as done.
    * Guarded at 1000 iterations.
    */
   const fastForwardTicks = useCallback(
@@ -2105,8 +2191,230 @@ export function useSimulationWiring({
     [replay.replayMode, replay.recordFrame, publishEngineState, restartLiveTickSchedule, commitStartPreparation],
   );
 
+  /**
+   * Training's seam (see {@link TrainingRunSeam}). Its quiet prepare is not `resetRun`: no recording
+   * that could be a replay, no attempt counter, no countdown, and the seek is never published.
+   */
+  /** The engine training claimed, which must still be the mounted one. */
+  const heldTrainingEngine = (): SimulationEngine => {
+    const engine = engineRef.current;
+    if (trainingRunRef.current?.engine !== engine) throw new Error('Training does not hold the mounted run.');
+    return engine;
+  };
+  const trainingSeamImpl: TrainingRunSeam = {
+    covered: () => trainingCoveredRef.current,
+    subscribeCovered: (listener) => {
+      trainingCoverListeners.add(listener);
+      return () => trainingCoverListeners.delete(listener);
+    },
+    currentEngine: () => engineRef.current,
+    ownsRun: () => trainingRunRef.current?.engine === engineRef.current,
+    walkTarget: () => targetTileRef.current,
+    holds: (engine) => trainingRunRef.current?.engine === engine,
+    claim: () => {
+      const engine = engineRef.current;
+      if (trainingRunRef.current?.engine === engine) return;
+      // Before any baseline replaces it: the player's own setup, to restore on leaving.
+      trainingRunRef.current = { engine, playerRunConfig: engine.getRunConfig() };
+      setTrainingHeld(true);
+      cancelFightStartCountdown();
+      dropStartPreparation();
+      inputLagBufferRef.current.clear();
+      // From here the recording is training's, even if no attempt is ever prepared.
+      replay.startRun(engine.getRunConfig(), engine.getState(), getReplayUiStateRef.current(), 'training');
+      replay.resetReplay();
+    },
+    preRoll: (run) => {
+      const engine = heldTrainingEngine();
+      try {
+        return run(engine);
+      } finally {
+        // The renderer plays any event newer than the last it played: none of the pre-roll's may reach it.
+        engine.discardLastTickEvents();
+      }
+    },
+    prepare: (apply) => {
+      const engine = heldTrainingEngine();
+      cancelFightStartCountdown();
+      dropStartPreparation();
+      tickTimingRef.current.reset();
+      inputLagBufferRef.current.clear();
+      prayerFlickTimeline.reset();
+      eventAudioPlayerRef.current.reset();
+      frameSoundTrackerRef.current.reset();
+      audioEngine.stopAll();
+      liveHoldAudioPausedRef.current = false;
+      // The buffer is gone, so nothing would retire these.
+      resetInstantInventoryPreview();
+      resetPrayerPreview();
+      resetInputPresentation();
+      // A new attempt: whatever was shown or armed against the last one is stale, even on the same tick.
+      presentationAttemptRef.current += 1;
+      setPresentationAttempt(presentationAttemptRef.current);
+      let boundary: SeekBoundary;
+      try {
+        boundary = apply(engine);
+      } finally {
+        // The seek is never shown or heard; the attempt's own first tick is.
+        engine.discardLastTickEvents();
+      }
+      const state = engine.getState();
+      // The seek's walk goes on under the live loop's rule, as it would under the driver's.
+      const walk: Coordinate | null = boundary.walkTarget && [boundary.walkTarget[0], boundary.walkTarget[1]];
+      targetTileRef.current = walk;
+      setTargetTile(walk);
+      // Display history for the live HUD from the attempt's boundary: the seek before it is never shown.
+      replay.startRun(engine.getRunConfig(), state, getReplayUiStateRef.current(), 'training');
+      restartLiveTickSchedule();
+      publishEngineState(state);
+      replay.resetReplay();
+      syncLiveAudioHold(liveAudioHoldInputsRef.current, engine);
+      return boundary;
+    },
+    setClockHeld: (held, pace = 'player') => {
+      if (!held) {
+        // Before the release, so the clock lifts at its pace: the loop reads the ref at once, and
+        // the state (re)installs or removes the loop on the next render.
+        setTrainingDrivesClock(pace === 'self');
+        autoAdvanceRef.current = playerAutoAdvance || pace === 'self';
+      }
+      setTutorialPaused(held);
+    },
+    setLearnerInput: (policy) => {
+      // Nothing sent before a gate (or a block) may land under it: the in-flight rule.
+      if (policy !== 'allowed' && inputLagBufferRef.current.pending > 0) {
+        inputLagBufferRef.current.clear();
+        // The buffered inputs are gone, so nothing would retire their previews.
+        resetInstantInventoryPreview();
+        resetPrayerPreview();
+        resetInputPresentation();
+      }
+      learnerInputPolicyRef.current = policy;
+    },
+    setFightAudioSuspended: (suspended) => {
+      audioEngine.setFightSuspended(suspended);
+    },
+    feed: (inputs) => {
+      const engine = engineRef.current;
+      for (const input of inputs) {
+        const walk = applyTakeInput(engine, input);
+        if (walk === undefined) continue;
+        const target: Coordinate | null = walk && [walk[0], walk[1]];
+        targetTileRef.current = target;
+        setTargetTile(target);
+      }
+    },
+    captureFrame: (): ReplayFrame => {
+      const frame = replay.captureDisplayFrame();
+      if (frame === null) throw new Error('Training captured a frame before the run recorded one.');
+      return frame;
+    },
+    setRestart: (restart) => {
+      trainingRestartRef.current = restart;
+    },
+    release: () => {
+      trainingRunRef.current = null;
+      trainingRestartRef.current = null;
+      setTrainingHeld(false);
+      setTrainingDrivesClock(false);
+      // The player's clock from here, also for a frame loop still mounted until the next render.
+      autoAdvanceRef.current = playerAutoAdvance;
+      // Nothing the drill's learner sent may land on whatever run comes next.
+      inputLagBufferRef.current.clear();
+      learnerInputPolicyRef.current = 'allowed';
+      // A Guided hold's suspension never outlives training's hold on the run.
+      audioEngine.setFightSuspended(false);
+      // Whatever was shown or armed against the drill is stale, as on a re-arm.
+      presentationAttemptRef.current += 1;
+      setPresentationAttempt(presentationAttemptRef.current);
+      setTutorialPaused(false);
+    },
+    leave: () => {
+      const run = trainingRunRef.current;
+      trainingSeamImpl.release();
+      if (run === null || run.engine !== engineRef.current) return;
+      const { playerRunConfig } = run;
+      // A plain reset keeps the baseline's mechanics, stats, intro and attack styles: rebuild the
+      // player's own from their run before training, with fresh seeds.
+      if (playerRunConfig.bootstrap) {
+        run.engine.reset(undefined, {
+          completionOwnership: playerRunConfig.completionOwnership,
+          // No seeds: the encounter rolls its own, as a fresh run does.
+          encounter: { kind: playerRunConfig.encounter.kind, seeds: {} },
+          bootstrap: playerRunConfig.bootstrap,
+        });
+      } else {
+        run.engine.setCompletionOwnership(playerRunConfig.completionOwnership);
+      }
+      // What the player changed during training wins.
+      run.engine.setMechanicsConfig(activeMechanicsConfig);
+      run.engine.setPlayerStats(playerConfig.stats);
+      // On the saved loadout: the gear worn now is the drill's. Unconditional: the last published
+      // state can still be the intro's, when a setup failed before publishing another.
+      restartFight(undefined, false, true);
+    },
+  };
+  const trainingSeamImplRef = useRef(trainingSeamImpl);
+  trainingSeamImplRef.current = trainingSeamImpl;
+  const training = useMemo<TrainingRunSeam>(
+    () => ({
+      currentEngine: () => trainingSeamImplRef.current.currentEngine(),
+      ownsRun: () => trainingSeamImplRef.current.ownsRun(),
+      walkTarget: () => trainingSeamImplRef.current.walkTarget(),
+      holds: (engine) => trainingSeamImplRef.current.holds(engine),
+      claim: () => trainingSeamImplRef.current.claim(),
+      preRoll: (run) => trainingSeamImplRef.current.preRoll(run),
+      prepare: (apply) => trainingSeamImplRef.current.prepare(apply),
+      setClockHeld: (held, pace) => trainingSeamImplRef.current.setClockHeld(held, pace),
+      setLearnerInput: (policy) => trainingSeamImplRef.current.setLearnerInput(policy),
+      setFightAudioSuspended: (suspended) => trainingSeamImplRef.current.setFightAudioSuspended(suspended),
+      feed: (inputs) => trainingSeamImplRef.current.feed(inputs),
+      captureFrame: () => trainingSeamImplRef.current.captureFrame(),
+      leave: () => trainingSeamImplRef.current.leave(),
+      release: () => trainingSeamImplRef.current.release(),
+      setRestart: (restart) => trainingSeamImplRef.current.setRestart(restart),
+      covered: () => trainingSeamImplRef.current.covered(),
+      subscribeCovered: (listener) => trainingSeamImplRef.current.subscribeCovered(listener),
+    }),
+    [],
+  );
+
+  /**
+   * Gameplay intent ingress: every learner input below is decided here, before input lag and any
+   * optimistic preview. Closed while a replay is shown or training blocks the learner's input; under
+   * Guided's gate the gate decides (see {@link LearnerIntentAdmission}).
+   */
+  const admitLearnerIntent: LearnerIntentAdmission = (intent, timing) => {
+    if (replay.replayMode) return null;
+    const policy = learnerInputPolicyRef.current;
+    const send = timing === 'immediate' ? applyAcceptedIntent : dispatchInput;
+    if (policy === 'allowed') return send;
+    if (policy === 'blocked') return null;
+    const decided = intent();
+    let dispatch: DispatchInput;
+    switch (policy.decide(decided)) {
+      case 'pass':
+        dispatch = send;
+        break;
+      case 'accept':
+        dispatch = applyAcceptedIntent;
+        break;
+      case 'drop':
+        return null;
+    }
+    if (policy.applied === undefined) return dispatch;
+    // Heard as it reaches the engine (after input lag), before the effect and any step it takes.
+    return (apply) =>
+      dispatch(() => {
+        policy.applied?.(decided, engineRef.current.currentTick + 1);
+        apply();
+      });
+  };
+  const act = (action: TakeAction) => (): LearnerIntent => ({ kind: 'action', action });
+
   const handlePrayerChange = (prayer: PrayerType | null) => {
-    if (replay.replayMode) return;
+    const dispatch = admitLearnerIntent(act({ type: 'protectionPrayer', prayer }));
+    if (!dispatch) return;
     const action = { type: 'protection', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
     recordPrayerFlickInput(predicted.protection === null ? 'off' : 'on');
@@ -2116,7 +2424,7 @@ export function useSimulationWiring({
       protectionPrayerPreviewSeqRef,
       predicted.protection,
     );
-    dispatchInput(() => {
+    dispatch(() => {
       replay.recordAction({ type: 'protectionPrayer', prayer });
       engineRef.current.queueProtectionPrayer(prayer);
       retirePrediction();
@@ -2127,13 +2435,14 @@ export function useSimulationWiring({
   };
 
   const handleBoostPrayerChange = (prayer: PrayerType | null) => {
-    if (replay.replayMode) return;
+    const dispatch = admitLearnerIntent(act({ type: 'offensivePrayer', prayer }));
+    if (!dispatch) return;
     const action = { type: 'boost', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
     recordPrayerFlickInput(prayer !== null && predicted.boost.includes(prayer) ? 'on' : 'off');
     const markBitsSent = flipPrayerBits(clickedPrayerBits('boost', prayer));
     const retirePreview = previewPrayerSet(setBoostPrayerPreview, boostPrayerPreviewSeqRef, predicted.boost);
-    dispatchInput(() => {
+    dispatch(() => {
       replay.recordAction({ type: 'offensivePrayer', prayer });
       engineRef.current.queueBoostPrayer(prayer);
       retirePrediction();
@@ -2150,8 +2459,9 @@ export function useSimulationWiring({
    * both reading the same stale render value and repeating one another.
    */
   const handleQuickPrayerToggle = (selectedPrayers: string[]) => {
-    if (replay.replayMode) return;
     const selections = selectedPrayers.filter(isPrayerType);
+    const dispatch = admitLearnerIntent(act({ type: 'quickPrayerToggle', selections }));
+    if (!dispatch) return;
 
     // Instant Prayer prediction only, resolved off the engine (never off React
     // state, which can still be a render behind) with the same pure resolver the
@@ -2181,7 +2491,7 @@ export function useSimulationWiring({
       predicted.independent,
     );
 
-    dispatchInput(() => {
+    dispatch(() => {
       replay.recordAction({ type: 'quickPrayerToggle', selections });
       engineRef.current.queueQuickPrayerToggle(selections);
       retirePrediction();
@@ -2193,7 +2503,8 @@ export function useSimulationWiring({
   };
 
   const handleIndependentPrayerChange = (prayer: PrayerType) => {
-    if (replay.replayMode) return;
+    const dispatch = admitLearnerIntent(act({ type: 'independentPrayer', prayer }));
+    if (!dispatch) return;
     const action = { type: 'independent', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
     recordPrayerFlickInput(predicted.independent.includes(prayer) ? 'on' : 'off');
@@ -2203,7 +2514,7 @@ export function useSimulationWiring({
       independentPrayerPreviewSeqRef,
       predicted.independent,
     );
-    dispatchInput(() => {
+    dispatch(() => {
       replay.recordAction({ type: 'independentPrayer', prayer });
       engineRef.current.queueIndependentPrayer(prayer);
       retirePrediction();
@@ -2240,37 +2551,47 @@ export function useSimulationWiring({
   };
 
   const handleUnequipSlot = (slot: string) => {
-    if (replay.replayMode) return;
     const typedSlot = slot as keyof PlayerEquipment;
+    const dispatch = admitLearnerIntent(act({ type: 'unequip', slot: typedSlot }));
+    if (!dispatch) return;
     // Lag the server-side unequip; the instant-inventory preview below stays
     // immediate (client prediction), so it shows the change now and reverts
     // until the queued action lands a tick or more later, as in-game.
     const op = { type: 'unequip', slot: typedSlot } as const;
-    dispatchSpecialAttackInput(op, () => {
-      replay.recordAction({ type: 'unequip', slot: typedSlot });
-      engineRef.current.queueUnequip(typedSlot);
-    });
+    dispatchSpecialAttackInput(
+      op,
+      () => {
+        replay.recordAction({ type: 'unequip', slot: typedSlot });
+        engineRef.current.queueUnequip(typedSlot);
+      },
+      dispatch,
+    );
     predictEquipmentOp(op);
   };
 
   /** Takes the worn ammunition, or a worn quiver's, into the inventory. */
   const handleUnequipAmmo = (slot: AmmoSlot) => {
-    if (replay.replayMode) return;
+    const dispatch = admitLearnerIntent(act({ type: slot === 'ammo' ? 'unequipAmmo' : 'unequipQuiverAmmo' }));
+    if (!dispatch) return;
     const op = { type: slot === 'ammo' ? 'unequip_ammo' : 'unequip_quiver_ammo' } as const;
-    dispatchSpecialAttackInput(op, () => {
-      if (slot === 'ammo') {
-        replay.recordAction({ type: 'unequipAmmo' });
-        engineRef.current.queueUnequipAmmo();
-      } else {
-        replay.recordAction({ type: 'unequipQuiverAmmo' });
-        engineRef.current.queueUnequipQuiverAmmo();
-      }
-    });
+    dispatchSpecialAttackInput(
+      op,
+      () => {
+        if (slot === 'ammo') {
+          replay.recordAction({ type: 'unequipAmmo' });
+          engineRef.current.queueUnequipAmmo();
+        } else {
+          replay.recordAction({ type: 'unequipQuiverAmmo' });
+          engineRef.current.queueUnequipQuiverAmmo();
+        }
+      },
+      dispatch,
+    );
     predictEquipmentOp(op);
   };
 
   const handleEquipmentSlotClick = (slot: string): boolean => {
-    if (replay.replayMode) return false;
+    if (replay.replayMode || isLearnerInputBlocked()) return false;
     const typedSlot = slot as EquipmentClickSlot;
     // Ask the encounter, synchronously, whether this click is meaningful right now. Everything
     // below is the unchanged input path: the action is recorded for replay and dispatched through
@@ -2279,7 +2600,11 @@ export function useSimulationWiring({
     if (!engineRef.current.acceptsEncounterInput({ kind: 'equipmentSlotClick', slot: typedSlot })) {
       return false;
     }
-    dispatchInput(() => {
+    // Decided only once the encounter takes the click: otherwise it is the slot's ordinary click.
+    // A dropped one is still taken, so it does not fall through to that.
+    const dispatch = admitLearnerIntent(act({ type: 'equipmentSlotClick', slot: typedSlot }));
+    if (!dispatch) return true;
+    dispatch(() => {
       replay.recordAction({ type: 'equipmentSlotClick', slot: typedSlot });
       engineRef.current.queueEquipmentSlotClick(typedSlot);
     });
@@ -2287,14 +2612,16 @@ export function useSimulationWiring({
   };
 
   const handleInterfaceClick = (interfaceId: string, component: number, cycle: number): boolean => {
-    if (replay.replayMode) return false;
+    // Not a take input: a Guided gate sees it as another intent.
+    const dispatch = admitLearnerIntent(() => ({ kind: 'other', type: 'interfaceClick' }));
+    if (!dispatch) return false;
     // The client answers the press itself, whatever the server makes of the click, so the press is kept and recorded now, not after the lag.
     const press: InterfacePress = { interfaceId, component, cycle };
     setLiveInterfacePresses((presses) => [...presses, press]);
     replay.recordAction({ type: 'interfacePress', ...press });
     // Same contract as `handleEquipmentSlotClick`: accept now, then record and queue after input lag without re-checking.
     if (!engineRef.current.acceptsEncounterInput({ kind: 'interfaceClick', interfaceId, component })) return false;
-    dispatchInput(() => {
+    dispatch(() => {
       replay.recordAction({ type: 'interfaceClick', interfaceId, component });
       engineRef.current.queueInterfaceClick(interfaceId, component);
     });
@@ -2316,7 +2643,7 @@ export function useSimulationWiring({
   };
 
   const handleEquipFromInventory = (inventoryIndex: number) => {
-    if (replay.replayMode) return null;
+    if (replay.replayMode || isLearnerInputBlocked()) return null;
     const currentEngine = engineRef.current;
     // One state read per click: the item lookup and the prediction share the same base.
     const base = instantInventoryEnabled ? predictionBase() : null;
@@ -2328,31 +2655,48 @@ export function useSimulationWiring({
       // lives in combat supplies, so it is routed to the dedicated ammo-equip
       // queue and previewed (the stack leaves its inventory slot) client-side.
       if (!currentEngine.isAmmoItem(item.id)) return null;
+      const dispatch = admitLearnerIntent(act({ type: 'equipAmmoFromInventory', inventoryIndex, itemId: item.id }));
+      if (!dispatch) return null;
       const op = { type: 'equip_ammo', inventoryIndex, itemId: item.id } as const;
-      dispatchSpecialAttackInput(op, () => {
-        replay.recordAction({ type: 'equipAmmoFromInventory', inventoryIndex, itemId: item.id });
-        currentEngine.queueEquipAmmoFromInventory(inventoryIndex, item.id);
-      });
+      dispatchSpecialAttackInput(
+        op,
+        () => {
+          replay.recordAction({ type: 'equipAmmoFromInventory', inventoryIndex, itemId: item.id });
+          currentEngine.queueEquipAmmoFromInventory(inventoryIndex, item.id);
+        },
+        dispatch,
+      );
       return predictEquipmentOp(op, base)?.inventory ?? null;
     }
     // Lag the server-side equip; the instant-inventory preview below stays
     // immediate (client prediction), so it shows the swap now and reverts until
     // the queued equip lands a tick or more later, as in-game.
+    const dispatch = admitLearnerIntent(act({ type: 'equipFromInventory', inventoryIndex, itemId: item.id, slot }));
+    if (!dispatch) return null;
     const op = { type: 'equip', inventoryIndex, itemId: item.id, slot } as const;
-    dispatchSpecialAttackInput(op, () => {
-      replay.recordAction({ type: 'equipFromInventory', inventoryIndex, itemId: item.id, slot });
-      currentEngine.queueEquipFromInventory(inventoryIndex, item.id, slot);
-    });
+    dispatchSpecialAttackInput(
+      op,
+      () => {
+        replay.recordAction({ type: 'equipFromInventory', inventoryIndex, itemId: item.id, slot });
+        currentEngine.queueEquipFromInventory(inventoryIndex, item.id, slot);
+      },
+      dispatch,
+    );
     return predictEquipmentOp(op, base)?.inventory ?? null;
   };
 
   const handleUseItem = (inventoryIndex: number, option: ItemActionOption = 'default') => {
-    if (replay.replayMode) return;
-    dispatchSpecialAttackInput({ type: 'use_item', inventoryIndex, option }, () => {
-      replay.recordAction({ type: 'itemAction', inventoryIndex, option });
-      engineRef.current.queueItemAction(inventoryIndex, option);
-      resetInstantInventoryPreview();
-    });
+    const dispatch = admitLearnerIntent(act({ type: 'itemAction', inventoryIndex, option }));
+    if (!dispatch) return;
+    dispatchSpecialAttackInput(
+      { type: 'use_item', inventoryIndex, option },
+      () => {
+        replay.recordAction({ type: 'itemAction', inventoryIndex, option });
+        engineRef.current.queueItemAction(inventoryIndex, option);
+        resetInstantInventoryPreview();
+      },
+      dispatch,
+    );
   };
 
   /**
@@ -2360,29 +2704,39 @@ export function useSimulationWiring({
    * dropping vials mid-fight does not stop the player attacking in game.
    */
   const handleDropItem = (inventoryIndex: number) => {
-    if (replay.replayMode) return;
-    dispatchSpecialAttackInput({ type: 'drop_item', inventoryIndex }, () => {
-      replay.recordAction({ type: 'dropItem', inventoryIndex });
-      engineRef.current.queueDropItem(inventoryIndex);
-      resetInstantInventoryPreview();
-    });
+    const dispatch = admitLearnerIntent(act({ type: 'dropItem', inventoryIndex }));
+    if (!dispatch) return;
+    dispatchSpecialAttackInput(
+      { type: 'drop_item', inventoryIndex },
+      () => {
+        replay.recordAction({ type: 'dropItem', inventoryIndex });
+        engineRef.current.queueDropItem(inventoryIndex);
+        resetInstantInventoryPreview();
+      },
+      dispatch,
+    );
   };
 
   const handleSwapInventorySlots = (fromIndex: number, toIndex: number) => {
-    if (replay.replayMode) return;
-    replay.recordAction({ type: 'swapInventory', from: fromIndex, to: toIndex });
-    engineRef.current.swapInventorySlots(fromIndex, toIndex);
-    resetInstantInventoryPreview();
-    setSimulationState(engineRef.current.getState());
+    // Applied at once whatever the decision (the client moves its own items), so pass and accept agree.
+    const dispatch = admitLearnerIntent(act({ type: 'swapInventory', from: fromIndex, to: toIndex }), 'immediate');
+    if (!dispatch) return;
+    dispatch(() => {
+      replay.recordAction({ type: 'swapInventory', from: fromIndex, to: toIndex });
+      engineRef.current.swapInventorySlots(fromIndex, toIndex);
+      resetInstantInventoryPreview();
+      setSimulationState(engineRef.current.getState());
+    });
   };
 
   /** One run-orb click. Discrete and engine-resolved, exactly like the quick-prayer orb. */
   const handleRunToggle = () => {
-    if (replay.replayMode) return;
+    const dispatch = admitLearnerIntent(act({ type: 'runToggle' }));
+    if (!dispatch) return;
     const engineState = engineRef.current.getState();
     const displayedRunEnabled = runPreview.get() ?? engineState.isRunEnabled;
     const retirePreview = runPreview.show(!displayedRunEnabled);
-    dispatchInput(() => {
+    dispatch(() => {
       replay.recordAction({ type: 'runToggle' });
       engineRef.current.queueRunToggle();
       retirePreview();
@@ -2391,25 +2745,38 @@ export function useSimulationWiring({
   };
 
   const handleSpecialAttackToggle = () => {
-    if (replay.replayMode) return;
-    dispatchSpecialAttackInput({ type: 'special_attack_toggle' }, () => {
-      replay.recordAction({ type: 'specialAttackToggle' });
-      engineRef.current.queueSpecialAttackToggle();
-    });
+    const dispatch = admitLearnerIntent(act({ type: 'specialAttackToggle' }));
+    if (!dispatch) return;
+    dispatchSpecialAttackInput(
+      { type: 'special_attack_toggle' },
+      () => {
+        replay.recordAction({ type: 'specialAttackToggle' });
+        engineRef.current.queueSpecialAttackToggle();
+      },
+      dispatch,
+    );
   };
 
-  const handleMarkOfDarknessCast = () => {
-    if (replay.replayMode) return;
-    dispatchInput(() => {
-      replay.recordAction({ type: 'castMarkOfDarkness' });
-      engineRef.current.applyAction({ type: 'castMarkOfDarkness' });
+  const sendPlayerAction = (action: EngineAction) => {
+    const dispatch = admitLearnerIntent(() =>
+      PLAYER_ACTIONS.has(action.type)
+        ? { kind: 'action', action: action as TakeAction }
+        : { kind: 'other', type: action.type },
+    );
+    if (!dispatch) return;
+    dispatch(() => {
+      replay.recordAction(action);
+      engineRef.current.applyAction(action);
       setSimulationState(engineRef.current.getState());
     });
   };
 
+  const handleMarkOfDarknessCast = () => sendPlayerAction({ type: 'castMarkOfDarkness' });
+
   const handleDeathChargeCast = () => {
-    if (replay.replayMode) return;
-    dispatchInput(() => {
+    const dispatch = admitLearnerIntent(act({ type: 'castDeathCharge' }));
+    if (!dispatch) return;
+    dispatch(() => {
       replay.recordAction({ type: 'castDeathCharge' });
       engineRef.current.applyAction({ type: 'castDeathCharge' });
       setSimulationState(engineRef.current.getState());
@@ -2417,8 +2784,9 @@ export function useSimulationWiring({
   };
 
   const handleThrallCast = (spellName: string) => {
-    if (replay.replayMode) return;
-    dispatchInput(() => {
+    const dispatch = admitLearnerIntent(act({ type: 'castThrall', spellName }));
+    if (!dispatch) return;
+    dispatch(() => {
       replay.recordAction({ type: 'castThrall', spellName });
       engineRef.current.applyAction({ type: 'castThrall', spellName });
       setSimulationState(engineRef.current.getState());
@@ -2426,16 +2794,20 @@ export function useSimulationWiring({
   };
 
   const handleAttackStyleChange = (index: number) => {
-    if (replay.replayMode) return;
+    const dispatch = admitLearnerIntent(act({ type: 'attackStyleChange', index }));
+    if (!dispatch) return;
     const retirePreview = attackStylePreview.show(index);
-    dispatchInput(() => {
+    dispatch(() => {
       replay.recordAction({ type: 'attackStyleChange', index });
       engineRef.current.setSelectedAttackStyleIndex(index);
-      const categoryKey = getWeaponCategoryKey(playerConfig.equipment.weapon);
-      updateAttackStylePerCategory({
-        ...attackStylePerCategory,
-        [categoryKey]: index,
-      });
+      // A drill's style is the drill run's own, not the player's saved choice.
+      if (!trainingHoldsRun()) {
+        const categoryKey = getWeaponCategoryKey(playerConfig.equipment.weapon);
+        updateAttackStylePerCategory({
+          ...attackStylePerCategory,
+          [categoryKey]: index,
+        });
+      }
       retirePreview();
       setSimulationState(engineRef.current.getState());
     });
@@ -2447,11 +2819,18 @@ export function useSimulationWiring({
    * stored loadout — otherwise `handleReset` would restore the previous spell.
    */
   const handleSelectedSpellChange = (spellName: string) => {
-    if (replay.replayMode) return;
+    const dispatch = admitLearnerIntent(act({ type: 'selectedSpellChange', spellName }));
+    if (!dispatch) return;
     const retirePreview = selectedSpellPreview.show(spellName);
-    dispatchInput(() => {
+    dispatch(() => {
       replay.recordAction({ type: 'selectedSpellChange', spellName });
       engineRef.current.setSelectedSpell(spellName);
+      // A drill's autocast is the drill run's own: its supplies are never the player's saved ones.
+      if (trainingHoldsRun()) {
+        retirePreview();
+        setSimulationState(engineRef.current.getState());
+        return;
+      }
       const nextSupplies = engineRef.current.getCombatSupplies();
       playerCombatSuppliesRef.current = nextSupplies;
       const activeEncounter =
@@ -2472,7 +2851,8 @@ export function useSimulationWiring({
   // mounted while hidden and skips re-rendering it only while these keep their identity.
   const handleExecuteEncounterCommand = useCallback(
     (command: EncounterCommand): boolean => {
-      if (replay.replayMode) return false;
+      // A drill's run takes no fight-control commands, and its practice restart is the drill's.
+      if (replay.replayMode || trainingHoldsRun()) return false;
       const restart = engineRef.current.planPracticeRestart(command);
       if (restart) {
         practiceRestartRef.current(restart);
@@ -2482,11 +2862,12 @@ export function useSimulationWiring({
       replay.recordAction({ type: 'encounterCommand', command });
       return true;
     },
-    [replay.replayMode, replay.recordAction],
+    [replay.replayMode, replay.recordAction, trainingHoldsRun],
   );
-  const encounterSession = replay.replayMode
-    ? null
-    : encounterPracticeSession(simulationState.encounter, handleExecuteEncounterCommand);
+  const encounterSession =
+    replay.replayMode || trainingHeld
+      ? null
+      : encounterPracticeSession(simulationState.encounter, handleExecuteEncounterCommand);
   /**
    * Ctrl+R without a replay practice start (`useReplay` calls it as `onRetryFight`, after its own
    * holds): the encounter session's primary where the run has one (Inferno's Retry wave), exactly as
@@ -2500,22 +2881,22 @@ export function useSimulationWiring({
 
   const handleSetBossHp = useCallback(
     (hp: number) => {
-      if (replay.replayMode) return;
+      if (replay.replayMode || trainingHoldsRun()) return;
       replay.recordAction({ type: 'setBossHp', hp });
       engineRef.current.applyAction({ type: 'setBossHp', hp });
       setSimulationState(engineRef.current.getState());
     },
-    [replay.replayMode, replay.recordAction],
+    [replay.replayMode, replay.recordAction, trainingHoldsRun],
   );
 
   const handleApplyBossHpPreset = useCallback(
     (hp: number) => {
-      if (replay.replayMode) return;
+      if (replay.replayMode || trainingHoldsRun()) return;
       replay.recordAction({ type: 'applyBossHpPreset', hp });
       engineRef.current.applyAction({ type: 'applyBossHpPreset', hp });
       setSimulationState(engineRef.current.getState());
     },
-    [replay.replayMode, replay.recordAction],
+    [replay.replayMode, replay.recordAction, trainingHoldsRun],
   );
 
   // Simulation-owned, so the orb reflects the engine's quick-prayer flag rather
@@ -2578,6 +2959,7 @@ export function useSimulationWiring({
     fastForwardTicks,
     setTutorialPaused,
     handleMarkOfDarknessCast,
+    sendPlayerAction,
     handleDeathChargeCast,
     handleThrallCast,
     handleIndependentPrayerChange,
@@ -2586,12 +2968,21 @@ export function useSimulationWiring({
     handleQuickPrayerToggle,
     handleReset,
     resetForTutorial,
-    handleTutorialReset,
     handleRunToggle,
     handleSceneReady,
     handleSpecialAttackToggle,
     handleSwapInventorySlots,
     handleExecuteEncounterCommand,
+    training,
+    isLearnerInputBlocked,
+    admitLearnerIntent,
+    clockAutoAdvances: autoAdvance,
+    handleRestartShortcut: () => {
+      if (trainingHoldsRun()) trainingRestartRef.current?.();
+      else replay.replayPractice.onRetry();
+    },
+    presentationAttempt,
+    getPresentationAttempt,
     encounterSession,
     handleSetBossHp,
     handleApplyBossHpPreset,

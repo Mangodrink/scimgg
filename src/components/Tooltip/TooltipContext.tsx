@@ -6,6 +6,7 @@ import { isTouchPointer } from '../../input/touchHold';
 import { getReplayPointerTarget, getWorkspaceViewportBounds, toElementLocalPoint } from '../../util/viewportBounds';
 import {
   TooltipAPIContext,
+  type TooltipAt,
   type TooltipContent,
   TooltipDisplayContext,
   type TooltipInput,
@@ -403,6 +404,19 @@ export const TooltipProvider: React.FC<{
     };
   }, []);
 
+  // Each bound element's current content, for `tooltipAt`. Held weakly: an unmounted control drops out.
+  const boundContentRef = useRef(new WeakMap<Element, () => TooltipInput>());
+
+  const tooltipShowing = useCallback(() => visibleRef.current, []);
+
+  const tooltipAt = useCallback<TooltipAt>((clientX, clientY) => {
+    if (typeof document.elementFromPoint !== 'function') return null;
+    const trigger = document
+      .elementFromPoint(clientX, clientY)
+      ?.closest(`[${TOOLTIP_BOUND_ATTR}="${TOOLTIP_BOUND_VALUE}"]`);
+    return (trigger && boundContentRef.current.get(trigger)?.()) ?? null;
+  }, []);
+
   const bindTooltip = useCallback(
     (contentOrFactory: TooltipInput | (() => TooltipInput)) => {
       const resolve = () => (typeof contentOrFactory === 'function' ? contentOrFactory() : contentOrFactory);
@@ -457,6 +471,9 @@ export const TooltipProvider: React.FC<{
           syncTrigger(e);
           scheduleTooltipValidation();
         },
+        ref: (element: HTMLElement | null) => {
+          if (element) boundContentRef.current.set(element, resolve);
+        },
       };
     },
     [showTooltip, hideTooltip, scheduleTooltipValidation, virtualOwnsCursor, isCompatMouse],
@@ -478,6 +495,8 @@ export const TooltipProvider: React.FC<{
       setScale,
       recheckHover,
       bindTooltip,
+      tooltipAt,
+      tooltipShowing,
       registerTooltipEl,
     }),
     [
@@ -491,6 +510,8 @@ export const TooltipProvider: React.FC<{
       setScale,
       recheckHover,
       bindTooltip,
+      tooltipAt,
+      tooltipShowing,
       registerTooltipEl,
     ],
   );

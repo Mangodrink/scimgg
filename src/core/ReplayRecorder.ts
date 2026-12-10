@@ -1055,6 +1055,30 @@ export class ReplayRecorder {
     return this.frames.length;
   }
 
+  /**
+   * Drops all but the newest `count` frames, for a display history that is never a replay (a
+   * training drill): it can no longer be reconstructed, exported or taken over, and is not meant to
+   * be. The kept frames, their damage log and their timing are unchanged, except that the newest
+   * `keepMessages` game messages of the dropped frames ride ahead of the first kept frame's own
+   * events, so a chat log over the history keeps its lines; nothing else of the dropped frames is
+   * kept. The frame array is a new one, so consumers that index it by identity start over.
+   */
+  retainNewestFrames(count: number, keepMessages = 0): void {
+    if (this.frames.length <= count) return;
+    const dropped = this.frames.length - count;
+    const kept = this.frames.slice(dropped);
+    if (keepMessages > 0) {
+      const messages: GameEvent[] = [];
+      for (let index = 0; index < dropped; index++) {
+        for (const event of this.frames[index].events) if (event.type === 'game_message') messages.push(event);
+      }
+      if (messages.length > 0) {
+        kept[0] = { ...kept[0], events: [...messages.slice(-keepMessages), ...kept[0].events] };
+      }
+    }
+    this.frames = kept;
+  }
+
   getDisplayFrames(): readonly ReplayDisplayFrame[] {
     return this.frames;
   }

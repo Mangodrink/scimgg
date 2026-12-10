@@ -12,6 +12,7 @@ import { type TzhaarHpTrackerOptions, tzhaarHpLocationFor, tzhaarHpTextColor } f
 import { resolveTickColor, type TickColorOverrides } from '../../util/tickColor';
 import type { Projection2D } from '../core/camera';
 import type { RenderQueue } from '../core/commands';
+import type { Vec2 } from '../core/types';
 import type { NpcOverlayHeights } from '../npc/NpcInstanceManager';
 import { interpolateNpcPosition, npcCrawlProgress } from '../npc/npcRenderPosition';
 import { isNpcStandingAt } from '../npc/npcStanding';
@@ -240,18 +241,124 @@ export class UIOverlayRenderer {
     state: SimulationState,
     visualPos: [number, number],
   ): void {
-    const iconPath = UIOverlayRenderer.prayerOverheadIconPath(state);
-    if (!iconPath) return;
+    this.pushPrayerOverhead(queue, projection, state.activePrayer, visualPos, 'prayer-overhead-player');
+  }
 
+  /**
+   * The training ghost's overheads, hung off the ghost's own head anchor beside (never in place of)
+   * the player's, and faded with it: its prayer icon, and over that its speech in the overhead text
+   * style (keys `prayer-overhead-ghost` and `ghost-speech`). The speech stands a gap above the icon,
+   * or above the head with no prayer up, and never lower than `ceilingY` (in screen pixels) when
+   * given, which keeps it clear of the 2D marker's label.
+   */
+  buildGhostOverheads(
+    queue: RenderQueue,
+    projection: Projection2D,
+    {
+      prayer,
+      speech,
+      visualPos,
+      opacity,
+      ceilingY,
+    }: {
+      readonly prayer: PrayerType | null;
+      readonly speech: string | null;
+      readonly visualPos: readonly [number, number];
+      readonly opacity: number;
+      readonly ceilingY?: number;
+    },
+  ): void {
+    const hasIcon = this.pushPrayerOverhead(queue, projection, prayer, visualPos, 'prayer-overhead-ghost', opacity);
+    if (speech)
+      this.pushSpeech(queue, projection, { speech, visualPos, hasIcon, key: 'ghost-speech', opacity, ceilingY });
+  }
+
+  /**
+   * The local player's presentation-only speech (training's demonstrator, `PlayerSpeechInput`), placed
+   * as the ghost's is: a gap above the player's prayer icon (`buildPrayerOverheads`), or above the
+   * head with none, in the overhead text style (key `player-speech`). `ceilingY` is the top of the
+   * player's overhead numbers (`buildOverheadNumbers`), which it then stands clear of.
+   */
+  buildPlayerSpeech(
+    queue: RenderQueue,
+    projection: Projection2D,
+    state: SimulationState,
+    visualPos: readonly [number, number],
+    speech: string | null,
+    ceilingY: number | null = null,
+  ): void {
+    if (!speech) return;
+    const hasIcon = UIOverlayRenderer.prayerOverheadIconPath(state) !== undefined;
+    this.pushSpeech(queue, projection, {
+      speech,
+      visualPos,
+      hasIcon,
+      key: 'player-speech',
+      ...(ceilingY === null ? {} : { ceilingY }),
+    });
+  }
+
+  /** One line of overhead speech over the head at `visualPos`, a gap above its prayer icon when it has one. */
+  private pushSpeech(
+    queue: RenderQueue,
+    projection: Projection2D,
+    {
+      speech,
+      visualPos,
+      hasIcon,
+      key,
+      opacity,
+      ceilingY,
+    }: {
+      readonly speech: string;
+      readonly visualPos: readonly [number, number];
+      readonly hasIcon: boolean;
+      readonly key: string;
+      readonly opacity?: number;
+      readonly ceilingY?: number;
+    },
+  ): void {
+    const head = this.headAnchor(projection, visualPos);
+    if (!head) return;
+    const gap = UIOverlayRenderer.OVERHEAD_NUMBER_GAP;
+    // The overhead text layer stands each line box on its screenY.
+    const below = head.y - (hasIcon ? UIOverlayRenderer.OSRS_OVERHEAD_ICON_SIZE : 0) - gap;
+    if (!queue.overheadTexts) queue.overheadTexts = [];
+    queue.overheadTexts.push({
+      screenX: head.x,
+      screenY: ceilingY === undefined ? below : Math.min(below, ceilingY - gap),
+      text: speech,
+      textColor: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_COLOR,
+      fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE,
+      key,
+      ...(opacity === undefined ? {} : { opacity }),
+    });
+  }
+
+  /** The screen point of the head of a player-sized actor standing at `visualPos`, or null off screen. */
+  private headAnchor(projection: Projection2D, visualPos: readonly [number, number]): Vec2 | null {
     const terrainHeight = -getTerrainHeightInterpolated(this.terrainHeights, visualPos[0], visualPos[1]) / 128;
-    const headWorldZ = terrainHeight + UIOverlayRenderer.PLAYER_HEAD_WORLD_HEIGHT;
-
-    const screenPos = projection.tileToScreen({
+    return projection.tileToScreen({
       x: visualPos[0] + 0.5,
       y: visualPos[1] + 0.5,
-      level: headWorldZ,
+      level: terrainHeight + UIOverlayRenderer.PLAYER_HEAD_WORLD_HEIGHT,
     });
-    if (!screenPos) return;
+  }
+
+  /** Pushes `prayer`'s overhead icon over the head at `visualPos`; false when it has none or is off screen. */
+  private pushPrayerOverhead(
+    queue: RenderQueue,
+    projection: Projection2D,
+    prayer: PrayerType | null,
+    visualPos: readonly [number, number],
+    key: string,
+    opacity?: number,
+  ): boolean {
+    const iconPath = prayer ? PRAYER_OVERHEAD_ICON_PATHS[prayer] : undefined;
+    if (!iconPath) return false;
+
+    const screenPos = this.headAnchor(projection, visualPos);
+    if (!screenPos) return false;
 
     const iconSize = UIOverlayRenderer.OSRS_OVERHEAD_ICON_SIZE;
 
@@ -263,10 +370,12 @@ export class UIOverlayRenderer {
       screenX: screenPos.x,
       screenY: screenPos.y - iconSize / 2,
       iconPath,
-      key: `prayer-overhead-player`,
+      key,
       width: iconSize,
       height: iconSize,
+      ...(opacity === undefined ? {} : { opacity }),
     });
+    return true;
   }
 
   buildHitsplats(
@@ -425,6 +534,9 @@ export class UIOverlayRenderer {
    * Visible numbers then stack upward in order (on-icon before above-icon, the
    * Tick Counter first), each clearing the one below. Offsets are manual nudges
    * applied after stacking, so they can reintroduce overlap.
+   *
+   * Returns the stack's top in screen pixels (before the nudges), for the player's speech to clear;
+   * null when it draws none.
    */
   buildOverheadNumbers(
     queue: RenderQueue,
@@ -432,7 +544,7 @@ export class UIOverlayRenderer {
     state: SimulationState,
     visualPos: [number, number],
     { tickCounter, attackCooldown }: PlayerOverheadNumbers,
-  ): void {
+  ): number | null {
     const entries: OverheadNumberEntry[] = [];
     if (tickCounter && tickCounter.max > 0) {
       const cycleValue = ((state.currentTick - 1) % tickCounter.max) + 1;
@@ -452,7 +564,7 @@ export class UIOverlayRenderer {
         key: 'player-attack-cooldown-ticks',
       });
     }
-    if (entries.length === 0) return;
+    if (entries.length === 0) return null;
 
     const terrainHeight = -getTerrainHeightInterpolated(this.terrainHeights, visualPos[0], visualPos[1]) / 128;
     const headWorldZ = terrainHeight + UIOverlayRenderer.PLAYER_HEAD_WORLD_HEIGHT;
@@ -462,7 +574,7 @@ export class UIOverlayRenderer {
       y: visualPos[1] + 0.5,
       level: headWorldZ,
     });
-    if (!screenPos) return;
+    if (!screenPos) return null;
 
     // buildPrayerOverheads hangs its icon off the same head anchor, occupying
     // the one icon-height directly above it. On-icon numbers use the slot's
@@ -492,6 +604,7 @@ export class UIOverlayRenderer {
         fontSize,
       });
     }
+    return stackTop;
   }
 
   private static prayerOverheadIconPath(state: SimulationState): string | undefined {

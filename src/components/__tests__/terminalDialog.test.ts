@@ -40,6 +40,11 @@ describe('resolveTerminalDialog', () => {
     expect(resolveTerminalDialog(makeInput({ outcomePhase: 'resolving' }))).toBe('none');
   });
 
+  it('opens neither dialog while training owns the run, even for a death', () => {
+    expect(resolveTerminalDialog(makeInput({ trainingOwned: true }))).toBe('none');
+    expect(resolveTerminalDialog(makeInput({ trainingOwned: true, playerFailed: true }))).toBe('none');
+  });
+
   it('shows death regardless of replay or tutorial ownership', () => {
     const decision = resolveTerminalDialog(
       makeInput({ playerFailed: true, isReplaying: true, tutorialOwned: true, hasVictoryDescriptor: false }),

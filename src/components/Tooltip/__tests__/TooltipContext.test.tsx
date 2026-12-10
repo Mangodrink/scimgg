@@ -57,7 +57,14 @@ const TooltipTriggerWithUpdate: React.FC<{ text?: string }> = ({ text = 'Test to
     capturedTriggerEl = ref.current;
   });
   return (
-    <button type="button" ref={ref} {...tooltipProps}>
+    <button
+      type="button"
+      {...tooltipProps}
+      ref={(element) => {
+        ref.current = element;
+        tooltipProps.ref?.(element);
+      }}
+    >
       Hover target
     </button>
   );
@@ -148,6 +155,81 @@ describe('TooltipProvider', () => {
 
     expect(card.parentElement).toBe(frame);
     expect(card).toHaveStyle({ position: 'absolute', left: point.left, top: point.top });
+  });
+
+  describe('tooltipAt', () => {
+    let probe: ReturnType<typeof useTooltip>['tooltipAt'] | null = null;
+    const Probe = () => {
+      probe = useTooltip().tooltipAt;
+      return null;
+    };
+    const textOf = (content: TooltipContent | null) => content?.lines[0].spans[0].text ?? null;
+
+    it("reads the bound control's own tooltip at a point, without dispatching or showing anything", () => {
+      const view = render(
+        <TooltipProvider>
+          <TooltipTrigger text="Activate Protect from Melee" />
+          <span data-testid="plain">plain</span>
+          <Probe />
+          <TooltipOverlay />
+        </TooltipProvider>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Hover target' });
+      const dispatch = vi.spyOn(EventTarget.prototype, 'dispatchEvent');
+      vi.mocked(document.elementFromPoint).mockReturnValue(trigger);
+      expect(textOf(probe!(10, 20))).toBe('Activate Protect from Melee');
+      expect(document.elementFromPoint).toHaveBeenCalledWith(10, 20);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(screen.queryByText('Activate Protect from Melee')).toBeNull();
+      // The content as it is now, the way a hover would read it.
+      view.rerender(
+        <TooltipProvider>
+          <TooltipTrigger text="Deactivate Protect from Melee" />
+          <Probe />
+        </TooltipProvider>,
+      );
+      vi.mocked(document.elementFromPoint).mockReturnValue(screen.getByRole('button', { name: 'Hover target' }));
+      expect(textOf(probe!(10, 20))).toBe('Deactivate Protect from Melee');
+    });
+
+    it('says whether a tooltip is on screen, whatever raised it', () => {
+      let showing: (() => boolean) | null = null;
+      const Showing = () => {
+        showing = useTooltip().tooltipShowing;
+        return null;
+      };
+      render(
+        <TooltipProvider>
+          <TooltipTrigger />
+          <Showing />
+          <TooltipOverlay />
+        </TooltipProvider>,
+      );
+      expect(showing!()).toBe(false);
+      const trigger = screen.getByRole('button', { name: 'Hover target' });
+      vi.mocked(document.elementFromPoint).mockReturnValue(trigger);
+      fireEvent.mouseEnter(trigger, { clientX: 5, clientY: 5 });
+      expect(screen.getByText('Test tooltip')).toBeTruthy();
+      expect(showing!()).toBe(true);
+      fireEvent.mouseLeave(trigger);
+      expect(showing!()).toBe(false);
+    });
+
+    it('reads nothing over an unbound element, an unbound control or nothing at all', () => {
+      render(
+        <TooltipProvider>
+          <TooltipTrigger enabled={false} />
+          <span data-testid="plain">plain</span>
+          <Probe />
+        </TooltipProvider>,
+      );
+      vi.mocked(document.elementFromPoint).mockReturnValue(screen.getByTestId('plain'));
+      expect(probe!(1, 1)).toBeNull();
+      vi.mocked(document.elementFromPoint).mockReturnValue(screen.getByRole('button', { name: 'Hover target' }));
+      expect(probe!(1, 1)).toBeNull();
+      vi.mocked(document.elementFromPoint).mockReturnValue(null);
+      expect(probe!(1, 1)).toBeNull();
+    });
   });
 
   it('keeps external-control tooltips in the recorded workspace coordinate system', () => {

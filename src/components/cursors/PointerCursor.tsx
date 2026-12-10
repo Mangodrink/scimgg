@@ -1,5 +1,7 @@
+import './PointerCursor.css';
+
 /**
- * The on-screen pointer shared by the tutorial demonstration cursor and the replay cursor.
+ * The on-screen pointer shared by the replay cursor and training's pointer.
  * The viewBox is the normal size in CSS pixels, so a point in the path is a pixel offset from the
  * cursor's position: the tip sits on the hotspot, which `.demo-cursor-arrow`'s transform-origin
  * also names, so scaling the arrow never moves where it points.

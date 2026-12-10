@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PLUGIN_DESCRIPTIONS } from '../../data/pluginDescriptions';
 import { buildZukControls } from '../../encounters/zuk/controls';
 import { loadUnifiedKeybindStore } from '../../hooks/keybindStore';
 import { ANTI_DRAG_DEFAULTS } from '../../hooks/useAntiDrag';
@@ -655,6 +656,66 @@ describe('PluginsPanel plugin toggle names', () => {
   });
 });
 
+describe('PluginsPanel descriptions', () => {
+  const row = (container: HTMLElement, name: string) => {
+    const found = [...container.querySelectorAll<HTMLElement>('.plugin-row')].find(
+      (candidate) => candidate.querySelector('.plugin-name')?.textContent === name,
+    );
+    if (!found) throw new Error(`no ${name} row`);
+    return found;
+  };
+
+  it('keeps the closed list a list of names: no description shows until a row is opened', () => {
+    const { container } = render(<PluginsPanel {...baseProps} />);
+    expect(container.querySelectorAll('.plugin-row').length).toBeGreaterThanOrEqual(20);
+    expect(container.querySelector('.plugin-description')).toBeNull();
+  });
+
+  it('opens every row on its description, the first thing in its body', () => {
+    const { container } = render(<PluginsPanel {...baseProps} />);
+    for (const candidate of container.querySelectorAll<HTMLElement>('.plugin-row')) {
+      const name = candidate.querySelector('.plugin-name')?.textContent ?? '';
+      const title = candidate.querySelector<HTMLButtonElement>('.plugin-title-btn');
+      expect(title?.getAttribute('aria-expanded'), name).toBe('false');
+      fireEvent.click(title as HTMLButtonElement);
+      expect(title?.getAttribute('aria-expanded'), name).toBe('true');
+      const key = candidate
+        .getAttribute('data-search-id')
+        ?.replace(/^plugins\./, '') as keyof typeof PLUGIN_DESCRIPTIONS;
+      const first = candidate.querySelector('.plugin-body')?.firstElementChild;
+      expect(first?.className, name).toBe('plugin-description');
+      expect(first?.textContent, name).toBe(PLUGIN_DESCRIPTIONS[key]);
+    }
+  });
+
+  // It has no options, so its name used to be a second switch. Every row's name opens the row now;
+  // the switch alone turns a plugin on.
+  it('opens Prayer Flick Helper from its name like any other row, leaving the switch to switch it', () => {
+    const onPrayerFlickToggle = vi.fn();
+    const { container } = render(<PluginsPanel {...baseProps} onPrayerFlickToggle={onPrayerFlickToggle} />);
+    const flick = row(container, 'Prayer Flick Helper');
+
+    expect(flick.querySelector('svg.plugin-caret')).not.toBeNull();
+    fireEvent.click(flick.querySelector('.plugin-title-btn') as HTMLButtonElement);
+    expect(onPrayerFlickToggle).not.toHaveBeenCalled();
+    expect(flick.querySelector('.plugin-description')?.textContent).toBe(PLUGIN_DESCRIPTIONS.prayerFlickHelper);
+    // Nothing to change in it, so nothing about changes taking effect.
+    expect(flick.querySelector('.plugin-off-note')).toBeNull();
+
+    fireEvent.click(within(flick).getByRole('switch', { name: 'Prayer Flick Helper' }));
+    expect(onPrayerFlickToggle).toHaveBeenCalledOnce();
+  });
+
+  it('says when changes take effect under the description of a plugin that is off and has options', () => {
+    const { container } = render(<PluginsPanel {...baseProps} attackTimerMetronomeEnabled={false} />);
+    const metronome = row(container, 'Attack Timer Metronome');
+    fireEvent.click(metronome.querySelector('.plugin-title-btn') as HTMLButtonElement);
+    const body = metronome.querySelector('.plugin-body');
+    expect(body?.children[0]?.className).toBe('plugin-description');
+    expect(body?.children[1]?.className).toBe('plugin-off-note');
+  });
+});
+
 it('does not present simulation restart controls as a plugin', () => {
   render(<PluginsPanel {...baseProps} />);
   expect(screen.queryByText('Replay Practice')).toBeNull();
@@ -1085,7 +1146,8 @@ describe('PluginsPanel Stretched Mode switch', () => {
       'Sizes the game panel, minimap and orbs. Infoboxes, tooltips and menus grow less.',
     );
     expect(row.querySelector('.overlay-size-setting')?.getAttribute('title')).toBe(AUTO_SENTENCE);
-    expect(row.querySelectorAll('p')).toHaveLength(1);
+    // Under the row's description, which every open row starts with.
+    expect(row.querySelectorAll('p:not(.plugin-description)')).toHaveLength(1);
     // One checkbox, nothing else: no size to pick, no per-surface sizes, no percentages.
     expect(row.querySelector('.overlay-size-setting')?.textContent).not.toMatch(/%/);
     expect(row.querySelector('[role="radiogroup"][aria-label="Overlay size"]')).toBeNull();

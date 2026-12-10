@@ -178,4 +178,13 @@
   right: 4px;
   top: 4px;
 }
+/* The Mobile layout's 44px close X (ui/CloseButton.css): the sentence gives it the room, so the
+   target never lies over the Undo, and the glyph stays level with the first line. */
+:root[data-mobile-ui] .inferno-link-notice {
+  padding-right: 48px;
+}
+:root[data-mobile-ui] .inferno-link-notice__close {
+  right: 0;
+  top: -4px;
+}
 /* The tool's frame and its short-window columns are the shared workbench's (SpawnLayoutMap.css). */

@@ -284,17 +284,22 @@ describe('ZoomHintToast dismissal, wired the way App wires it', () => {
     };
     const px = (value: string) => value.split(/\s+/).map((part) => Number.parseFloat(part));
 
-    it('gives the close a thumb-sized hit area without moving the row', () => {
-      const close = rule('.zoom-hint-toast__close');
-      expect(close('box-sizing')).toBe('content-box');
-      const [pad] = px(close('padding'));
-      const [top, right, bottom, left] = px(close('margin'));
-      expect(px(close('width'))[0] + 2 * pad).toBeGreaterThanOrEqual(32);
-      expect(px(close('height'))[0] + 2 * pad).toBeGreaterThanOrEqual(32);
-      // The margin takes the padding back, so it lays out as the 18px box it always was (with its
-      // 2px pull into the toast's right padding).
-      expect([top, bottom, left]).toEqual([-pad, -pad, -pad]);
-      expect(right).toBe(-pad - 2);
+    it.each([
+      ['.zoom-hint-toast__close', 28],
+      [':root[data-mobile-ui] .zoom-hint-toast__close', 44],
+    ])('lays the shared close X (%s, a %ipx box) out as the 18px box it always was', (selector, box) => {
+      const [top, right, bottom, left] = px(rule(selector)('margin'));
+      // The margin takes the rest of the box back, so the row keeps its height; 2px more on the
+      // right pulls it into the toast's padding.
+      expect(box + top + bottom).toBe(18);
+      expect(box + left + right).toBe(18 - 2);
+      // 2px down from the top, the glyph centers on the message's first line.
+      expect(top - bottom).toBe(4);
+    });
+
+    it('leaves the close X its own size and ink (ui/CloseButton.css)', () => {
+      const body = /\.zoom-hint-toast__close\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+      expect(body).not.toMatch(/\b(?:width|height|padding|color|font(?:-[a-z]+)?)\s*:/);
     });
 
     it.each([

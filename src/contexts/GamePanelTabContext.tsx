@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useSyncExternalStore } from 'react';
-import type { GamePanelTabStore } from '../core/gamePanelTabStore';
+import type { GamePanelShowRequest, GamePanelTabStore } from '../core/gamePanelTabStore';
 import type { GamePanelTab } from '../hooks/keybindStore';
 
 /**
@@ -27,5 +27,15 @@ export function useGamePanelTab(): GamePanelTab | undefined {
     store ? store.subscribe : noopSubscribe,
     () => store?.getSnapshot(),
     () => undefined,
+  );
+}
+
+/** The store's latest request to show a tab with its panel open (`GamePanelTabStore.show`), or null. */
+export function useGamePanelShowRequest(): GamePanelShowRequest | null {
+  const store = useContext(GamePanelTabStoreContext);
+  return useSyncExternalStore(
+    store ? store.subscribe : noopSubscribe,
+    () => store?.getShowRequest() ?? null,
+    () => null,
   );
 }

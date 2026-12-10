@@ -309,16 +309,18 @@
   }
 }
 
+/* The Mobile layout's Start wave page draws this setup outside Practice's settings list, where
+   the rule above never reaches its Wave shortcuts row. */
+:root[data-mobile-ui] .inferno-setup--practice .inferno-setup__shortcuts-toggle {
+  min-height: 44px;
+}
+
 .inferno-setup__shortcuts-toggle {
   margin-top: 6px;
 }
 
 .mechanics-settings--practice:has(.inferno-setup--practice) .practice-options {
   margin-top: 0;
-}
-
-.mechanics-settings--practice:has(.inferno-setup--practice) .practice-options__toggle:hover {
-  color: var(--color-accent-text);
 }
 
 .inferno-setup--practice .inferno-setup__title {

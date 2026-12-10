@@ -7,8 +7,10 @@ type CloseButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'
 };
 
 /**
- * The close X of every Scim-owned sidebar and modal: the launcher set's pixel close glyph, recolored
- * on hover with no fill behind it. A surface's own class (`className`) only places it.
+ * The close X of every Scim-owned surface (drawers, dialogs, panes, popovers, notices): the
+ * launcher set's pixel close glyph, recolored on hover with no fill behind it. A surface's own
+ * class (`className`) only places it; size and hit area are CloseButton.css's. Chrome React does
+ * not render draws the same glyph from `closeGlyphMarkup`.
  */
 export function CloseButton({ className, ...props }: CloseButtonProps) {
   return (

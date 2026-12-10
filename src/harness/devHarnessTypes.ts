@@ -1,3 +1,4 @@
+import type { TooltipContent } from '../components/Tooltip/tooltipTypes';
 import type { EncounterModifierSelection } from '../core/encounters/encounterFactory';
 import type { SimulationEngine } from '../core/SimulationEngine';
 import type { GamePanelTab } from '../hooks/keybindStore';
@@ -31,6 +32,12 @@ export interface DevHarnessSource {
   enterLobby: () => void;
   reset: () => void;
   setGamePanelTab: (tab: GamePanelTab) => void;
+  /** Shows a tab with its side panel open, as its keybind does: the training pointer's tab press. */
+  showGamePanelTab: (tab: GamePanelTab) => void;
+  /** The hover text the player's mouse would raise at a client point, read without hovering (the training pointer's). */
+  hoverTextAt: (point: { readonly x: number; readonly y: number }) => TooltipContent | null;
+  /** Whether the game's own tooltip is on screen now (the training pointer then shows no hover text). */
+  gameTooltipShowing: () => boolean;
   setBossHp: (hp: number) => void;
   setAutoAdvance: (enabled: boolean) => void;
   /** Committed App state (a terminal QA fixture is authored here, not by mutating engine internals). */
@@ -49,7 +56,8 @@ export interface DevHarnessSource {
     setPluginsOpen: (open: boolean) => void;
     openEncounterPicker: () => void;
     openQuickSearch: () => void;
-    openTutorialPicker: () => void;
+    /** `presentation` forces the chooser docked (`panel`) or centred, wherever it would show. */
+    openTutorialPicker: (presentation?: 'panel' | 'centred') => void;
     openShortcuts: () => void;
     openCredits: () => void;
     openCacheExplorer: () => void;
@@ -62,7 +70,7 @@ export interface DevHarnessSource {
       description: string,
       modifierSelection?: EncounterModifierSelection,
     ) => void;
-    /** Training's start path, which routes to the tutorial's own scene. */
+    /** Training's start path for a tour, which goes to the lobby. */
     startTutorial: (id: string) => void;
     /** The quick-prayer orb's press. */
     toggleQuickPrayers: () => void;

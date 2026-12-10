@@ -496,18 +496,12 @@ describe('useEncounterManager', () => {
       [PLAYER_MECHANICS_KEY]: { zealPrayer: true },
     };
 
-    it('plays the defaults, account unlocks, the lesson and Infinite Health, and saves none of it', () => {
+    it("plays the defaults, account unlocks, Practice's edits and Infinite Health, and saves none of it", () => {
       const updates = {
         updateMechanicsConfigPerEncounter: vi.fn(),
         updateModifiersPerEncounter: vi.fn(),
         updateStartingHpPerEncounter: vi.fn(),
         setEncounterSupplies: vi.fn(),
-      };
-      const preset = Object.values(EQUIPMENT_PRESETS.yama_p3)[0];
-      const loadout = {
-        equipment: preset.equipment,
-        inventory: cloneInventory(preset.inventory),
-        supplies: preset.supplies ?? createEmptyCombatSupplies(),
       };
       const initialEngine = new SimulationEngine({ encounter: new LobbyEncounter() });
       const captured: { engine: SimulationEngine | null } = { engine: null };
@@ -535,8 +529,7 @@ describe('useEncounterManager', () => {
           startingHpPerEncounter: { yama_p3: 30 },
         }),
       });
-      act(() => result.current.enterEncounter('yama_p3', undefined, { tutorial: tutorialSetup('yama_p3', loadout) }));
-      expect(captured.engine?.playerEquipment).toEqual(preset.equipment);
+      act(() => result.current.enterEncounter('yama_p3', undefined, { tutorial: tutorialSetup('yama_p3') }));
       expect(captured.engine?.getState().mechanicsConfig).toMatchObject({
         yamaMageRange: true,
         infiniteSpecialAttack: false,
@@ -545,15 +538,11 @@ describe('useEncounterManager', () => {
       });
       expect(result.current.activeSetup).toMatchObject({ mode: 'tutorial', kind: 'yama_p3' });
 
-      // A lesson's mechanics and Practice's edits stay in the tutorial setup; Infinite Health stays on.
-      let applied: MechanicsConfig | null = null;
-      act(() => {
-        applied = result.current.updateTutorialSetup('yama_p3', { mechanics: { waves: false } });
-      });
-      expect(applied).toMatchObject({ waves: false, infiniteHealth: true });
+      // Practice's edits stay in the tutorial setup; Infinite Health stays on.
       act(() =>
         result.current.handleMechanicsConfigChange({
           ...result.current.activeMechanicsConfig,
+          waves: false,
           fireballs: false,
           infiniteHealth: false,
           zealPrayer: false,
@@ -565,15 +554,17 @@ describe('useEncounterManager', () => {
         infiniteHealth: true,
         zealPrayer: false,
       });
-      // An autocast pick changes the lesson's gear, not the saved loadout.
-      act(() => result.current.setActiveSetupSupplies('yama_p3', { ...loadout.supplies, selectedSpell: null }));
-      expect(result.current.getActiveSetupLoadout('yama_p3').equipment).toEqual(preset.equipment);
       for (const update of Object.values(updates)) expect(update).not.toHaveBeenCalled();
 
-      // Leaving it returns the scene to the saved setup, untouched.
+      // Entering Tutorial Mode again starts its setup afresh: Practice's edits are dropped.
+      let mechanics: MechanicsConfig | null = null;
       act(() => {
-        expect(result.current.endTutorialSetup()).toMatchObject({ kind: 'yama_p3', loadout: expect.anything() });
+        mechanics = result.current.beginTutorialSetup('yama_p3');
       });
+      expect(mechanics).toMatchObject({ waves: true, fireballs: true, infiniteHealth: true });
+
+      // Leaving it returns the scene to the saved setup, untouched.
+      act(() => result.current.endTutorialSetup());
       expect(result.current.activeSetup.mode).toBe('saved');
       expect(result.current.activeMechanicsConfig).toMatchObject({
         yamaMageRange: false,
@@ -583,24 +574,42 @@ describe('useEncounterManager', () => {
       expect(result.current.getActiveSetupLoadout('yama_p3').equipment).toEqual({});
     });
 
-    it('starts afresh on Tutorial Mode entry, keeping a lesson preset already on the same kind', () => {
-      const preset = Object.values(EQUIPMENT_PRESETS.yama_p3)[0];
-      const loadout = {
-        equipment: preset.equipment,
-        inventory: preset.inventory,
-        supplies: createEmptyCombatSupplies(),
+    // App reads Tutorial Mode off `activeSetup` alone, so every way out of the scene must end it here.
+    it.each<[string, (manager: ReturnType<typeof useEncounterManager>) => void, string]>([
+      ['the lobby', (manager) => manager.enterLobby(), 'lobby'],
+      ['another encounter', (manager) => manager.enterEncounter('sol_heredit'), 'sol_heredit'],
+      ['the same encounter entered again', (manager) => manager.enterEncounter('yama_p3'), 'yama_p3'],
+    ])('ends with the scene on the way to %s, whose engine runs the saved setup', (_name, leave, kind) => {
+      const initialEngine = new SimulationEngine({ encounter: new LobbyEncounter() });
+      const captured: { engine: SimulationEngine | null } = { engine: null };
+      const bindings: EncounterManagerBindings = {
+        engineRef: { current: initialEngine },
+        playerEquipmentRef: { current: {} },
+        playerInventoryRef: { current: createEmptyInventory() },
+        playerCombatSuppliesRef: { current: createEmptyCombatSupplies() },
+        replay: { resetReplay: vi.fn() },
+        setEngine: (next) => {
+          captured.engine = typeof next === 'function' ? next(initialEngine) : next;
+        },
+        setIsSceneReady: vi.fn(),
+        setPlayerConfig: vi.fn(),
+        setSimulationState: vi.fn(),
+        setTargetTile: vi.fn(),
+        simulationStateRef: { current: initialEngine.getState() },
+        targetTileRef: { current: null },
       };
-      const { result } = renderHook(useEncounterManager, { initialProps: createProps() });
-      act(() => {
-        result.current.updateTutorialSetup('yama_p3', { mechanics: { waves: false }, loadout });
+      const { result } = renderHook(useEncounterManager, {
+        initialProps: createProps({ bindingsRef: { current: bindings } }),
       });
-      let mechanics: MechanicsConfig | null = null;
-      act(() => {
-        mechanics = result.current.beginTutorialSetup('yama_p3');
-      });
-      expect(mechanics).toMatchObject({ infiniteHealth: true });
-      expect(mechanics).not.toMatchObject({ waves: false });
-      expect(result.current.getActiveSetupLoadout('yama_p3').equipment).toEqual(preset.equipment);
+      act(() => result.current.enterEncounter('yama_p3', undefined, { tutorial: tutorialSetup('yama_p3') }));
+      const tutorialEngine = captured.engine;
+      expect(result.current.activeSetup).toMatchObject({ mode: 'tutorial', kind: 'yama_p3' });
+
+      act(() => leave(result.current));
+
+      expect(result.current.activeSetup).toMatchObject({ mode: 'saved', kind });
+      expect(captured.engine).not.toBe(tutorialEngine);
+      expect(captured.engine?.getState().mechanicsConfig.infiniteHealth).toBe(false);
     });
   });
 

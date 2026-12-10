@@ -43,7 +43,7 @@
 }
 .picker-close {
   position: absolute;
-  right: 8px;
+  right: 12px;
   top: 8px;
   z-index: 2;
   min-width: 44px;
@@ -130,7 +130,7 @@
 .picker-boss.active,
 .picker-boss.active:hover {
   border-color: var(--color-primary);
-  background: var(--color-surface-inset);
+  background: var(--primary-dim);
 }
 .picker-boss-pic {
   display: grid;
@@ -171,6 +171,11 @@
     16px / 20px "RuneScape Plain 11",
     sans-serif;
 }
+/* On the hover and selected fills, muted ink would fall under the contrast bar. */
+.picker-boss:hover .picker-boss-sub,
+.picker-boss.active .picker-boss-sub {
+  color: var(--color-secondary);
+}
 .picker-navigation-foot {
   grid-column: 1;
   grid-row: 2;
@@ -210,7 +215,7 @@
   gap: 12px;
   min-height: 164px;
   padding: 16px 44px 16px 20px;
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   border-bottom: 1px solid var(--color-border);
 }
 .picker-hero-art {
@@ -375,6 +380,10 @@
   font-size: 16px;
   line-height: 20px;
   letter-spacing: 0;
+}
+.picker-boss:hover .status-badge,
+.picker-boss.active .status-badge {
+  color: var(--color-secondary);
 }
 @media (max-width: 600px) {
   .picker-overlay {

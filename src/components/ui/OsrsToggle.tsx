@@ -7,6 +7,7 @@ interface OsrsToggleProps {
   readonly disabled?: boolean;
   readonly size?: 'default' | 'small';
   readonly accessibleLabel?: string;
+  readonly tabIndex?: -1;
 }
 
 export const OsrsToggle: React.FC<OsrsToggleProps> = ({
@@ -15,10 +16,12 @@ export const OsrsToggle: React.FC<OsrsToggleProps> = ({
   disabled,
   size = 'default',
   accessibleLabel,
+  tabIndex,
 }) => {
   return (
     <button
       type="button"
+      tabIndex={tabIndex}
       role="switch"
       aria-checked={checked}
       aria-label={accessibleLabel}

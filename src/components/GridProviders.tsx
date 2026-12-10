@@ -122,6 +122,18 @@ interface GridProvidersSimulationProps {
   tileMarkerLastColor: string;
   tileMarkerLastOpacity: number;
   tileMarkers: TileMarker[];
+  /** Training's static places: drawn with the player's markers, never editable as theirs. */
+  teachingTileMarkers?: TileMarker[];
+  /** Training's ghost for both world views; stable between changes, so the scene does not rebuild it. */
+  ghostActor?: GridProps['ghostActor'];
+  stepMarks?: GridProps['stepMarks'];
+  playerSpeech?: GridProps['playerSpeech'];
+  /** Receives the mounted world view's projection to client pixels (training's pointer). Stable. */
+  onWorldToClientChange?: GridProps['onWorldToClientChange'];
+  /** Receives the hover-text probe (training's pointer). Stable. */
+  onTooltipProbeChange?: GridProps['onTooltipProbeChange'];
+  /** Bumped at each real attempt boundary (a training re-arm), so the scene drops transient state. */
+  presentationAttempt?: number;
   tileMarkerWidth: number;
   lineMarkers: LineMarker[];
   showLineMarkers: boolean;
@@ -178,10 +190,18 @@ interface GridProvidersSettingsProps {
   viewportOffsetX: number;
 }
 
+/** One displayed frame: its state and the events of its tick. */
+export interface DisplayFrame {
+  readonly state: SimulationState;
+  readonly events: GameEvent[] | undefined;
+}
+
 interface GridProvidersProps {
   children: ReactNode;
-  demoDisplayEvents?: GameEvent[] | null;
-  demoDisplayState?: SimulationState | null;
+  /** A training frame (Watch or Review) the scene shows instead of the live fight; the HUD stays live. */
+  trainingSceneFrame?: DisplayFrame | null;
+  /** The render loop's interpolated tick, for a reader above the grid (training's pointer); one of its own when absent. */
+  tickProgressStore?: TickProgressStore;
   settings: GridProvidersSettingsProps;
   simulation: GridProvidersSimulationProps;
 }
@@ -209,7 +229,34 @@ export function resolveInputPresentationForDisplay(
   };
 }
 
-/** The countdown belongs to the live engine, not to a replay or demo frame shown in its place. */
+/**
+ * What each consumer shows. A training frame stands in for the scene alone, so inventory, equipment
+ * and the HUD's display timeline stay on the live fight.
+ */
+export function resolveDisplayLayers(
+  live: DisplayFrame,
+  trainingFrame: DisplayFrame | null,
+): { readonly hud: DisplayFrame; readonly scene: DisplayFrame } {
+  return { hud: live, scene: trainingFrame ?? live };
+}
+
+/**
+ * The scene's timeline identity: it changes on a scene load, an engine swap, between the live fight,
+ * a replay and a training frame, and at each real attempt, so the scene's discontinuity check drops
+ * transient render and audio state even when a replacement lands on the same or the next tick.
+ */
+export function presentationTimelineKey(timeline: {
+  readonly encounterKind: string;
+  readonly sceneLoadId: number;
+  readonly engineId: number;
+  readonly attempt: number;
+  readonly shown: 'live' | 'replay' | 'training-frame';
+}): string {
+  const shown = timeline.shown === 'replay' ? 'R' : timeline.shown === 'training-frame' ? 'T' : 'L';
+  return `${timeline.encounterKind}:${timeline.sceneLoadId}:${shown}:${timeline.engineId}:${timeline.attempt}`;
+}
+
+/** The countdown belongs to the live engine, not to a replay or training frame shown in its place. */
 export function resolveFightStartCountdownForDisplay(
   historicalDisplay: boolean,
   live: FightStartCountdownPhase | null,
@@ -219,8 +266,8 @@ export function resolveFightStartCountdownForDisplay(
 
 export function GridProviders({
   children,
-  demoDisplayEvents,
-  demoDisplayState,
+  trainingSceneFrame = null,
+  tickProgressStore: sharedTickProgressStore,
   settings,
   simulation,
 }: GridProvidersProps) {
@@ -309,6 +356,13 @@ export function GridProviders({
     tileMarkerLastColor,
     tileMarkerLastOpacity,
     tileMarkers,
+    teachingTileMarkers,
+    ghostActor = null,
+    stepMarks = null,
+    playerSpeech = null,
+    onWorldToClientChange,
+    onTooltipProbeChange,
+    presentationAttempt = 0,
     updateMarkerColor,
     updateMarkerLabel,
   } = simulation;
@@ -392,8 +446,11 @@ export function GridProviders({
     replayMode,
     replayFrameStore,
   } = replay;
-  const effectiveDisplayEvents = demoDisplayEvents ?? displayEvents;
-  const effectiveDisplayState = demoDisplayState ?? displayState;
+  const { hud, scene } = resolveDisplayLayers({ state: displayState, events: displayEvents }, trainingSceneFrame);
+  const effectiveDisplayState = hud.state;
+  // Kept as the sources' own identities, so the context value changes only when one does.
+  const sceneEvents = scene.events;
+  const sceneState = scene.state === hud.state ? undefined : scene.state;
 
   const presentationModule = encounterPresentationModuleForKind(activeEncounterKind);
   const localNpcTypes = presentationModule?.localNpcTypes;
@@ -444,17 +501,20 @@ export function GridProviders({
   // Encounter-agnostic replay-timeline identity: changes on scene load, engine
   // takeover/swap, and live↔replay. The base SceneCompositor uses it to detect
   // timeline-change discontinuities and reset transient render/audio state.
-  const replayTimelineKey = `${activeEncounterKind}:${sceneLoadId}:${replayMode ? 'R' : 'L'}:${engineIdRef.current}`;
+  const replayTimelineKey = presentationTimelineKey({
+    encounterKind: activeEncounterKind,
+    sceneLoadId,
+    engineId: engineIdRef.current,
+    attempt: presentationAttempt,
+    shown: replayMode ? 'replay' : trainingSceneFrame !== null ? 'training-frame' : 'live',
+  });
+  // A replay or a training frame in the scene is not the live engine's.
+  const historicalScene = replayMode || trainingSceneFrame !== null;
   const restoredPresentation =
-    !replayMode && demoDisplayState === null && replay.restoredPresentation?.engine === engine
-      ? replay.restoredPresentation
-      : undefined;
-  const fightStartCountdown = resolveFightStartCountdownForDisplay(
-    replayMode || demoDisplayState !== null,
-    fightStartCountdownPhase,
-  );
+    !historicalScene && replay.restoredPresentation?.engine === engine ? replay.restoredPresentation : undefined;
+  const fightStartCountdown = resolveFightStartCountdownForDisplay(historicalScene, fightStartCountdownPhase);
   const displayInputPresentation = resolveInputPresentationForDisplay(
-    replayMode || demoDisplayState !== null,
+    replayMode,
     effectiveDisplayState.quickPrayersActive,
     {
       armedSpell,
@@ -484,7 +544,8 @@ export function GridProviders({
       enumTypeLoader: enumTypeLoader ?? undefined,
       equipmentStats: effectiveDisplayState.equipmentStats,
       eventAudioPlayer,
-      eventOverrides: effectiveDisplayEvents,
+      eventOverrides: sceneEvents,
+      sceneState,
       fightStartCountdown,
       frameSoundTracker,
       inventory: effectiveDisplayState.inventory,
@@ -592,6 +653,12 @@ export function GridProviders({
       tileMarkerLastColor,
       tileMarkerLastOpacity,
       tileMarkers,
+      teachingTileMarkers,
+      ghostActor,
+      stepMarks,
+      playerSpeech,
+      onWorldToClientChange,
+      onTooltipProbeChange,
       underlayLoader: underlayLoader ?? undefined,
       voidFlareNpcTypeId: encounterRenderConfig?.preloadNpcTypes?.[0]?.npcTypeId,
     }),
@@ -606,7 +673,8 @@ export function GridProviders({
       controlProps,
       ctrlToDrag,
       displayInputPresentation,
-      effectiveDisplayEvents,
+      sceneEvents,
+      sceneState,
       effectiveDisplayState,
       dragDelay,
       encounterDebugActions,
@@ -699,6 +767,12 @@ export function GridProviders({
       tileMarkerLastColor,
       tileMarkerLastOpacity,
       tileMarkers,
+      teachingTileMarkers,
+      ghostActor,
+      stepMarks,
+      playerSpeech,
+      onWorldToClientChange,
+      onTooltipProbeChange,
       tileMarkerWidth,
       lineMarkers,
       showLineMarkers,
@@ -809,7 +883,8 @@ export function GridProviders({
   // tickProgressStore carries the same-shaped per-frame value for infobox timers:
   // the render loop writes how far the current tick has advanced, and only the
   // timer text subscribes.
-  const tickProgressStore = useRef(new TickProgressStore()).current;
+  const ownTickProgressStore = useRef(new TickProgressStore()).current;
+  const tickProgressStore = sharedTickProgressStore ?? ownTickProgressStore;
 
   return (
     <SimulationProvider value={simulationContextValue}>

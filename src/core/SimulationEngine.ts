@@ -758,6 +758,19 @@ export class SimulationEngine {
     return this.lastTickStunned;
   }
 
+  /**
+   * Whether a ground click made now is already known not to move the player on the next tick: their
+   * actions are locked or their movement bound through it, or the encounter's `playerStunned` holds
+   * for it as things stand (asked of the next tick, as its start will ask). Read-only; what the next
+   * tick itself starts (a new stun, lock or bind) is not foreseen.
+   */
+  public isWalkHeldNextTick(): boolean {
+    const nextTick = this.worldState.tick + 1;
+    if (nextTick < this.playerActionsUnlockTick || nextTick < this.playerMovementUnbindTick) return true;
+    const stunned = this.getEncounterRules()?.playerStunned;
+    return resolveDynamic(stunned, { ...this.buildEngineContext(), tick: nextTick }) === true;
+  }
+
   private buildNpcDefinitionContext(): NpcDefinitionContext {
     return {
       tick: this.worldState.tick,
@@ -4327,8 +4340,10 @@ export class SimulationEngine {
     this.walkTargetDiscarded = false;
     this.lastTickStunned = false;
     this.pendingNpcDefeats = [];
-    // A command queued against the old run must not land in the new one.
+    // A command or click queued against the old run must not land in the new one.
     this.pendingEncounterCommands = [];
+    this.pendingEquipmentSlotClicks = [];
+    this.pendingInterfaceClicks = [];
     if (runConfig) {
       this.completionOwnership = runConfig.completionOwnership;
     }
@@ -4936,5 +4951,14 @@ export class SimulationEngine {
 
   public getLastTickEvents(): GameEvent[] {
     return this.lastTickEvents;
+  }
+
+  /**
+   * Drops the last tick's events from what the renderer and audio read, for a run reached by a quiet
+   * seek that must never be shown or heard. Presentation only: the simulation never reads them, and
+   * the event-id sequence goes on, so the next tick's events are still newer than any shown before.
+   */
+  public discardLastTickEvents(): void {
+    this.lastTickEvents = [];
   }
 }

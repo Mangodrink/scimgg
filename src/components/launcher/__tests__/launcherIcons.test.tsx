@@ -43,6 +43,7 @@ describe('the launcher icon set', () => {
       'practice',
       'replay',
       'search',
+      'training',
     ]);
     for (const name of NAMES) {
       const { rows } = LAUNCHER_GLYPHS[name];

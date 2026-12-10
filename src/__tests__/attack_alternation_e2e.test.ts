@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { SimulationEngine } from '../core/SimulationEngine';
-import { YAMA_SET_OPENING_MAGIC_COMMAND, YAMA_SET_OPENING_RANGE_COMMAND } from '../encounters/yamaP3/commands';
 import { YamaEncounter } from '../encounters/yamaP3/YamaEncounter';
+import { withYamaOpening } from '../test/helpers/yamaOpening';
 import type { Coordinate } from '../types/simulation';
 
 describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
   it('should produce strictly alternating range/mage in damage history (firstType=magic)', () => {
-    const encounter = new YamaEncounter();
+    const encounter = withYamaOpening(new YamaEncounter(), 'magic');
     const engine = new SimulationEngine({
       encounter,
       startPos: [34, 26] as Coordinate, // far from Yama = no melee
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
     engine.setMechanicsConfig({
       yamaMageRange: true,
       yamaMelee: true,
@@ -47,12 +46,11 @@ describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
   });
 
   it('should produce strictly alternating range/mage in damage history (firstType=range)', () => {
-    const encounter = new YamaEncounter();
+    const encounter = withYamaOpening(new YamaEncounter(), 'range');
     const engine = new SimulationEngine({
       encounter,
       startPos: [34, 26] as Coordinate,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_RANGE_COMMAND);
     engine.setMechanicsConfig({
       yamaMageRange: true,
       yamaMelee: true,
@@ -86,12 +84,11 @@ describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
   });
 
   it('should alternate even when player is in melee range sometimes', () => {
-    const encounter = new YamaEncounter();
+    const encounter = withYamaOpening(new YamaEncounter(), 'magic');
     const engine = new SimulationEngine({
       encounter,
       startPos: [34, 26] as Coordinate,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
     engine.setMechanicsConfig({
       yamaMageRange: true,
       yamaMelee: true,
@@ -132,12 +129,11 @@ describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
     // If player is in melee at beat 2, brain does melee instead of range/mage.
     // Beat 1 ordinal=0 (magic), beat 2 skipped (melee), beat 4 ordinal=2 (magic).
     // Without proper tracking, consecutive range/mage would both be 'magic'.
-    const encounter = new YamaEncounter();
+    const encounter = withYamaOpening(new YamaEncounter(), 'magic');
     const engine = new SimulationEngine({
       encounter,
       startPos: [34, 26] as Coordinate,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
     engine.setMechanicsConfig({
       yamaMageRange: true,
       yamaMelee: true,
@@ -179,12 +175,11 @@ describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
   it('should alternate when melee happens on beat 6 (single odd-ordinal melee)', () => {
     // Beat 5 ordinal=3 (range), beat 6 melee, beat 8 ordinal=5 (range) -- both odd!
     // Without fix, consecutive range/mage are both 'range'.
-    const encounter = new YamaEncounter();
+    const encounter = withYamaOpening(new YamaEncounter(), 'magic');
     const engine = new SimulationEngine({
       encounter,
       startPos: [34, 26] as Coordinate,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
     engine.setMechanicsConfig({
       yamaMageRange: true,
       yamaMelee: true,
@@ -225,12 +220,11 @@ describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
   it('should keep alternation after three consecutive melee beats (4, 5, and 6)', () => {
     // If skipped melee beats advanced the alternation index,
     // beat 8 could repeat the same style as beat 2 after a long melee burst.
-    const encounter = new YamaEncounter();
+    const encounter = withYamaOpening(new YamaEncounter(), 'magic');
     const engine = new SimulationEngine({
       encounter,
       startPos: [34, 26] as Coordinate,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
     engine.setMechanicsConfig({
       yamaMageRange: true,
       yamaMelee: true,
@@ -267,12 +261,11 @@ describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
   });
 
   it('should strictly alternate when yamaMelee is disabled while standing in melee range', () => {
-    const encounter = new YamaEncounter();
+    const encounter = withYamaOpening(new YamaEncounter(), 'magic');
     const engine = new SimulationEngine({
       encounter,
       startPos: [30, 33] as Coordinate,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
     engine.setMechanicsConfig({
       yamaMageRange: true,
       yamaMelee: false,
@@ -332,10 +325,9 @@ describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
     // Skipped range/mage beats must not consume an ordinal, or re-enabling
     // the toggle mid-fight would resume on the style that just landed.
     const engine = new SimulationEngine({
-      encounter: new YamaEncounter(),
+      encounter: withYamaOpening(new YamaEncounter(), 'magic'),
       startPos: [34, 26] as Coordinate,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
     const config = (yamaMageRange: boolean) => ({
       yamaMageRange,
       yamaMelee: false,
@@ -381,58 +373,12 @@ describe('Yama attack alternation (end-to-end via SimulationEngine)', () => {
     }
   });
 
-  it('restarts alternation from a new opening style command mid-simulation', () => {
-    const encounter = new YamaEncounter();
-    const engine = new SimulationEngine({
-      encounter,
-      startPos: [34, 26] as Coordinate,
-    });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
-    engine.setMechanicsConfig({
-      yamaMageRange: true,
-      yamaMelee: true,
-      waves: false,
-      fireballs: false,
-      voidFlares: false,
-      infiniteHealth: true,
-    });
-
-    const farPos: Coordinate = [34, 26];
-
-    while (engine.getState().currentTick < 50 && engine.canAdvance()) {
-      engine.advanceTick(farPos);
-    }
-
-    engine.executeEncounterCommand(YAMA_SET_OPENING_RANGE_COMMAND);
-
-    while (engine.getState().currentTick < 100 && engine.canAdvance()) {
-      engine.advanceTick(farPos);
-    }
-
-    const rangeMageAttacks = engine
-      .getState()
-      .damageHistory.filter((d) => d.source === 'YamaAttack')
-      .filter((d) => d.attackType === 'magic' || d.attackType === 'range');
-
-    const firstAfterChange = rangeMageAttacks.find((d) => d.tick > 50);
-    const postChangeAttacks = rangeMageAttacks.filter((d) => d.tick > 50);
-
-    expect(firstAfterChange).toBeTruthy();
-    expect(firstAfterChange?.attackType).toBe('range');
-    expect(postChangeAttacks.length).toBeGreaterThan(3);
-
-    for (let i = 1; i < postChangeAttacks.length; i++) {
-      expect(postChangeAttacks[i].attackType).not.toBe(postChangeAttacks[i - 1].attackType);
-    }
-  });
-
   it('should produce identical alternation after reset+replay (replay compatibility)', () => {
-    const encounter = new YamaEncounter();
+    const encounter = withYamaOpening(new YamaEncounter(), 'magic');
     const engine = new SimulationEngine({
       encounter,
       startPos: [34, 26] as Coordinate,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
     engine.setMechanicsConfig({
       yamaMageRange: true,
       yamaMelee: true,

@@ -146,6 +146,7 @@ export const AutocastSpellPicker: React.FC<AutocastSpellPickerProps> = ({
             <button
               key={spell.name}
               type="button"
+              data-autocast-spell={spell.name}
               {...bindTooltip({
                 lines: [
                   {

@@ -119,6 +119,10 @@ describe('MinimapOrbs', () => {
     expect(screen.getByRole('img', { name: 'Prayer' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Run Energy' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Special Attack' })).toBeTruthy();
+    // Each orb's circle is named for targeting (training's pointer), with nothing painted or hit.
+    const anchors = [...document.querySelectorAll<HTMLElement>('[data-orb]')];
+    expect(anchors.map((anchor) => anchor.dataset.orb)).toEqual(['hitpoints', 'prayer', 'run', 'special']);
+    for (const anchor of anchors) expect(anchor.style.pointerEvents).toBe('none');
   });
 
   it('left-click on Run orb fires onRunToggle', () => {

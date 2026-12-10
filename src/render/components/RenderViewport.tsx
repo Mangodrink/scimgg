@@ -45,10 +45,14 @@ import { calculateVisualPlayerPosition, startPositionPreparationVisual } from '.
 import type { Renderer } from '../core/renderer';
 import { getReplayPresentation } from '../core/replayPresentation';
 import { RestoredPresentationClock } from '../core/restoredPresentation';
+import type { GhostActorInput } from '../ghost/ghostActorInput';
+import type { StepMarksInput } from '../ghost/stepMarksInput';
+import type { PlayerSpeechInput } from '../overlay/overheadSpeech';
 import { setOverheadTextContent } from '../overlay/overheadTextContent';
 import type { PlayerOverheadNumbers } from '../overlay/UIOverlayRenderer';
 import type { RenderContext, SceneBuilderLike } from '../scene/types';
 import { HITSPLAT_SPRITE_BY_TYPE } from './hitsplatSprites';
+import { canvasPointToClient, type WorldToClient } from './worldToClient';
 
 const BASE_TILE_SIZE = 32;
 const ORIGIN_SQUARE_EXTENT: ArenaTileExtent = { width: MAP_SQUARE_SIZE, height: MAP_SQUARE_SIZE };
@@ -131,6 +135,14 @@ interface RenderViewportProps {
   sceneInputBlocked?: boolean;
   onReplayCursorClick?: (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number) => void;
   onSceneReady?: () => void;
+  /** The presentation-only secondary player (training's ghost), drawn beside the live one; null for none. */
+  ghostActor?: GhostActorInput | null;
+  /** Presentation-only floor marks where to step (training's step markers); null for none. */
+  stepMarks?: StepMarksInput | null;
+  /** Presentation-only lines the player says over its head (training's demonstrator); null for none. */
+  playerSpeech?: PlayerSpeechInput | null;
+  /** Receives this view's {@link WorldToClient} while it is mounted, and null when it unmounts. */
+  onWorldToClientChange?: (project: WorldToClient | null) => void;
 }
 
 export const RenderViewport: React.FC<RenderViewportProps> = ({
@@ -180,6 +192,10 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   sceneInputBlocked = false,
   onReplayCursorClick,
   onSceneReady,
+  ghostActor = null,
+  stepMarks = null,
+  playerSpeech = null,
+  onWorldToClientChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const tickProgressStore = useTickProgressStore();
@@ -358,6 +374,9 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
       img.style.height = `${icon.height}px`;
       img.style.left = `${icon.screenX - icon.width / 2}px`;
       img.style.top = `${icon.screenY - icon.height / 2}px`;
+      // Images are reused by index, so an icon without an opacity clears the previous one's.
+      const opacity = icon.opacity === undefined ? '' : String(icon.opacity);
+      if (img.style.opacity !== opacity) img.style.opacity = opacity;
     }
   }, []);
 
@@ -463,6 +482,9 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
       textEl.style.top = `${overheadText.screenY}px`;
       textEl.style.color = overheadText.textColor;
       textEl.style.fontSize = `${overheadText.fontSize}px`;
+      // Spans are reused by index, so a line without an opacity clears the previous one's.
+      const opacity = overheadText.opacity === undefined ? '' : String(overheadText.opacity);
+      if (textEl.style.opacity !== opacity) textEl.style.opacity = opacity;
 
       setOverheadTextContent(textEl, overheadText);
     }
@@ -759,6 +781,12 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   const replayPausedRef = useRef(replayPaused);
   const replayIsReplayingRef = useRef(replayIsReplaying);
   const replayTimelineKeyRef = useRef(replayTimelineKey);
+  const ghostActorRef = useRef(ghostActor);
+  ghostActorRef.current = ghostActor;
+  const stepMarksRef = useRef(stepMarks);
+  stepMarksRef.current = stepMarks;
+  const playerSpeechRef = useRef(playerSpeech);
+  playerSpeechRef.current = playerSpeech;
   simulationStateRef.current = simulationState;
   engineRef.current = engine;
   eventOverridesRef.current = eventOverrides;
@@ -812,6 +840,21 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   projectionRef.current = projection;
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
+
+  // The inverse of the click path: projection pixels less the camera offset are canvas-local. The
+  // projection puts a tile's center at its grid coordinate, half a tile short of its world center.
+  useEffect(() => {
+    if (!onWorldToClientChange) return;
+    onWorldToClientChange((worldX, worldY) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return null;
+      const screen = projectionRef.current.gridToScreen(worldX - 0.5, worldY - 0.5);
+      const offset = cameraOffsetRef.current;
+      return canvasPointToClient(canvas, { x: screen.x - offset.x, y: screen.y - offset.y });
+    });
+    return () => onWorldToClientChange(null);
+  }, [onWorldToClientChange]);
+
   const rendererRef = useRef(renderer);
   rendererRef.current = renderer;
   const widthRef = useRef(width);
@@ -1014,6 +1057,9 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
           paused,
           timeMs: replayPresentation?.timeMs ?? restoredSample?.timeMs,
         },
+        ghost: ghostActorRef.current ?? undefined,
+        stepMarks: stepMarksRef.current ?? undefined,
+        playerSpeech: playerSpeechRef.current ?? undefined,
       };
 
       const vp = viewportRef.current;

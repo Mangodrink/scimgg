@@ -3,3 +3,8 @@
   left: var(--centered-modal-snap-x, 0px);
   top: var(--centered-modal-snap-y, 0px);
 }
+/* The lit edge: one line along the top of every centered dialog card. The class is doubled so it
+   outranks each card's own `border` shorthand wherever the two stylesheets land in the bundle. */
+.centered-modal-snap.centered-modal-snap {
+  border-top: 2px solid var(--chrome-cap-edge);
+}

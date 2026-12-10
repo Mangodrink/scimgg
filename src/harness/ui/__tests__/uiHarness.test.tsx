@@ -15,6 +15,8 @@ import { resolveHarnessLoadout } from '../harnessLoadout';
 import { resolveHarnessModifierFixture } from '../harnessModifierFixtures';
 import { HARNESS_DEFAULT_OPTIONS, parseHarnessOptions } from '../harnessOptions';
 import { parseSurfaceList } from '../harnessSurfaces';
+import { TrainingStripPreview } from '../TrainingStripPreview';
+import { TRAINING_STRIP_FIXTURES } from '../trainingStripFixtures';
 import { UiHarnessApp } from '../UiHarnessApp';
 import { registerMountedAppEnvironment, waitForHarnessBoot } from './mountedAppEnvironment';
 
@@ -96,6 +98,58 @@ describe('parseHarnessOptions', () => {
     const options = parseHarnessOptions('?modifierFixture=unknown');
     expect(options.modifierFixture).toBe('unknown');
     expect(() => resolveHarnessModifierFixture(options)).toThrow(/Unknown modifierFixture 'unknown'/);
+  });
+
+  it('reads a training strip fixture and its clock, ignoring unknown names', () => {
+    expect(parseHarnessOptions('?encounter=yama_p3&trainingStrip=cycle-live&trainingStripTicks=1')).toEqual({
+      ...HARNESS_DEFAULT_OPTIONS,
+      trainingStrip: 'cycle-live',
+      trainingStripTicks: true,
+    });
+    expect(parseHarnessOptions('?trainingStrip=nonsense').trainingStrip).toBeNull();
+  });
+  it('opens only the requested catalogue stress sizes and presentations', () => {
+    expect(parseHarnessOptions('?trainingCatalog=40&trainingCatalogPage=preview')).toMatchObject({
+      trainingCatalog: 40,
+      trainingCatalogPage: 'preview',
+    });
+    expect(parseHarnessOptions('?trainingCatalog=12')).toMatchObject({
+      trainingCatalog: 12,
+      trainingCatalogPage: 'home',
+    });
+    expect(parseHarnessOptions('?trainingCatalog=2&trainingCatalogPage=bad')).toMatchObject({
+      trainingCatalog: null,
+      trainingCatalogPage: 'home',
+    });
+  });
+
+  it('reads a training pointer scenario, ignoring unknown names', () => {
+    expect(parseHarnessOptions('?trainingPointer=edge').trainingPointer).toBe('edge');
+    expect(parseHarnessOptions('?trainingPointer=nonsense').trainingPointer).toBeNull();
+    expect(parseHarnessOptions('').trainingPointer).toBeNull();
+    expect(parseHarnessOptions('?trainingPointer=press&trainingPointerScale=1.5').trainingPointerScale).toBe(1.5);
+    expect(parseHarnessOptions('?trainingPointerScale=9').trainingPointerScale).toBe(1);
+    expect(parseHarnessOptions('').trainingPointerScale).toBe(1);
+  });
+
+  it('reads a step marks moment and its view, ignoring unknown names', () => {
+    expect(parseHarnessOptions('?stepMarks=review&stepMarksIso=1')).toEqual({
+      ...HARNESS_DEFAULT_OPTIONS,
+      stepMarks: 'review',
+      stepMarksIso: true,
+    });
+    expect(parseHarnessOptions('?stepMarks=nonsense').stepMarks).toBeNull();
+    // The fade is gone: a mark is simply gone after its read tick.
+    expect(parseHarnessOptions('?stepMarks=fade').stepMarks).toBeNull();
+    expect(parseHarnessOptions('').stepMarks).toBeNull();
+  });
+
+  it('reads which side of the player the step is', () => {
+    expect(HARNESS_DEFAULT_OPTIONS).toMatchObject({ stepMarksStep: 'east' });
+    for (const side of ['east', 'north', 'south', 'north-east'] as const) {
+      expect(parseHarnessOptions(`?stepMarks=watch&stepMarksStep=${side}`).stepMarksStep).toBe(side);
+    }
+    expect(parseHarnessOptions('?stepMarks=watch&stepMarksStep=west').stepMarksStep).toBe('east');
   });
 });
 
@@ -869,6 +923,9 @@ describe('createHarnessControls', () => {
         state.recordingIdentity = {};
       },
       setGamePanelTab: () => {},
+      showGamePanelTab: () => {},
+      hoverTextAt: () => null,
+      gameTooltipShowing: () => false,
       setBossHp: () => {},
       setAutoAdvance: (enabled) => {
         state.autoAdvance = enabled;
@@ -973,5 +1030,129 @@ describe('createHarnessControls', () => {
       abort.signal,
     );
     expect(install).not.toHaveBeenCalled();
+  });
+});
+
+describe('the training strip fixtures', () => {
+  it.each([
+    ['report-slips', [['hazard', 'Shadow Crash hit ×2']]],
+    [
+      'report-many',
+      [
+        ['hazard', 'Unprotected attack'],
+        ['hazard', 'Shadow Crash hit ×2'],
+        ['hazard', 'Void flare exploded'],
+        ['measure', 'Casts on Yama: 31'],
+        ['measure', 'Perfect dodges (of 3): 2'],
+      ],
+    ],
+    [
+      'report-measures',
+      [
+        ['measure', 'Casts on Yama: 31'],
+        ['measure', 'Perfect dodges (of 3): 2'],
+      ],
+    ],
+    [
+      'report-clean-then-miss',
+      [
+        ['measure', 'Casts on Yama: 31'],
+        ['measure', 'Perfect dodges (of 3): 2'],
+      ],
+    ],
+    [
+      'report-ending',
+      [
+        ['measure', 'Casts on Yama: 31'],
+        ['measure', 'Perfect dodges (of 3): 2'],
+      ],
+    ],
+    ['report-review', [['hazard', 'Shadow Crash hit ×2']]],
+    [
+      'report-reminders',
+      [
+        ['measure', 'Casts on Yama: 31'],
+        ['measure', 'Perfect dodges (of 3): 2'],
+      ],
+    ],
+  ] as const)('%s bookmarks its settled cycle with the complete report one press away', (fixture, items) => {
+    render(<TrainingStripPreview fixture={fixture} ticks={false} />);
+    expect(screen.queryByTestId('training-cycle-report')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^(Results|Phase ended)/ }));
+    const report = screen.getByTestId('training-cycle-report');
+    expect(report.getAttribute('data-passed')).toBe(String(TRAINING_STRIP_FIXTURES[fixture].reports?.[0]?.passed));
+    expect(
+      within(report)
+        .queryAllByTestId('training-report-item')
+        .map((item) => [item.getAttribute('data-kind'), item.textContent?.trim().replace(/\.$/, '')]),
+    ).toEqual(items);
+  });
+
+  it.each([
+    ['report-slips', 'A step cancels your attack. Click Yama again after each step.'],
+    ['report-many', 'A step cancels your attack. Click Yama again after each step. ×3'],
+    ['report-reminders', 'A step cancels your attack. Click Yama again after each step. ×2'],
+  ] as const)('%s lists its reminder under its own heading, after the misses', (fixture, reminder) => {
+    render(<TrainingStripPreview fixture={fixture} ticks={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Results/ }));
+    const reminders = screen.getByTestId('training-reminders');
+    expect(within(reminders).getByRole('heading', { name: 'Reminders' })).toBeVisible();
+    expect(within(reminders).getByTestId('training-reminder')).toHaveTextContent(reminder);
+    const report = screen.getByTestId('training-cycle-report');
+    expect(report.compareDocumentPosition(reminders) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    ['guided-reminder', 'A step cancels your attack. Click Yama again after each step.'],
+    ['drill-reminder', 'A step cancels your attack. Click Yama again after each step.'],
+    ['guided-miss', TRAINING_STRIP_FIXTURES['guided-miss'].note?.text ?? ''],
+    ['guided-restarted', TRAINING_STRIP_FIXTURES['guided-restarted'].note?.text ?? ''],
+  ] as const)('%s says its note in the line between decisions', (fixture, text) => {
+    render(<TrainingStripPreview fixture={fixture} ticks={false} />);
+    expect(text).not.toBe('');
+    expect(document.querySelector('.training-strip')).toHaveTextContent(text);
+  });
+
+  it('report-reminders is a clean loop: its reminder is no miss', () => {
+    render(<TrainingStripPreview fixture="report-reminders" ticks={false} />);
+    expect(screen.getByRole('button', { name: 'Results, clean' })).toBeVisible();
+  });
+
+  it('report-clean shows the loop once in its bookmark, not as the new loop’s instruction', () => {
+    render(<TrainingStripPreview fixture="report-clean" ticks={false} />);
+    expect(screen.getByRole('button', { name: 'Results, clean' })).toBeVisible();
+    expect(document.body.textContent).not.toContain('Cycle 5 clean');
+    expect(document.querySelector('.ts-line')).toBeNull();
+  });
+
+  it.each([
+    ['report-ending', 'pass'],
+    ['report-ending-after-miss', 'miss'],
+    ['report-ending-undecided', 'neutral'],
+  ] as const)('%s says why the fight stopped, whatever the verdict', (fixture, tone) => {
+    render(<TrainingStripPreview fixture={fixture} ticks={false} />);
+    const view = TRAINING_STRIP_FIXTURES[fixture];
+    // Copy and placement are the cue's own: only that the verdict and the ending are both said.
+    expect(document.querySelector('.ts-line')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Phase ended/ }));
+    if (tone === 'neutral') expect(screen.getByRole('dialog')).not.toHaveTextContent(/Clean|Missed/);
+    if (view.lastVerdict?.reason) fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    const said = document.querySelector('.training-strip')?.textContent ?? '';
+    expect(said).toContain(view.ending);
+    if (view.lastVerdict?.reason) expect(said).toContain(view.lastVerdict.reason);
+  });
+
+  it('report-guided keeps the Drill report out of Guided', () => {
+    render(<TrainingStripPreview fixture="report-guided" ticks={false} />);
+    expect(screen.queryByTestId('training-cycle-report')).toBeNull();
+  });
+
+  it.each([
+    ['watch-variation', 'Yama opens with fire · 2 of 2'],
+    ['watch-variation-ended', 'Yama opens with shadow · 1 of 2'],
+    ['report-review', 'Yama opens with fire'],
+  ] as const)('%s names the fight it shows', (fixture, name) => {
+    render(<TrainingStripPreview fixture={fixture} ticks={false} />);
+    expect(screen.getByTestId('training-variation').textContent).toBe(name);
   });
 });

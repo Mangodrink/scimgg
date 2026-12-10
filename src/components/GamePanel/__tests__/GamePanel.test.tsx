@@ -164,6 +164,20 @@ describe('GamePanel replay tab state', () => {
     expect(panelBody()).not.toBeNull();
   });
 
+  it('opens a closed side panel on its own tab for a show request, as the keybind does', () => {
+    const view = modernPanel();
+    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+    expect(panelBody()).toBeNull();
+    view.rerender(<GamePanel activePrayer={null} onPrayerChange={vi.fn()} showTabRequest={{ tab: 'inventory' }} />);
+    expect(panelBody()).not.toBeNull();
+    // Another request is another show, even for the same tab.
+    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+    expect(panelBody()).toBeNull();
+    view.rerender(<GamePanel activePrayer={null} onPrayerChange={vi.fn()} showTabRequest={{ tab: 'prayer' }} />);
+    expect(panelBody()).not.toBeNull();
+    expect(screen.getByRole('button', { name: /^Prayer/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('closes and reopens on the same hotkey when enabled and switches to a different tab', () => {
     modernPanel({ hotkeysCloseSidePanel: true });
     fireEvent.keyDown(window, { key: 'F3' });

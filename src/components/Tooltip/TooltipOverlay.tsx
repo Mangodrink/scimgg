@@ -2,13 +2,13 @@ import type React from 'react';
 import { useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { TooltipCard } from './TooltipCard';
+import { tooltipCardScale } from './tooltipTypes';
 import { useTooltip, useTooltipDisplay } from './useTooltip';
 
 export const TooltipOverlay: React.FC = () => {
   const { registerTooltipEl } = useTooltip();
   const { content, visible, scale: rawScale, viewerChrome } = useTooltipDisplay();
-  // Dampen tooltip scaling: grows at 40% of the UI scale rate
-  const scale = viewerChrome ? 1 : 1 + (rawScale - 1) * 0.4;
+  const scale = viewerChrome ? 1 : tooltipCardScale(rawScale);
   const ref = useRef<HTMLDivElement>(null);
 
   const measuredRef = useCallback(

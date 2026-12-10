@@ -24,12 +24,7 @@ import { encounterRegistry } from '../encounters/registry';
 import { createSimulationEngineForNewRun } from '../encounters/simulationEngineFactory';
 import type { ObjTypeLoader } from '../rs/config/objtype/ObjTypeLoader';
 import type { PlayerEquipment } from '../rs/model/PlayerModelLoader';
-import {
-  type CombatSupplies,
-  cloneCombatSupplies,
-  createEmptyCombatSupplies,
-  type EncounterLoadout,
-} from '../types/encounterLoadout';
+import { type CombatSupplies, createEmptyCombatSupplies, type EncounterLoadout } from '../types/encounterLoadout';
 import { createEmptyInventory, type Inventory } from '../types/inventory';
 import type { PlayerConfig } from '../types/player';
 import type { PlayerStats } from '../types/playerState';
@@ -44,7 +39,7 @@ import {
   type SimulationState,
 } from '../types/simulation';
 import { log } from '../util/Logger';
-import { cloneEquipment, cloneInventory } from '../util/loadoutUtils';
+import { cloneInventory } from '../util/loadoutUtils';
 import type { UseReplayReturn } from './useReplay';
 import type { SceneState } from './useSimulationWiring';
 
@@ -65,20 +60,18 @@ export interface EncounterManagerBindings {
 
 /**
  * Tutorial Mode's own setup for one encounter/variant: the encounter's defaults, the account's
- * unlocks, the lesson's mechanics over them and forced Infinite Health, played in the lesson's gear
- * when it has some. Nothing in it is ever saved, so leaving a tutorial restores nothing.
+ * unlocks, Practice's edits over them and forced Infinite Health, played in the saved loadout.
+ * Nothing in it is ever saved, so leaving Tutorial Mode restores nothing.
  */
 export interface TutorialSetup {
   /** The exact encounter/variant kind it is for. */
   readonly kind: string;
   readonly mechanics: Readonly<Partial<MechanicsConfig>>;
-  /** The lesson's preset gear; absent plays the saved loadout. */
-  readonly loadout?: EncounterLoadout;
 }
 
 /** A fresh tutorial setup for `kind`. */
-export function tutorialSetup(kind: string, loadout?: EncounterLoadout): TutorialSetup {
-  return { kind, mechanics: {}, ...(loadout ? { loadout } : {}) };
+export function tutorialSetup(kind: string): TutorialSetup {
+  return { kind, mechanics: {} };
 }
 
 /** What a surface shows for one encounter/variant: the resolved setup and whose it is. */
@@ -221,19 +214,14 @@ export interface UseEncounterManagerReturn {
    */
   resetSavedSetup: (encounterKind: string) => () => void;
   persistEquipmentEncounterKind: string | null;
-  /** The active scene's loadout for `kind`: its tutorial setup's gear, else the saved loadout. */
+  /** The saved loadout for `kind`, which restarts and the running fight's autocast pick use. */
   getActiveSetupLoadout: (kind: string) => EncounterLoadout;
-  /** Supplies the running fight chose to keep (autocast): the tutorial setup's gear, else saved. */
+  /** Supplies the running fight chose to keep (autocast), saved for `kind`. */
   setActiveSetupSupplies: (kind: string, supplies: CombatSupplies) => void;
-  /** Start Tutorial Mode's setup for `kind` afresh (keeping a lesson's gear on the same kind). */
-  beginTutorialSetup: (kind: string, loadout?: EncounterLoadout) => MechanicsConfig;
-  /** Lay a lesson's mechanics or gear over the tutorial setup (starting one if needed). */
-  updateTutorialSetup: (
-    kind: string,
-    update: { readonly mechanics?: Partial<MechanicsConfig>; readonly loadout?: EncounterLoadout },
-  ) => MechanicsConfig;
-  /** Leave the tutorial setup: the scene returns to the saved setup. Returns the dropped one. */
-  endTutorialSetup: () => TutorialSetup | null;
+  /** Start Tutorial Mode's setup for `kind` afresh. */
+  beginTutorialSetup: (kind: string) => MechanicsConfig;
+  /** Leave the tutorial setup: the scene returns to the saved setup. */
+  endTutorialSetup: () => void;
   /**
    * Monotonic scene-instance token. Increments for every committed encounter
    * load, including same-kind reloads.
@@ -288,14 +276,6 @@ function presetsKeyFor(kind: string): string {
   return resolveEncounterPresetsKey(kind, encounterRegistry.getDescriptorForKind(kind)?.variants);
 }
 
-function cloneLoadout(loadout: EncounterLoadout): EncounterLoadout {
-  return {
-    equipment: cloneEquipment(loadout.equipment),
-    inventory: cloneInventory(loadout.inventory),
-    supplies: cloneCombatSupplies(loadout.supplies),
-  };
-}
-
 /** `record` with `key` set to `value`, or without it when `value` is undefined. */
 function withEntry<T>(record: Record<string, T>, key: string, value: T | undefined): Record<string, T> {
   const next = { ...record };
@@ -334,7 +314,7 @@ export function useEncounterManager({
   const [sceneLoadId, setSceneLoadId] = useState(0);
   const [selectedLobbyEncounter, setSelectedLobbyEncounter] = useState<LobbyEncounterCard | null>(null);
   // The scene's tutorial setup, if it is in one. Read through its ref by the operations, so several
-  // in one handler (a tutorial's entry, then its mechanics) compose before React renders.
+  // in one handler (Train's entry, then Tutorial Mode's start) compose before React renders.
   const [tutorial, setTutorialState] = useState<TutorialSetup | null>(null);
   const tutorialRef = useRef<TutorialSetup | null>(null);
   const setTutorial = useCallback((setup: TutorialSetup | null) => {
@@ -385,7 +365,7 @@ export function useEncounterManager({
   /**
    * The mechanics overrides a run starts with over the encounter's defaults: the variant's saved
    * overrides with the account-wide player toggles on top, or in a tutorial setup the account
-   * toggles, the lesson's own mechanics and its forced Infinite Health.
+   * toggles, its own mechanics and its forced Infinite Health.
    */
   const getSetupMechanicsOverrides = useCallback(
     (encounterKind: string, setup: TutorialSetup | null): Partial<MechanicsConfig> => {
@@ -457,8 +437,7 @@ export function useEncounterManager({
   );
 
   const getSetupLoadout = useCallback(
-    (encounterKind: string, setup: TutorialSetup | null): EncounterLoadout => {
-      if (setup?.loadout) return cloneLoadout(setup.loadout);
+    (encounterKind: string): EncounterLoadout => {
       const presetsKey = presetsKeyFor(encounterKind);
       return {
         equipment: getEncounterEquipment(presetsKey),
@@ -867,9 +846,9 @@ export function useEncounterManager({
       setTutorial(setup);
       // The entry resolves its destination setup once, for the engine and the gear alike: a retired
       // kind's or a link's own setup is saved over the rest, and the loadout follows it here rather
-      // than from the next render. A tutorial saves nothing; its run setup and gear are its own.
+      // than from the next render. A tutorial saves nothing; its run setup is its own.
       const entryMechanics = setup ? {} : { ...entryPoint.mechanics, ...options?.mechanics };
-      const loadout = setup ? getSetupLoadout(kind, setup) : mergeSavedMechanics(kind, entryMechanics);
+      const loadout = setup ? getSetupLoadout(kind) : mergeSavedMechanics(kind, entryMechanics);
       // An edited set (the Modifiers picker's) is the player's own, saved as made; a tutorial's is its own.
       const runModifiers: RunModifiers | undefined =
         options?.modifiers !== undefined ? { selection: options.modifiers, saved: true } : undefined;
@@ -933,7 +912,7 @@ export function useEncounterManager({
         persistEncounterMechanicsConfig(mechanicsVariantKind, config);
         return;
       }
-      // Only what changed joins the lesson's mechanics; nothing is saved, account unlocks included.
+      // Only what changed joins the tutorial setup's mechanics; nothing is saved, account unlocks included.
       const current = getSetupMechanics(mechanicsVariantKind, setup);
       const own: Partial<MechanicsConfig> = { ...setup.mechanics };
       for (const [key, value] of Object.entries(config)) {
@@ -944,57 +923,22 @@ export function useEncounterManager({
     [getSetupMechanics, mechanicsVariantKind, persistEncounterMechanicsConfig, setTutorial, tutorialFor],
   );
 
-  const getActiveSetupLoadout = useCallback(
-    (kind: string): EncounterLoadout => {
-      const setup = tutorialRef.current;
-      const own = setup?.loadout && (setup.kind === kind || presetsKeyFor(setup.kind) === kind) ? setup : null;
-      return getSetupLoadout(kind, own);
-    },
-    [getSetupLoadout],
-  );
-
   const setActiveSetupSupplies = useCallback(
-    (kind: string, supplies: CombatSupplies) => {
-      const setup = tutorialRef.current;
-      if (setup?.loadout && (setup.kind === kind || presetsKeyFor(setup.kind) === kind)) {
-        setTutorial({ ...setup, loadout: { ...setup.loadout, supplies: cloneCombatSupplies(supplies) } });
-        return;
-      }
-      setEncounterSupplies(presetsKeyFor(kind), supplies);
-    },
-    [setEncounterSupplies, setTutorial],
+    (kind: string, supplies: CombatSupplies) => setEncounterSupplies(presetsKeyFor(kind), supplies),
+    [setEncounterSupplies],
   );
 
   const beginTutorialSetup = useCallback(
-    (kind: string, loadout?: EncounterLoadout): MechanicsConfig => {
-      const setup = tutorialSetup(kind, loadout ?? tutorialFor(kind)?.loadout);
+    (kind: string): MechanicsConfig => {
+      const setup = tutorialSetup(kind);
       setTutorial(setup);
       return getSetupMechanics(kind, setup);
     },
-    [getSetupMechanics, setTutorial, tutorialFor],
+    [getSetupMechanics, setTutorial],
   );
 
-  const updateTutorialSetup = useCallback(
-    (
-      kind: string,
-      update: { readonly mechanics?: Partial<MechanicsConfig>; readonly loadout?: EncounterLoadout },
-    ): MechanicsConfig => {
-      const current = tutorialFor(kind) ?? tutorialSetup(kind);
-      const setup: TutorialSetup = {
-        ...current,
-        mechanics: { ...current.mechanics, ...update.mechanics },
-        ...(update.loadout ? { loadout: update.loadout } : {}),
-      };
-      setTutorial(setup);
-      return getSetupMechanics(kind, setup);
-    },
-    [getSetupMechanics, setTutorial, tutorialFor],
-  );
-
-  const endTutorialSetup = useCallback((): TutorialSetup | null => {
-    const setup = tutorialRef.current;
-    if (setup) setTutorial(null);
-    return setup;
+  const endTutorialSetup = useCallback(() => {
+    if (tutorialRef.current) setTutorial(null);
   }, [setTutorial]);
 
   const handleConfigureEncounter = useCallback(
@@ -1039,10 +983,9 @@ export function useEncounterManager({
     saveEncounterStartingHp,
     resetSavedSetup,
     persistEquipmentEncounterKind,
-    getActiveSetupLoadout,
+    getActiveSetupLoadout: getSetupLoadout,
     setActiveSetupSupplies,
     beginTutorialSetup,
-    updateTutorialSetup,
     endTutorialSetup,
     sceneLoadId,
     sceneState,

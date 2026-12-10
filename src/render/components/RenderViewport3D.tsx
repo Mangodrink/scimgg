@@ -74,6 +74,9 @@ import {
 } from '../core/renderer';
 import { getReplayPresentation } from '../core/replayPresentation';
 import { RestoredPresentationClock } from '../core/restoredPresentation';
+import type { GhostActorInput } from '../ghost/ghostActorInput';
+import type { StepMarksInput } from '../ghost/stepMarksInput';
+import type { PlayerSpeechInput } from '../overlay/overheadSpeech';
 import { setOverheadTextContent } from '../overlay/overheadTextContent';
 import type { PlayerOverheadNumbers } from '../overlay/UIOverlayRenderer';
 import {
@@ -87,6 +90,7 @@ import { replayViewportStateToOrbitCameraState } from '../projections/replayView
 import type { RenderContext, SceneBuilderLike, TextureIndexMapper } from '../scene/types';
 import { didOrbitCameraStateChange } from './cameraChangeDetection';
 import { HITSPLAT_SPRITE_BY_TYPE } from './hitsplatSprites';
+import { canvasPointToClient, type WorldToClient } from './worldToClient';
 
 // Camera follow constants. Unsourced and unmeasured — chosen to look right here.
 const OSRS_FRAME_MS = 20; // 50fps
@@ -320,6 +324,14 @@ interface RenderViewport3DProps {
    * or a terminal failure — so the UI can explain a black canvas.
    */
   onRenderStatusChange?: (status: RenderStatus) => void;
+  /** The presentation-only secondary player (training's ghost), drawn beside the live one; null for none. */
+  ghostActor?: GhostActorInput | null;
+  /** Presentation-only floor marks where to step (training's step markers); null for none. */
+  stepMarks?: StepMarksInput | null;
+  /** Presentation-only lines the player says over its head (training's demonstrator); null for none. */
+  playerSpeech?: PlayerSpeechInput | null;
+  /** Receives this view's {@link WorldToClient} while it is mounted, and null when it unmounts. */
+  onWorldToClientChange?: (project: WorldToClient | null) => void;
 }
 
 export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
@@ -401,6 +413,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   onSceneReady,
   encounterRequiresLocs,
   onRenderStatusChange,
+  ghostActor = null,
+  stepMarks = null,
+  playerSpeech = null,
+  onWorldToClientChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const antialias = useSettingsContext()?.antialias;
@@ -539,6 +555,12 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const replayTimelineKeyRef = useRef(replayTimelineKey);
   const tileIndicatorConfigRef = useRef(tileIndicatorConfig);
   tileIndicatorConfigRef.current = tileIndicatorConfig;
+  const ghostActorRef = useRef(ghostActor);
+  ghostActorRef.current = ghostActor;
+  const stepMarksRef = useRef(stepMarks);
+  stepMarksRef.current = stepMarks;
+  const playerSpeechRef = useRef(playerSpeech);
+  playerSpeechRef.current = playerSpeech;
 
   // While the seek bar is being dragged the previewed tick arrives through the
   // frame store instead of React state, so only this component re-renders — the
@@ -741,6 +763,18 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   }, [externalProjection, simulationState.playerPosition]);
 
   const projection3DRef = useRef<Projection3D>(getProjection3D());
+
+  // The inverse of picking: the projection's screen space is the canvas's local layout pixels, and a
+  // point behind the camera has none. The ground height is the terrain's at the point.
+  useEffect(() => {
+    if (!onWorldToClientChange) return;
+    onWorldToClientChange((worldX, worldY) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return null;
+      return canvasPointToClient(canvas, projection3DRef.current.tileToScreen({ x: worldX, y: worldY }));
+    });
+    return () => onWorldToClientChange(null);
+  }, [onWorldToClientChange]);
 
   const applyReplayViewportState = useCallback((viewportState: ReplayViewportState) => {
     const projection3D = projection3DRef.current;
@@ -1194,6 +1228,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       img.style.height = `${icon.height}px`;
       img.style.left = `${icon.screenX - icon.width / 2}px`;
       img.style.top = `${icon.screenY - icon.height / 2}px`;
+      // Images are reused by index, so an icon without an opacity clears the previous one's.
+      const opacity = icon.opacity === undefined ? '' : String(icon.opacity);
+      if (img.style.opacity !== opacity) img.style.opacity = opacity;
     }
   }, []);
 
@@ -1299,6 +1336,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       textEl.style.top = `${overheadText.screenY}px`;
       textEl.style.color = overheadText.textColor;
       textEl.style.fontSize = `${overheadText.fontSize}px`;
+      // Spans are reused by index, so a line without an opacity clears the previous one's.
+      const opacity = overheadText.opacity === undefined ? '' : String(overheadText.opacity);
+      if (textEl.style.opacity !== opacity) textEl.style.opacity = opacity;
 
       setOverheadTextContent(textEl, overheadText);
     }
@@ -2066,6 +2106,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         },
         replayHistory: replayPresentation?.replayHistory ?? replayHistoryRef.current,
         fightStartCountdown: fightStartCountdownRef.current,
+        ghost: ghostActorRef.current ?? undefined,
+        stepMarks: stepMarksRef.current ?? undefined,
+        playerSpeech: playerSpeechRef.current ?? undefined,
       };
 
       frameProfiler.beginFrame();

@@ -559,9 +559,9 @@ export class NpcVisualTracker {
 }
 
 export function calculateVisualPlayerPosition(
-  previousPos: Coordinate | undefined,
-  movementPath: readonly Coordinate[] | undefined,
-  currentPos: Coordinate,
+  previousPos: Readonly<Coordinate> | undefined,
+  movementPath: readonly Readonly<Coordinate>[] | undefined,
+  currentPos: Readonly<Coordinate>,
   tickProgress: number,
   fallbackAngle = 0,
 ): { position: [number, number]; isVisuallyMoving: boolean; facingAngle: number } {

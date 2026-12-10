@@ -25,7 +25,6 @@ import {
   createYamaActor,
   getYamaState,
   markYamaFireballAttack,
-  setYamaOpeningStyle,
   type YamaAttackMechanics,
   yamaDefinition,
 } from '../../npcs/yama/yama';
@@ -408,13 +407,6 @@ export class YamaEncounter implements Encounter {
     mechanics: Readonly<Partial<MechanicsConfig>>,
   ): EncounterCommandResult {
     switch (command.type) {
-      case 'set-opening-style':
-        this.state.run.openingStyleSeed = command.style;
-        {
-          const yama = ctx.world.getNpc(YAMA_ACTOR_ID) ?? this.yamaActor;
-          if (yama) setYamaOpeningStyle(yama, command.style);
-        }
-        return {};
       case 'spawn-fireball':
         if (!this.state.lifecycle.defeated) {
           this.fireballRuntime.spawnManualBurst(this.state.fireballs, { tick: ctx.tick, mechanics });
@@ -457,6 +449,8 @@ export class YamaEncounter implements Encounter {
     this.attackMechanics = {
       meleeEnabled: mechanics.yamaMelee === true,
       rangedMagicEnabled: mechanics.yamaMageRange === true,
+      // Only in place of a Shadow Crash that is switched off: with it on, the beat is the crash.
+      attackOnShadowCrashBeats: mechanics.yamaAttackOnShadowCrashBeats === true && mechanics.fireballs !== true,
     };
   }
 

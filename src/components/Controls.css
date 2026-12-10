@@ -21,8 +21,9 @@
 
 .control-group label,
 .group-title {
-  font-size: 11px;
-  font-family: "RuneScape Bold 12", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
+  font-family: "RuneScape Plain 11", sans-serif;
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -42,7 +43,8 @@
 
 .control-button {
   padding: 8px 16px;
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 16px;
   font-family: "RuneScape Bold 12", sans-serif;
   font-weight: normal;
   background: var(--color-surface);
@@ -185,7 +187,8 @@
   border: 1px solid var(--color-border);
   border-radius: 2px;
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 16px;
   font-family: "RuneScape Bold 12", sans-serif;
   text-shadow: 1px 1px 0 #000;
   outline: none;
@@ -237,9 +240,11 @@
 }
 
 .slider-label {
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 16px;
   font-family: "RuneScape Bold 12", sans-serif;
   display: flex;
+  align-items: center;
   justify-content: space-between;
 }
 
@@ -368,7 +373,8 @@
   border: 1px solid var(--color-border);
   border-radius: 2px;
   padding: 5px 8px;
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 16px;
   font-family: "RuneScape Bold 12", sans-serif;
   text-align: right;
   outline: none;
@@ -401,7 +407,8 @@
 .viewport-dimensions__sep {
   flex: none;
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-text-muted);
   user-select: none;
   padding: 0 1px;
@@ -409,12 +416,12 @@
 
 .viewport-dimensions__suffix {
   flex: none;
-  font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 11px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-text-muted);
   text-transform: lowercase;
   user-select: none;
-  letter-spacing: 0.5px;
 }
 
 /* Deliberately not a container: every other item in this group (checkboxes, sliders)
@@ -431,9 +438,9 @@
   /* DESIGN.md's caption role. A step up from the Plain 11 .viewport-popout__hint
      below: that is an optional aside about a button, this is a caveat about the
      mode the viewport is currently running in. */
-  font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 12px;
-  line-height: 1.5;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 18px;
   color: var(--color-text-muted);
 }
 
@@ -447,17 +454,17 @@
 
 .viewport-warning__title {
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 14px;
-  line-height: 1;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-warning);
   text-shadow: 1px 1px 0 #000;
 }
 
 .viewport-warning__detail {
   margin: 6px 0 0;
-  font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 12px;
-  line-height: 1.45;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 18px;
   color: var(--color-text-body);
   text-wrap: pretty;
 }

@@ -1,0 +1,29 @@
+.demo-cursor-arrow {
+  /* 15% under the pointer's normal size. */
+  --demo-cursor-scale: 0.85;
+  --demo-cursor-press-scale: 0.84;
+  --demo-cursor-fill: var(--color-text-body);
+  --demo-cursor-outline: var(--color-surface-inset);
+  --demo-cursor-shadow: color-mix(in srgb, var(--color-surface-inset) 70%, transparent);
+  position: relative;
+  z-index: 2;
+  display: block;
+  /* The UA-default SVG overflow:hidden rule would clip filter ink to this 21x32 viewport. */
+  overflow: visible;
+  transform-origin: 1px 1px;
+  transform: scale(var(--demo-cursor-scale));
+  scale: 1;
+  transition:
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.demo-cursor-pointer {
+  fill: var(--demo-cursor-fill);
+  stroke: var(--demo-cursor-outline);
+  stroke-linejoin: round;
+  /* Painted under the fill, so only the outer half shows: a 0.75px keyline at normal size. */
+  stroke-width: 1.5px;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 1px 0 var(--demo-cursor-outline)) drop-shadow(0 3px 7px var(--demo-cursor-shadow));
+}

@@ -201,7 +201,7 @@
   gap: 4px;
   padding: 0 4px 0 8px;
   border-bottom: var(--unscaled-px, 1px) solid var(--color-border);
-  background: var(--color-bg-solid);
+  background: var(--chrome-cap-bg);
   color: var(--color-text-muted);
   font-family: "RuneScape Plain 11", sans-serif;
   font-size: 16px;
@@ -216,39 +216,20 @@
   align-items: center;
   gap: 4px;
   padding: 0 4px;
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   border-bottom: var(--unscaled-px, 1px) solid var(--color-border);
 }
 
+/* The shared close X (ui/CloseButton), placed at the row's end. Its 28px box is the head row's
+   height; the 24px title row takes the difference back. From the row's top, not its center: the
+   row's rule makes its inside an odd height, and a centered box would put the glyph on half pixels. */
 .launcher-pane__close {
-  box-sizing: border-box;
-  width: 20px;
-  height: 20px;
+  align-self: flex-start;
   margin-left: auto;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  color: var(--color-text-muted);
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 16px;
-  line-height: 16px;
-  text-shadow: 1px 1px 0 #000;
-  cursor: pointer;
 }
 
-.launcher-pane__close svg {
-  width: 10px;
-  height: 10px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-
-.launcher-pane__close:hover {
-  color: var(--color-accent-text);
+.launcher-pane__title > .launcher-pane__close {
+  margin-block: -2px;
 }
 
 @media (pointer: coarse) {
@@ -263,12 +244,14 @@
   .launcher-pane__title > .launcher-pane__close {
     width: 44px;
     height: 44px;
+    margin-block: 0;
   }
 
+  /* The head row keeps its 28px: the target reaches 44px past the box instead. */
   .launcher-pane__close::after {
     content: "";
     position: absolute;
-    inset: -4px -6px;
+    inset: -8px;
   }
 
   .launcher-pane__title > .launcher-pane__close::after {
@@ -554,7 +537,8 @@
 .launcher-menu .controls-toggle-open--split-right {
   flex: none;
   width: 36px;
-  padding: 0;
+  /* With the 1px rule on its left, an even inside: the glyph's cell centers on whole pixels. */
+  padding: 0 var(--unscaled-px, 1px) 0 0;
   justify-content: center;
   border-left: var(--unscaled-px, 1px) solid color-mix(in srgb, var(--color-border) 75%, transparent);
   color: color-mix(in srgb, var(--color-error) 75%, var(--color-text-muted));

@@ -12,6 +12,8 @@ const Z_WAVE = 20;
 const WAVE_GROUP = 'waves';
 const WAVE_TILE_HSL = packHsl(83, 200, 100);
 const WAVE_TILE_ALPHA = 0.35;
+/** The furthest into a tick the wave is drawn while the state is still on that tick. */
+const LAST_FRAME_OF_TICK = 1 - 1e-6;
 const IDENTITY_MATRIX = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 export class WaveController {
@@ -43,8 +45,12 @@ export class WaveController {
     const minY = bounds?.minY ?? 0;
     const maxY = bounds?.maxY ?? GRID_SIZE;
 
-    const intTick = Math.floor(interpolatedTick);
-    const tickProgress = interpolatedTick - intTick;
+    // A tick's progress stays at its end while the state tick does not advance (a held or paused
+    // clock, or a tick that is late). That instant still belongs to the shown tick: draw its last
+    // frame, never the next tick's first, so a frozen picture is never a row ahead of the fight.
+    const shownTick = Math.min(interpolatedTick, currentTick + LAST_FRAME_OF_TICK);
+    const intTick = Math.floor(shownTick);
+    const tickProgress = shownTick - intTick;
     const waveTiles = getWaveTiles(intTick, minX, maxX, minY, maxY, waveConfig);
     const nextIds = new Set<string>();
 

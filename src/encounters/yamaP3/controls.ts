@@ -39,11 +39,12 @@ export function buildYamaControls(contract: YamaContractConfig = BASE_YAMA_CONFI
     { key: 'yamaMageRange', label: 'Yama Mage/Range' },
     { key: 'yamaMelee', label: 'Yama Melee' },
     { key: 'waves', label: 'Waves' },
-    { key: 'fireballs', label: 'Fireballs' },
+    // Training and the Wiki call these fireballs Shadow Crash; the card joins the two names.
+    { key: 'fireballs', label: 'Fireballs', info: "Yama's Shadow Crash: three fireballs in a line." },
     {
       key: 'duoSide',
       label: 'Practice As',
-      compactLabel: 'Play as',
+      compactLabel: 'Practice as',
       setup: true,
       choices: [
         { value: 'player1', label: 'Player 1' },
@@ -54,14 +55,14 @@ export function buildYamaControls(contract: YamaContractConfig = BASE_YAMA_CONFI
     {
       key: 'fireballStart',
       label: 'Fireball Orientation',
-      compactLabel: 'Fireballs',
+      compactLabel: 'Fireball orientation',
       setup: true,
       choices: [
         { value: 'random', label: 'Random' },
         { value: 'horizontal', label: 'Horizontal', icon: 'fireball-line-horizontal' },
         { value: 'vertical', label: 'Vertical', icon: 'fireball-line-vertical' },
       ],
-      info: 'Also applies to fireballs you spawn.',
+      info: 'Sets which way the first line of fireballs runs. Also applies to fireballs you spawn.',
     },
     { key: 'voidFlares', label: 'Void Flares' },
     {

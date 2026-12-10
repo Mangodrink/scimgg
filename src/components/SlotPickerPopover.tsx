@@ -14,6 +14,7 @@ import { LoadoutNoticeMark, verifiedItemNotes } from './LoadoutUnverifiedBadge';
 import { PixelSprite } from './PixelSprite';
 import { type LayerSprite, PixelSpriteLayer } from './PixelSpriteLayer';
 import { PanelContentScaleProvider } from './panelContentScale';
+import { CloseButton } from './ui/CloseButton';
 import { DisclosureChevron } from './ui/DisclosureChevron';
 import { InfoHint } from './ui/InfoHint';
 import { sheet } from './ui/mobileSheet';
@@ -600,16 +601,7 @@ export const SlotPickerPopover: React.FC<SlotPickerPopoverProps> = ({
       <div className="slot-picker__heading">
         <span>{dartStep ? 'Blowpipe darts' : dialogLabel}</span>
         {dartStep && <span className="blowpipe-dart-loaded">{dartName(dartEditor.loadedId)} loaded</span>}
-        <button
-          type="button"
-          className="slot-picker__close"
-          aria-label="Close item picker"
-          onClick={() => onDismiss(true)}
-        >
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M2 2L10 10M10 2L2 10" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          </svg>
-        </button>
+        <CloseButton className="slot-picker__close" aria-label="Close item picker" onClick={() => onDismiss(true)} />
       </div>
       {!dartStep && (
         <fieldset className="slot-picker__current" aria-label="Current item" aria-description={current.label}>

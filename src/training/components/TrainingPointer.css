@@ -1,0 +1,121 @@
+/* The demonstrator's pointer (TrainingPointer.tsx). A click-through overlay: nothing in it takes a
+   press, and it is positioned on its own (no window-sized wrapper). It draws the shared cursor
+   arrow (components/cursors/PointerCursor.css) and, beside it, at most one game tooltip: the hover
+   text of what it rests on. The card moves with it, so like the other click-through overlays it
+   gives up LCD text and carries the pixel text shadow; its drop shadow is on a text-free ::before
+   (the Shadow Sibling Rule). */
+
+.training-pointer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  /* With the tutorial's demo cursor: over the game panels and scene, under the strip and top chrome. */
+  z-index: 58;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transition:
+    opacity 120ms ease-out,
+    visibility 120ms;
+}
+
+.training-pointer,
+.training-pointer * {
+  pointer-events: none;
+}
+
+/* The pointer's scale wrapper: a zero-size box at the tip, so zoom scales the arrow, ring and edge
+   marker about the tip. The card sits outside it, at the game's tooltip size. */
+.training-pointer__scale {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+/* Nothing to show: hidden where it was, never left pointing at a stale place. */
+.training-pointer[data-placement="hidden"] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.training-pointer .demo-cursor-arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: -1px 0 0 -1px;
+}
+
+.training-pointer[data-pressed="true"] .demo-cursor-arrow {
+  scale: var(--demo-cursor-press-scale);
+}
+
+.training-pointer[data-placement="edge"] .demo-cursor-arrow {
+  display: none;
+}
+
+/* The press: a ring around the hotspot, sized and faded per frame from the press's progress. */
+.training-pointer__ring {
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--color-primary) 45%, transparent);
+  opacity: 0;
+}
+
+/* A target off screen: a marker on the window's edge, turned toward it. */
+.training-pointer__edge {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  display: none;
+  width: 18px;
+  height: 18px;
+}
+
+.training-pointer[data-placement="edge"] .training-pointer__edge {
+  display: block;
+}
+
+.training-pointer__edge svg {
+  display: block;
+  overflow: visible;
+}
+
+.training-pointer__edge path {
+  fill: var(--color-accent-text);
+  stroke: var(--color-surface-inset);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
+.training-pointer__card {
+  position: absolute;
+  top: 30px;
+  left: 28px;
+  isolation: isolate;
+}
+
+.training-pointer__card[data-flip-x="true"] {
+  right: 12px;
+  left: auto;
+}
+
+.training-pointer__card[data-flip-y="true"] {
+  top: auto;
+  bottom: 12px;
+}
+
+.training-pointer__card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 50%);
+}

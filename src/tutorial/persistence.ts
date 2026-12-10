@@ -1,13 +1,13 @@
 import { loadSetting, saveSetting } from '../util/storage';
 import { getTutorialById } from './content/registry';
-import { isSpotlightOnlyTutorial, type Tutorial } from './types';
+import type { Tutorial } from './types';
 
 export const TUTORIAL_PROGRESS_KEY = 'osrs-tutorial-progress';
 
 export interface TutorialProgress {
   /**
-   * An index into the tutorial's own `steps` (spotlight tours too: never a position in one filtered
-   * run, since what a run drops depends on the device and the page).
+   * An index into the tour's own `steps`: never a position in one filtered run, since what a run
+   * drops depends on the device and the page.
    *
    * NOT a high-water mark: the spotlight step drawer lets the user jump
    * anywhere, so a later index does not imply the earlier ones were seen. Read
@@ -16,24 +16,18 @@ export interface TutorialProgress {
   lastStep: number;
   completed: boolean;
   /**
-   * Sorted, deduplicated list of step indices (into `steps`, as `lastStep`) the user has reached.
+   * Sorted, deduplicated list of step indices (into `steps`, as `lastStep`) the tour has shown.
+   * SpotlightRunner reads it to decide completion and to pre-satisfy the action gates of steps
+   * already visited, because with a jump-anywhere drawer `lastStep` can no longer answer either
+   * question.
    *
-   * - Combat tutorials store steps whose required action was actually finished.
-   *   For the director this is a PURE VISUAL marker for the StepsList and
-   *   picker progress — it MUST NOT skip, gate, or otherwise alter step
-   *   execution. A step in this set runs identically to one that isn't.
-   * - Spotlight tours store the steps that were shown. SpotlightRunner DOES
-   *   read it to decide completion and to pre-satisfy the action gates of steps
-   *   already visited, because with a jump-anywhere drawer `lastStep` can no
-   *   longer answer either question.
-   *
-   * Both runners write it on every save. Stored progress is read unvalidated, so
-   * readers treat an absent list as empty.
+   * Written on every save. Stored progress is read unvalidated, so readers treat an absent list as
+   * empty.
    */
   completedSteps?: readonly number[];
   /**
-   * Spotlight tours only: the content the indices above were saved under
-   * (`spotlightContentSignature`). A spotlight entry without one reads as stale.
+   * The content the indices above were saved under (`spotlightContentSignature`). An entry without
+   * one reads as stale.
    */
   contentSignature?: string;
 }
@@ -48,15 +42,11 @@ const SPOTLIGHT_PROGRESS_FORMAT = 2;
  * Names the steps a spotlight save's indices point into: their titles, in order. Authored inserts,
  * removals, reorders and renames change it and the save is discarded; filtering never does, since
  * the indices are into the steps themselves, not one run's selection of them.
- *
- * Null for combat tutorials, which resume from checkpoints.
  */
-function spotlightContentSignature(tutorial: Tutorial): string | null {
-  if (!isSpotlightOnlyTutorial(tutorial)) return null;
-  const content = [
-    `format ${SPOTLIGHT_PROGRESS_FORMAT}`,
-    ...tutorial.steps.map((step) => (step.kind === 'spotlight' ? step.popover.title : '')),
-  ].join('\n');
+function spotlightContentSignature(tutorial: Tutorial): string {
+  const content = [`format ${SPOTLIGHT_PROGRESS_FORMAT}`, ...tutorial.steps.map((step) => step.popover.title)].join(
+    '\n',
+  );
   // FNV-1a: short enough to store per tour, and any edit above changes it.
   let hash = 0x811c9dc5;
   for (let i = 0; i < content.length; i++) {
@@ -82,10 +72,13 @@ function saveAllProgress(map: TutorialProgressMap): void {
 }
 
 export function loadTutorialProgress(tutorialId: string): TutorialProgress | null {
+  const tutorial = getTutorialById(tutorialId);
+  // A tutorial that no longer ships (a retired walkthrough's saves, or the store's own flags) has
+  // nothing in progress. Its entry is left as stored: nothing reads it.
+  if (!tutorial) return null;
   const map = loadAllProgress();
   const progress = map[tutorialId] ?? null;
-  const signature = signatureFor(tutorialId);
-  if (!progress || signature === null || progress.contentSignature === signature) return progress;
+  if (!progress || progress.contentSignature === spotlightContentSignature(tutorial)) return progress;
   // Saved under other content (or before signatures): its indices would resume onto the wrong step
   // and release gates the user never passed. An earned completion stays; the rest starts over.
   return progress.completed ? { lastStep: -1, completed: true, completedSteps: [] } : null;

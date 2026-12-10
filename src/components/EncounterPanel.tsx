@@ -25,7 +25,6 @@ import type { ObjTypeLoader } from '../rs/config/objtype/ObjTypeLoader';
 import type { NpcModelLoader } from '../rs/model/NpcModelLoader';
 import type { PlayerEquipment } from '../rs/model/PlayerModelLoader';
 import { THEME } from '../theme';
-import { hasTutorialsForEncounter } from '../tutorial/content';
 import type { CombatSupplies, EncounterLoadout } from '../types/encounterLoadout';
 import { createEmptyCombatSupplies } from '../types/encounterLoadout';
 import type { Inventory } from '../types/inventory';
@@ -49,7 +48,9 @@ import {
 import { ModifierGrid } from './ModifierSelector';
 import { ModifierDefaultsReset, ResetToDefaultsControl, useResetToDefaults } from './ResetToDefaults';
 import { StartingHitpointsField } from './StartingHitpointsField';
+import { hasTrainingForEncounter } from './trainingCourses';
 import { OsrsButton } from './ui/OsrsButton';
+import { BetaBadge } from './ui/StatusBadge';
 import { WikiLink } from './WikiLink';
 import './EncounterPanel.css';
 import { CloseButton } from './ui/CloseButton';
@@ -183,10 +184,11 @@ export const EncounterPanel: React.FC<EncounterPanelProps> = ({
   const [loadoutSummary, setLoadoutSummary] = useState('');
   // The canvas is opaque, so it has to paint the color the header paints: the portrait's own
   // background matches the header and its bottom edge is painted into that header.
+  // The header paints `--chrome-cap-bg`, which is the surface color.
   const portraitBackground = {
-    r: Number.parseInt(THEME.colors.bgElevated.slice(1, 3), 16) / 255,
-    g: Number.parseInt(THEME.colors.bgElevated.slice(3, 5), 16) / 255,
-    b: Number.parseInt(THEME.colors.bgElevated.slice(5, 7), 16) / 255,
+    r: Number.parseInt(THEME.colors.surface.slice(1, 3), 16) / 255,
+    g: Number.parseInt(THEME.colors.surface.slice(3, 5), 16) / 255,
+    b: Number.parseInt(THEME.colors.surface.slice(5, 7), 16) / 255,
     a: 1,
   };
   const activeVariant = variants?.find((v) => v.encounterKind === encounterKind);
@@ -194,8 +196,8 @@ export const EncounterPanel: React.FC<EncounterPanelProps> = ({
   const presetsKey = resolveEncounterPresetsKey(encounterKind, variants);
   // Scoped to the kind actually selected, contract included. Yama's tutorials teach the base
   // fight, so a contract that has none must not advertise one — the badge and the action below
-  // it both answer "is there a tutorial for THIS", not "for this boss".
-  const hasTutorial = hasTutorialsForEncounter(encounterKind);
+  // it both answer "is there training (a tutorial or a Tech) for THIS", not "for this boss".
+  const hasTutorial = hasTrainingForEncounter(encounterKind);
   // The encounter's own name, not `displayName`: entering from the picker's Configure sets that to
   // the CONTRACT's name, which would label this link "Forfeit Breath on the OSRS Wiki" while it
   // points at Yama's page — the same name the contract's own link carries, on a different page.
@@ -361,10 +363,10 @@ export const EncounterPanel: React.FC<EncounterPanelProps> = ({
               {headerContext && <span className="configurer-compact-context">{headerContext}</span>}
               {/* Status rides the end of the name's own line. On its own row it cost the header
                   a third line to carry one chip, and the chip outweighed the line above it.
-                  Availability of a tutorial is not status: the footer's Start Tutorial button
+                  Availability of training is not status: the footer's Train button
                   appears under exactly the same rule and is the thing that acts on it. */}
               <span className="encounter-panel-header-badges">
-                {isWorkInProgress && <span className="encounter-badge encounter-badge--beta">Beta</span>}
+                {isWorkInProgress && <BetaBadge />}
                 {!isAvailable && <span className="encounter-badge encounter-badge--locked">Unavailable</span>}
               </span>
               {encounterWikiUrl && <WikiLink href={encounterWikiUrl} subject={encounterWikiSubject} />}
@@ -563,7 +565,7 @@ export const EncounterPanel: React.FC<EncounterPanelProps> = ({
               commits keep the right, so the summary sits against the button it describes. */}
               {view === 'setup' && hasTutorial && onTutorialMode && isAvailable && (
                 <OsrsButton className="encounter-tutorial-btn" onClick={() => onTutorialMode(encounterKind)}>
-                  Start Tutorial
+                  Train
                 </OsrsButton>
               )}
               {/* The loadout column explains saving; the footer keeps the draft status near Start. */}

@@ -72,6 +72,22 @@ export const LAUNCHER_GLYPHS = {
       '...######...',
     ],
   },
+  // Training: a mortarboard with a hanging tassel. The bullseye remains Practice's mark.
+  training: {
+    origin: [1, 3],
+    rows: [
+      '......##......',
+      '....######....',
+      '..##########..',
+      '##############',
+      '..##########.#',
+      '....######...#',
+      '..##..##..##.#',
+      '..##########.#',
+      '...########.##',
+      '.....####...##',
+    ],
+  },
   // 10x12.
   actions: {
     origin: [3, 2],

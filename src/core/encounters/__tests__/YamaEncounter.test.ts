@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encounterRegistry } from '../../../encounters/registry';
-import {
-  YAMA_SET_OPENING_MAGIC_COMMAND,
-  YAMA_SET_OPENING_RANGE_COMMAND,
-  YAMA_SPAWN_FIREBALL_COMMAND,
-  YAMA_SPAWN_VOID_FLARE_COMMAND,
-} from '../../../encounters/yamaP3/commands';
+import { YAMA_SPAWN_FIREBALL_COMMAND, YAMA_SPAWN_VOID_FLARE_COMMAND } from '../../../encounters/yamaP3/commands';
 import {
   ARENA_ENTRANCE_Y,
   DEFAULT_YAMA_ATTACK_PATTERN,
@@ -30,6 +25,7 @@ import { createEncounterActorOps } from '../../../test/helpers/encounterActorOps
 import { runEncounterNpcActions } from '../../../test/helpers/encounterNpcBand';
 import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
 import { createUnusedPlayerControlOps } from '../../../test/helpers/playerControlStubs';
+import { withYamaOpening } from '../../../test/helpers/yamaOpening';
 import { createEmptyStats } from '../../../types/equipmentStats';
 import { createDefaultStats } from '../../../types/playerState';
 import { type Coordinate, EventType, type MechanicsConfig, type TickNumber } from '../../../types/simulation';
@@ -146,8 +142,10 @@ interface DecisionWindowTrace {
 }
 
 function createYamaEngine(startPos: Coordinate, mechanics: Partial<MechanicsConfig> = {}): SimulationEngine {
-  const engine = new SimulationEngine({ encounter: new YamaEncounter(undefined, 0), startPos });
-  engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
+  const engine = new SimulationEngine({
+    encounter: withYamaOpening(new YamaEncounter(undefined, 0), 'magic'),
+    startPos,
+  });
   engine.setMechanicsConfig({
     yamaMageRange: true,
     yamaMelee: true,
@@ -1361,24 +1359,6 @@ describe('YamaEncounter state initialization', () => {
 
     expect(firstWaveConfig.seed).toBe(secondWaveConfig.seed);
     expect(firstWaveConfig.seed).not.toBe(0);
-  });
-
-  it('serializes a command-updated opener and reset restores the captured opener', () => {
-    const encounter = new YamaEncounter(undefined, 17);
-    encounter.reset({
-      encounterSeed: 17,
-      fireballSeed: 23,
-      voidFlareSeed: 29,
-      firstRangeMageType: 'magic',
-    });
-    const captured = encounter.getSeeds();
-    const world = setupEncounterWithPlayer(encounter);
-
-    encounter.executeCommand(YAMA_SET_OPENING_RANGE_COMMAND, makeEncounterContext(world, 0), {});
-    expect(encounter.getSeeds().firstRangeMageType).toBe('range');
-
-    encounter.reset(captured);
-    expect(encounter.getSeeds().firstRangeMageType).toBe('magic');
   });
 });
 

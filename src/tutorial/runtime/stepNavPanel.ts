@@ -12,8 +12,10 @@ export interface StepNavContext {
   onJump: (index: number) => void;
 }
 
-/** Panel is anchored above the chip unless that would clear the viewport top. */
+/** The clear space kept between the open panel and the window's edge. */
 const FLIP_MARGIN_PX = 12;
+/** The least the list is shortened to: one row at a thumb's size. */
+const MIN_LIST_HEIGHT_PX = 44;
 
 const CHEVRON_SVG =
   '<svg class="tutorial-stepnav-chevron" viewBox="0 0 12 8" aria-hidden="true" focusable="false"><path d="M1.5 2.5 L6 6.5 L10.5 2.5" /></svg>';
@@ -43,8 +45,9 @@ function buildList(ctx: StepNavContext, close: () => void): HTMLOListElement {
     btn.type = 'button';
     btn.className = 'tutorial-stepnav-item-btn';
     // The current step stays enabled (not `disabled`): clicking it closes the list.
+    // No `title`: the row names its step and the current one carries its tag, and a browser
+    // tooltip is not the app's hover card (DESIGN.md).
     if (isActive) btn.setAttribute('aria-current', 'step');
-    btn.title = isActive ? `${title} — you are here` : `Go to: ${title}`;
 
     const marker = document.createElement('span');
     marker.className = 'tutorial-stepnav-marker';
@@ -100,7 +103,6 @@ export function mountStepNav(popover: PopoverDOM, ctx: StepNavContext): () => vo
   trigger.setAttribute('aria-haspopup', 'true');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.setAttribute('aria-label', `Step ${ctx.currentIndex + 1} of ${total}. Jump to another step.`);
-  trigger.title = 'Jump to any step';
   trigger.innerHTML =
     `<span class="tutorial-stepnav-count">` +
     `<span class="tutorial-stepnav-current">${ctx.currentIndex + 1}</span>` +
@@ -127,6 +129,7 @@ export function mountStepNav(popover: PopoverDOM, ctx: StepNavContext): () => vo
     if (!isOpen) return;
     isOpen = false;
     panel.hidden = true;
+    list.style.maxHeight = '';
     root.classList.remove('open', 'flipped');
     trigger.setAttribute('aria-expanded', 'false');
   };
@@ -142,11 +145,21 @@ export function mountStepNav(popover: PopoverDOM, ctx: StepNavContext): () => vo
     root.classList.add('open');
     trigger.setAttribute('aria-expanded', 'true');
 
-    // The popover can sit anywhere on screen, so a panel that always opens
-    // upward would be clipped off the top for steps near the viewport top.
-    const triggerBox = trigger.getBoundingClientRect();
+    // The popover can sit anywhere on screen, so the panel opens to the side of the footer it fits:
+    // above by choice, below when it does not fit above and there is more room there. Where it fits
+    // on neither (a phone held sideways), the list is shortened to the room it has and scrolls, so
+    // no row is ever off screen.
+    const footerBox = popover.footer.getBoundingClientRect();
+    const above = footerBox.top - FLIP_MARGIN_PX;
+    const below = window.innerHeight - footerBox.bottom - FLIP_MARGIN_PX;
     const panelHeight = panel.getBoundingClientRect().height;
-    if (triggerBox.top - panelHeight < FLIP_MARGIN_PX) root.classList.add('flipped');
+    const flipped = panelHeight > above && below > above;
+    if (flipped) root.classList.add('flipped');
+    const room = flipped ? below : above;
+    if (panelHeight > room) {
+      const aroundList = panelHeight - list.getBoundingClientRect().height;
+      list.style.maxHeight = `${Math.max(Math.floor(room - aroundList), MIN_LIST_HEIGHT_PX)}px`;
+    }
 
     const current = list.querySelector<HTMLElement>('.tutorial-stepnav-item.active .tutorial-stepnav-item-btn');
     current?.scrollIntoView?.({ block: 'center', behavior: 'auto' });

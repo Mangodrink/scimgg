@@ -219,7 +219,7 @@ function bitsFromFlags(event: KeyboardEvent | MouseEvent | PointerEvent | WheelE
  *
  * Skipped entirely under {@link isSyntheticInput}. This store models the PHYSICAL
  * keyboard, and the events the app dispatches itself — the replay cursor, the
- * tutorial demo cursor, the tooltip hover recheck — carry no modifier flags, so
+ * tooltip hover recheck — carry no modifier flags, so
  * resyncing from one reports every held modifier as released while the user is
  * still holding it. Any new synthetic dispatch must go through `runSyntheticInput`.
  */

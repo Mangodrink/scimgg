@@ -143,6 +143,8 @@ describe('EquipmentContent', () => {
     // When/Then: the ammo slot shows the item sprite.
     // Equipment sprites carry no accessible name, so query the layer by src.
     expect(spriteSourcesInSlot('equipment-slot-ammo').some((src) => src.includes('28991'))).toBe(true);
+    // The slot is named by its click slot, for targeting (training's pointer).
+    expect(screen.getByTestId('equipment-slot-ammo').getAttribute('data-equipment-slot')).toBe('ammo');
   });
 
   it('queues an ammo unequip (not a slot unequip) when the equipped ammo is clicked', () => {

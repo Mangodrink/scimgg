@@ -12,6 +12,7 @@ import { EncounterTitleCard } from '../components/EncounterTitleCard';
 import type { BarTextTarget, BarValuePaintSpec } from '../components/GamePanel/statusBarsPaint';
 import { Grid } from '../components/Grid';
 import { PanelSnapRegistryProvider } from '../components/snap/PanelSnapRegistry';
+import type { TooltipProbe } from '../components/Tooltip/tooltipTypes';
 import { ReplayPresentationProvider } from '../contexts/ReplayPresentationContext';
 import { type SimulationGridContextValue, SimulationProvider } from '../contexts/SimulationContext';
 import { WorkspaceDockContext } from '../contexts/WorkspaceDockContext';
@@ -34,6 +35,7 @@ import { createEmptyCombatSupplies } from '../types/encounterLoadout';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions } from '../types/entityHider';
 import { createEmptyStats as createEmptyEquipmentStats } from '../types/equipmentStats';
 import { createEmptyInventory } from '../types/inventory';
+import { DEFAULT_PLAYER_CONFIG } from '../types/player';
 import {
   createDefaultRunEnergy,
   createDefaultSpecialAttack,
@@ -220,6 +222,33 @@ describe('Grid', () => {
     expect(viewportProps.current?.renderer).toBe(renderer);
     // The scene itself does change, in place.
     expect(viewportProps.current?.sceneBuilder).not.toBe(lobbyScene);
+  });
+
+  it("dresses the scene's player in a displayed frame's gear, keeping the live config for everything else", () => {
+    const live = { ...DEFAULT_PLAYER_CONFIG, equipment: { weapon: 4151 } };
+    const props = { ...gridProps, simulationState: mockState, rendererType: 'webgl' as const, playerConfig: live };
+    const { rerender } = render(<Grid {...props} />);
+    expect(viewportProps.current?.playerConfig).toBe(live);
+
+    // A training frame from before the swap: a bow, then the same gear in a later frame's own copy.
+    rerender(<Grid {...props} sceneState={{ ...mockState, playerEquipment: { weapon: 20997 } }} />);
+    const shown = viewportProps.current?.playerConfig;
+    expect(shown).toEqual({ ...live, equipment: { weapon: 20997 } });
+    rerender(<Grid {...props} sceneState={{ ...mockState, currentTick: 2, playerEquipment: { weapon: 20997 } }} />);
+    // Unchanged gear loads no new body.
+    expect(viewportProps.current?.playerConfig).toBe(shown);
+
+    rerender(<Grid {...props} />);
+    expect(viewportProps.current?.playerConfig).toBe(live);
+  });
+
+  it('hands a ghost actor to the world view, and none by default', () => {
+    const ghostActor = { identity: 'example', frames: [], tickOffset: 0, visible: true, opacity: 0.5 };
+    const props = { ...gridProps, simulationState: mockState, rendererType: 'webgl' as const };
+    const { rerender } = render(<Grid {...props} />);
+    expect(viewportProps.current?.ghostActor).toBeNull();
+    rerender(<Grid {...props} ghostActor={ghostActor} />);
+    expect(viewportProps.current?.ghostActor).toBe(ghostActor);
   });
 
   it('keeps the player’s camera over restarts, and opens a restart onto a different opening view on that view', () => {
@@ -863,7 +892,11 @@ describe('Grid', () => {
 
     // The scene left the sole boss's clickbox out (hidden, dead, or its model not drawn yet), so Grid's
     // picker falls back to the boss's coarse footprint box. Clicks aim at the middle of it.
-    function renderBossGrid(entityHider: EntityHiderOptions | null, bossState: Partial<NpcState> = {}) {
+    function renderBossGrid(
+      entityHider: EntityHiderOptions | null,
+      bossState: Partial<NpcState> = {},
+      extra: Partial<ComponentProps<typeof Grid>> = {},
+    ) {
       const onTileClick = vi.fn();
       const grid = (npc: NpcState) => (
         <Grid
@@ -873,6 +906,7 @@ describe('Grid', () => {
           npcTypeLoader={npcTypeLoader}
           entityHider={entityHider}
           simulationState={{ ...mockState, npcs: [npc] }}
+          {...extra}
         />
       );
       const view = render(grid({ ...boss, ...bossState }));
@@ -953,6 +987,35 @@ describe('Grid', () => {
       else expect(onTileClick).not.toHaveBeenCalled();
       expect(menuOffersAttack(props, screenPx), 'ray menu').toBe(offered);
       expect(menuOffersAttack(props), 'no-ray menu').toBe(offered);
+    });
+
+    it("reads the boss's hover text at a client point for the training pointer, hovering nothing", () => {
+      const onTooltipProbeChange = vi.fn<(probe: TooltipProbe | null) => void>();
+      const { props, onTileClick, screenPx } = renderBossGrid(null, {}, { onTooltipProbeChange });
+      const probe = onTooltipProbeChange.mock.lastCall?.[0]?.textAt;
+      if (!probe) throw new Error('Expected a probe');
+      // The world view's canvas under the point, laid out at the client origin.
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('data-replay-click-owner', 'world');
+      Object.defineProperties(canvas, { offsetWidth: { value: 800 }, offsetHeight: { value: 600 } });
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
+      Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: vi.fn(() => canvas) });
+      try {
+        const text = probe(screenPx.x, screenPx.y)
+          ?.lines.flatMap((line) => line.spans.map((span) => span.text))
+          .join('');
+        expect(text).toBe('Attack Test NPC');
+        // Nothing was hovered: a tile click still walks rather than routing through the boss.
+        props.onTileClick(YAMA_START_POS, false);
+        expect(onTileClick).toHaveBeenCalledExactlyOnceWith(YAMA_START_POS, false, null);
+        // No game tooltip is up: the probe reads, it does not hover.
+        expect(onTooltipProbeChange.mock.lastCall?.[0]?.showing()).toBe(false);
+        // Over anything but the world view or a bound control, there is no text.
+        vi.mocked(document.elementFromPoint).mockReturnValue(document.body);
+        expect(probe(screenPx.x, screenPx.y)).toBeNull();
+      } finally {
+        Reflect.deleteProperty(document, 'elementFromPoint');
+      }
     });
 
     it('walks, not attacks, when a click lands after the hovered boss went underwater but before the hover caught up', () => {

@@ -112,6 +112,7 @@ function createComprehensiveMockGL(): WebGL2RenderingContext {
     ONE: 1,
     GREATER: 0x0204,
     LEQUAL: 0x0203,
+    GEQUAL: 0x0206,
     BACK: 0x0405,
     FRONT: 0x0404,
     MAX_TEXTURE_SIZE: 0x0d33,
@@ -754,6 +755,136 @@ describe('PicoGLRenderer', () => {
         mockGL.ONE,
       );
       expect(depthWrite).toBe(true);
+    });
+
+    it('draws a depth pre-pass command after every other translucent command, its depth first, then its color at that depth', () => {
+      // The body's origin is between the two effects: by origin distance the near one would follow it
+      // and be depth-rejected wherever its fragments lie behind the body's.
+      const [far, body, near] = createPositionedCommands([
+        [0, 0, -12],
+        [0, 0, -8],
+        [0, 0, -2],
+      ]);
+      const commands = [
+        far,
+        {
+          ...body,
+          meshId: 'body',
+          animated: true,
+          depth: 'readwrite' as const,
+          blend: 'normal' as const,
+          depthPrepass: true as const,
+        },
+        near,
+      ];
+      let colorWrite = true;
+      let depthWrite = true;
+      let blending = false;
+      let depthFunction = 0;
+      const draws: {
+        count: number;
+        colorWrite: boolean;
+        depthWrite: boolean;
+        blending: boolean;
+        depthFunction: number;
+      }[] = [];
+      vi.mocked(mockGL.colorMask).mockImplementation((red) => {
+        colorWrite = red;
+      });
+      vi.mocked(mockGL.depthMask).mockImplementation((enabled) => {
+        depthWrite = enabled;
+      });
+      vi.mocked(mockGL.depthFunc).mockImplementation((value) => {
+        depthFunction = value;
+      });
+      vi.mocked(mockGL.enable).mockImplementation((capability) => {
+        if (capability === mockGL.BLEND) blending = true;
+      });
+      vi.mocked(mockGL.disable).mockImplementation((capability) => {
+        if (capability === mockGL.BLEND) blending = false;
+      });
+      vi.mocked(mockGL.drawArrays).mockImplementation((_mode, _first, count) => {
+        draws.push({ count, colorWrite, depthWrite, blending, depthFunction });
+      });
+      const uploads = () =>
+        [...vi.mocked(mockGL.bufferData).mock.calls, ...vi.mocked(mockGL.bufferSubData).mock.calls].filter((call) =>
+          call.some((argument) => argument instanceof Float32Array && argument.length === body.positions.length),
+        ).length;
+
+      renderCommands(commands);
+
+      const read = { colorWrite: true, depthWrite: false, blending: true, depthFunction: mockGL.GREATER };
+      expect(draws).toEqual([
+        { count: 3, ...read },
+        // The nearer effect draws before the body has written any depth, so none of it is rejected.
+        { count: 9, ...read },
+        // Depth only: the body's nearest depth per pixel, through the scene's depth test.
+        { count: 6, colorWrite: false, depthWrite: true, blending: true, depthFunction: mockGL.GREATER },
+        // Color where a fragment lies at that depth (reverse-Z: nothing nearer is left). Coplanar faces
+        // at that depth, and fragments tied with the scene's depth, pass too.
+        { count: 6, colorWrite: true, depthWrite: false, blending: true, depthFunction: mockGL.GEQUAL },
+      ]);
+      // The second draw reuses the geometry the first uploaded.
+      expect(uploads()).toBe(1);
+      expect([colorWrite, depthWrite, depthFunction]).toEqual([true, true, mockGL.GREATER]);
+    });
+
+    it('keeps several depth pre-pass commands after the rest, far to near among themselves', () => {
+      const commands = createPositionedCommands([
+        [0, 0, -9],
+        [0, 0, -5],
+        [0, 0, -3],
+        [0, 0, -1],
+      ]).map((command, index) =>
+        index < 2
+          ? { ...command, depth: 'readwrite' as const, blend: 'normal' as const, depthPrepass: true as const }
+          : command,
+      );
+
+      renderCommands(commands);
+
+      // The plain effects (9 and 12 vertices) far to near, though both are nearer than the bodies;
+      // then the bodies (3 and 6 vertices) far to near, each drawn twice.
+      expect(getDrawCounts(mockGL)).toEqual([9, 12, 3, 3, 6, 6]);
+    });
+
+    it.each([
+      ['draws', true, true],
+      ['draws', false, true],
+      ['has nothing to draw', true, false],
+      ['has nothing to draw', false, false],
+    ])('leaves the pass’s GL state as it found it when the body %s (depth writes %s)', (_case, entryDepthWrite, drawn) => {
+      let colorWrite = true;
+      let depthWrite = entryDepthWrite;
+      let depthFunction: number = mockGL.GREATER;
+      vi.mocked(mockGL.colorMask).mockImplementation((red) => {
+        colorWrite = red;
+      });
+      vi.mocked(mockGL.depthMask).mockImplementation((enabled) => {
+        depthWrite = enabled;
+      });
+      vi.mocked(mockGL.depthFunc).mockImplementation((value) => {
+        depthFunction = value;
+      });
+      renderer['setDepthMask'](mockGL, !entryDepthWrite);
+      renderer['setDepthMask'](mockGL, entryDepthWrite);
+      const cached = { vao: null, vertexCount: 3 } as never;
+      const drawColor = vi.fn(() => {
+        expect([colorWrite, depthWrite, depthFunction]).toEqual([true, false, mockGL.GEQUAL]);
+      });
+
+      renderer['drawNearestSurface'](
+        mockGL,
+        () => {
+          expect([colorWrite, depthWrite, depthFunction]).toEqual([false, true, mockGL.GREATER]);
+          return drawn ? cached : null;
+        },
+        drawColor,
+      );
+
+      expect(drawColor).toHaveBeenCalledTimes(drawn ? 1 : 0);
+      expect([colorWrite, depthWrite, depthFunction]).toEqual([true, entryDepthWrite, mockGL.GREATER]);
+      expect(renderer['depthMaskState']).toBe(entryDepthWrite);
     });
 
     it('uploads and draws each animated mesh immediately when reordered commands share a mesh ID', () => {

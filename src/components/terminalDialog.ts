@@ -13,6 +13,8 @@ export type TerminalDialogInput = {
   readonly isReplaying: boolean;
   /** True when the active encounter has authored victory presentation metadata. */
   readonly hasVictoryDescriptor: boolean;
+  /** True while a training drill owns the run: its death or end belongs to the drill, never a dialog. */
+  readonly trainingOwned?: boolean;
 };
 
 /**
@@ -22,6 +24,7 @@ export type TerminalDialogInput = {
  * over victory.
  */
 export function resolveTerminalDialog(input: TerminalDialogInput): TerminalDialog {
+  if (input.trainingOwned) return 'none';
   if (input.playerFailed) return 'death';
   if (input.outcomePhase === 'victory' && !input.tutorialOwned && !input.isReplaying && input.hasVictoryDescriptor) {
     return 'victory';

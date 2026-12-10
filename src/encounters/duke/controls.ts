@@ -11,16 +11,17 @@ export const BILE_HP = Math.floor(WARDEN_MAX_HP * 0.65);
 export const ORB_HP = 560;
 export const ENRAGE_HP = 440;
 
-const START_PHASES = [
+/** The phases an attempt can start at, in fight order. */
+export const DUKE_START_PHASES = [
   { value: 'opening', label: 'Opening', hp: WARDEN_MAX_HP },
   { value: 'vents', label: 'Vents', hp: VENTS_HP },
   { value: 'bile', label: 'Bile', hp: BILE_HP },
   { value: 'orbs', label: 'Orbs', hp: ORB_HP },
   { value: 'enrage', label: 'Enrage', hp: ENRAGE_HP },
-];
+] as const;
 
 export function dukeStartHp(value: unknown): number {
-  return START_PHASES.find((phase) => phase.value === value)?.hp ?? WARDEN_MAX_HP;
+  return DUKE_START_PHASES.find((phase) => phase.value === value)?.hp ?? WARDEN_MAX_HP;
 }
 
 export const DUKE_CONTROLS: EncounterControls = {
@@ -30,7 +31,7 @@ export const DUKE_CONTROLS: EncounterControls = {
       key: DUKE_START_PHASE_KEY,
       label: 'Start at',
       setup: true,
-      choices: START_PHASES.map(({ value, label }) => ({ value, label })),
+      choices: DUKE_START_PHASES.map(({ value, label }) => ({ value, label })),
       info: 'Choose the phase and Hitpoints for the next attempt.',
       visibleInPractice: () => false,
     },
@@ -42,5 +43,5 @@ export const DUKE_CONTROLS: EncounterControls = {
     },
   ],
   debugActions: [],
-  bossHpPresets: START_PHASES.map(({ label, hp }) => ({ label, hp })),
+  bossHpPresets: DUKE_START_PHASES.map(({ label, hp }) => ({ label, hp })),
 };

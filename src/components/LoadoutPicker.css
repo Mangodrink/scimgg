@@ -193,7 +193,7 @@
   border-radius: 2px;
   color: var(--color-secondary);
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
@@ -895,7 +895,7 @@
 
 .loadout-req-chip-level {
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--color-warning);
   /* No shadow under 14px: the chip already sits on its own surface inside its own border,
      so the stroke bought nothing and cost the digits their pixel edges. */
@@ -975,7 +975,7 @@
   border: 1px solid var(--color-border);
   border-radius: 2px;
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.2;
   color: var(--color-secondary);
   white-space: nowrap;

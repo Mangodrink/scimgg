@@ -24,8 +24,11 @@ import type { RenderQueue } from '../core/commands';
 import type { PlayerVisualState } from '../core/interpolation';
 import type { ImmutableMeshSource } from '../core/meshSource';
 import type { Vec3 } from '../core/types';
+import type { GhostActorInput } from '../ghost/ghostActorInput';
+import type { StepMarksInput } from '../ghost/stepMarksInput';
 import type { FightStartCountdownPhase } from '../graphics/sceneObjectTypes';
 import type { NpcTypeLoadConfig } from '../npc/NpcInstanceManager';
+import type { PlayerSpeechInput } from '../overlay/overheadSpeech';
 import type { PlayerOverheadNumbers } from '../overlay/UIOverlayRenderer';
 import type { ScriptedCameraPose } from '../projections/Projection3D';
 
@@ -110,6 +113,12 @@ export interface RenderContext {
   replayPaused?: boolean;
   /** The live start-of-fight countdown, passed through to scene-object controllers' frame context. */
   fightStartCountdown?: FightStartCountdownPhase;
+  /** The presentation-only secondary player (training's ghost); absent draws and loads nothing for it. */
+  ghost?: GhostActorInput;
+  /** Presentation-only marks on the floor where to step (training's step markers); absent draws none. */
+  stepMarks?: StepMarksInput;
+  /** Presentation-only lines the local player says over its head (training's demonstrator); absent says none. */
+  playerSpeech?: PlayerSpeechInput;
 }
 
 export type TextureIndexMapper = (textureId: number) => number;

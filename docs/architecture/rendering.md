@@ -27,6 +27,37 @@ LOCs go through [runtime scene objects](scene-objects.md); projectile kinematics
    are queued only after their final pose.
 5. **Frame audio** syncs to the final poses (silently on a paused or rebuilt frame).
 
+## The ghost actor
+
+The scene has one presentation-only secondary actor slot, the ghost
+([`src/render/ghost/`](../../src/render/ghost/)): a translucent second player drawn from recorded
+per-tick facts beside the live player. Both viewports take it as the optional `ghostActor` input
+(`GhostActorInput`); when it is absent the scene does no extra work.
+
+- The renderer owns the input type and never imports its producer. Today the producer is training,
+  which adapts an example performance to it ([Training framework](training.md#presenters)).
+- It is drawn only. It is never in simulation state, hit testing, hover, menus, camera follow, frame
+  or event audio, or any recording.
+- Its frame is the one of the displayed whole tick plus the input's `tickOffset`; the live player's
+  presentation clock only plays that frame's movement, so a held tick never shows the next frame. It
+  uses the same interpolation rule and animation lookups as the live player, and shares only
+  immutable assets with it. Its pose, model data, mesh and gear loads are its own; a new `identity` rebuilds them, and a load
+  that finishes for an old identity is dropped.
+- The whole body is translucent, including faces the live player draws opaque. On the live player's
+  tile it keeps its true tile, fades further, and the tile is outlined.
+- The body is one `depthPrepass` command. `PicoGLRenderer` draws it after every other translucent
+  command, whatever their origin distances: first its depth alone into the shared depth buffer, then
+  its color where a fragment lies at that depth (`GEQUAL` under the reversed Z). This gives one
+  blended surface per pixel only for faces at distinct depths. Coplanar faces at the winning depth
+  may each blend, and a fragment tied with depth already in the scene may show although the depth
+  draw wrote nothing there. Drawing last keeps its depth from hiding later translucent content, but
+  it may tint a translucent effect that is actually nearer the camera. Avoiding all of these would
+  need private depth and color storage composited afterwards, which the ghost does not have.
+- It may carry click crosses and footprint marks, drawn by the scene.
+- It may speak: the input's `speech` lines show over its head in the overhead text style, by the same
+  displayed ghost tick as its frame, above its prayer icon (and in 2D above its label), faded with it.
+  A line is drawn only; it is never chat, an event, a sound or a recording.
+
 ## Spotanim playback and flight
 
 [`spotAnimPlayback.ts`](../../src/render/effects/spotAnimPlayback.ts) is the stateless playback path
@@ -54,6 +85,10 @@ scheduling, asset loading or replay-history selection.
 
 ## Transparent effect sorting
 
+- The transparent bucket draws commands marked `transparentOrder: 'first'`, then everything else far
+  to near by origin distance, then commands with `depthPrepass` (today only
+  [the ghost actor](#the-ghost-actor)). A depth pre-pass writes the shared depth buffer, so it goes
+  last: nothing translucent can then be rejected by it.
 - NPCs also use depth-enabled opaque/alpha passes: opaque faces write depth and translucent faces
   read it. Their posed translucent triangles sort back-to-front in quantized camera-depth buckets,
   without face-priority interleaving. Alpha animation updates pass membership and face mappings

@@ -36,6 +36,12 @@ export const KeyboardShortcutsModal = ({ isOpen, onClose }: KeyboardShortcutsMod
       >
         <div className="shortcuts-modal-header" {...sheet.head}>
           <h2 className="shortcuts-modal-title">Shortcuts</h2>
+          <p className="shortcuts-modal-edit">
+            Change keybindings in the game panel.{' '}
+            <RevealLink target={GAMEPANEL_KEYBINDS_ID} onNavigate={onClose}>
+              Edit keybinds
+            </RevealLink>
+          </p>
           <CloseButton
             className="shortcuts-modal-close"
             {...sheet.close}
@@ -43,14 +49,6 @@ export const KeyboardShortcutsModal = ({ isOpen, onClose }: KeyboardShortcutsMod
             aria-label="Close shortcuts modal"
           />
         </div>
-
-        {/* This is a reference; the keys themselves are changed in the game panel. */}
-        <p className="shortcuts-modal-edit">
-          Change keybindings in the game panel.{' '}
-          <RevealLink target={GAMEPANEL_KEYBINDS_ID} onNavigate={onClose}>
-            Edit keybinds
-          </RevealLink>
-        </p>
 
         <div className="shortcuts-modal-content" {...sheet.body}>
           <div className="shortcuts-modal-grid">

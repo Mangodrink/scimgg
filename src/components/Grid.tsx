@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { EventAudioPlayer, FrameSoundTracker } from '../audio';
 import type { CacheManager, LocWithType } from '../cache/CacheManager';
-import { useGamePanelTab } from '../contexts/GamePanelTabContext';
+import { useGamePanelShowRequest, useGamePanelTab } from '../contexts/GamePanelTabContext';
 import { useMobilePanelModes, useReplayPresentation } from '../contexts/ReplayPresentationContext';
 import { useSettingsContext } from '../contexts/SettingsContext';
 import { useSimulationContext } from '../contexts/SimulationContext';
@@ -38,6 +38,7 @@ import {
 } from '../hooks/useSimulationWiring';
 import type { ZukSetTimerControls } from '../hooks/useZukSetTimer';
 import { getModifiers, subscribeModifiers } from '../input/keyState';
+import { REPLAY_CLICK_OWNER_ATTRIBUTE, REPLAY_CLICK_OWNERS } from '../input/replayClickFeedback';
 import { chatboxClearance, chatboxPlacement } from '../layout/chatboxLayout';
 import { isNarrowWindow } from '../layout/chromeBreakpoints';
 import { interfaceClearArea } from '../layout/interfaceClearArea';
@@ -72,10 +73,14 @@ import {
   RenderViewport3D as RenderViewport3DBase,
   type ViewportInputOwnership,
 } from '../render';
+import type { WorldToClient } from '../render/components/worldToClient';
 import type { AnimationSystem } from '../render/core/animation';
 import type { RenderStatus } from '../render/core/renderer';
 import { resolveEffectiveLocs } from '../render/environment/locRenderFilter';
+import type { GhostActorInput } from '../render/ghost/ghostActorInput';
+import type { StepMarksInput } from '../render/ghost/stepMarksInput';
 import { isNpcStandingAt } from '../render/npc/npcStanding';
+import type { PlayerSpeechInput } from '../render/overlay/overheadSpeech';
 import type { OverheadNumberPlacement, PlayerOverheadNumbers } from '../render/overlay/UIOverlayRenderer';
 import {
   createProjection3D,
@@ -134,7 +139,9 @@ import {
 } from '../types/tileMarkers';
 import { type TzhaarHpTrackerOptions, tzhaarMenuColor } from '../types/tzhaarHpTracker';
 import { readActualZukSetCountdown } from '../types/zukSetTimer';
+import { equipmentEqual } from '../util/loadoutUtils';
 import type { TickColorOverrides } from '../util/tickColor';
+import { toElementLocalPoint } from '../util/viewportBounds';
 import { HUD_TOOL_GAP, uncoveredCentreX } from '../util/viewportLayout';
 import { BOSS_HEALTH_BAR_WIDTH, BossHealthBarOverlay } from './BossHealthBarOverlay';
 import { CameraDebugReadout } from './CameraDebugReadout';
@@ -182,10 +189,12 @@ import {
   buildLocTooltip,
   buildMenuEntryTooltip,
   buildNpcTooltip,
+  type TooltipContent,
   TooltipOverlay,
   TooltipProvider,
   useTooltip,
 } from './Tooltip';
+import type { TooltipProbe } from './Tooltip/tooltipTypes';
 import { useLayoutMeasure } from './useLayoutMeasure';
 import { ViewportStatusOverlay } from './ViewportStatusOverlay';
 import { XP_DROP_PANEL, XpDropOverlay } from './XpDropOverlay';
@@ -205,7 +214,8 @@ const GamePanelProfiled = withProfile('game-panel', GamePanelBase);
  */
 const GamePanel: typeof GamePanelBase = (props) => {
   const liveTab = useGamePanelTab();
-  return <GamePanelProfiled {...props} activeTab={props.activeTab ?? liveTab} />;
+  const showRequest = useGamePanelShowRequest();
+  return <GamePanelProfiled {...props} activeTab={props.activeTab ?? liveTab} showTabRequest={showRequest} />;
 };
 
 /** A stable empty list, so a hidden plugin does not hand the viewport a new array every render. */
@@ -266,6 +276,22 @@ const SCENE_BUILDER_LIFECYCLE_DELIMITER = '@';
 
 function sameCameraConfig(a: EncounterCameraConfig, b: EncounterCameraConfig): boolean {
   return a.yaw === b.yaw && a.pitch === b.pitch && a.zoom === b.zoom;
+}
+
+const NO_TEACHING_MARKERS: TileMarker[] = [];
+
+/**
+ * The tiles the world view draws: the player's markers while shown, plus any teaching tiles, which
+ * draw even with the player's hidden. Editing (the right-click menu, the edit defaults) reads only
+ * the player's own list.
+ */
+export function drawnTileMarkers(
+  player: TileMarker[],
+  teaching: TileMarker[],
+  showPlayer: boolean,
+): { readonly markers: TileMarker[]; readonly show: boolean } {
+  if (teaching.length === 0) return { markers: player, show: showPlayer };
+  return { markers: showPlayer ? [...player, ...teaching] : teaching, show: true };
 }
 
 export function getSceneBuilderLifecycleKey(encounterKind: string, sceneLoadId = 0): string {
@@ -643,6 +669,22 @@ export interface GridProps {
   zukSetTimerPosition?: UIPosition | null;
   onZukSetTimerPositionChange?: (position: UIPosition) => void;
   eventOverrides?: GameEvent[];
+  /** A frame the world view shows instead of `simulationState` (training's Watch and Review); the HUD stays on `simulationState`. */
+  sceneState?: SimulationState;
+  /** The presentation-only secondary player (training's ghost) both world views draw; null or absent for none. */
+  ghostActor?: GhostActorInput | null;
+  /** Presentation-only floor marks where to step (training's step markers) both world views draw; null for none. */
+  stepMarks?: StepMarksInput | null;
+  /** Presentation-only lines the player says over its head (training's demonstrator) in both world views; null for none. */
+  playerSpeech?: PlayerSpeechInput | null;
+  /** Receives the mounted world view's {@link WorldToClient}, and null when none is mounted (training's pointer). */
+  onWorldToClientChange?: (project: WorldToClient | null) => void;
+  /**
+   * Receives the hover-text probe ({@link TooltipProbe}: what the player's mouse resting at a client
+   * point would show, over the HUD's tooltip-bound controls and the 3D world view), and null when
+   * unmounted (training's pointer).
+   */
+  onTooltipProbeChange?: (probe: TooltipProbe | null) => void;
   replayPaused?: boolean;
   replayCursorTrack?: ReplayCursorTrack;
   onReplayCursorClick?: (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number) => void;
@@ -663,6 +705,8 @@ export interface GridProps {
   quickPrayersActive?: boolean;
   tileMarkers?: TileMarker[];
   showTileMarkers?: boolean;
+  /** Teaching tiles (a training Tech's places): drawn with `tileMarkers`, never part of the editable list. */
+  teachingTileMarkers?: TileMarker[];
   npcHighlights?: NpcHighlightEntry[];
   showNpcHighlights?: boolean;
   /** The highlights the scene draws (`sceneNpcHighlights`): the player's while their plugin is on, plus the encounter's declared ones. Absent, the scene draws the player's while `showNpcHighlights`. The menu and panel read only `npcHighlights`. */
@@ -941,6 +985,15 @@ const ViewportContextMenuBridge: React.FC<{
   return <>{children(handler)}</>;
 };
 
+/** What the world view's hover at a point means (see `ViewportEntityBridge`'s `resolveHover`). */
+interface ViewportHover {
+  /** Changes whenever what is hovered or its tooltip does. */
+  readonly key: string;
+  readonly tooltip: TooltipContent | null;
+  readonly clickType: 'red' | 'yellow';
+  readonly npcId: string | null;
+}
+
 const ViewportEntityBridge: React.FC<{
   entityContext: ViewportEntityContext;
   projection3D: Projection3D;
@@ -951,6 +1004,10 @@ const ViewportEntityBridge: React.FC<{
   resolveGroundItemMenuItems?: (tile: Coordinate | null, screenPx?: { x: number; y: number }) => GroundItemMenuItem[];
   objTypeLoader?: ObjTypeLoader | null;
   onTakeGroundItem?: (groundItemId: string) => void;
+  /** Whether the world view hovers (the 3D view does; the 2D views raise no hover text). */
+  hoverWorld: boolean;
+  /** Receives the hover-text probe while mounted, and null after (training's pointer). */
+  onTooltipProbeChange?: (probe: TooltipProbe | null) => void;
   children: (
     onHoveredTileChange: (tile: Coordinate | null, screenPx: { x: number; y: number }) => void,
     leftClickType: 'yellow' | 'red',
@@ -964,9 +1021,11 @@ const ViewportEntityBridge: React.FC<{
   resolveGroundItemMenuItems,
   objTypeLoader: groundItemObjTypeLoader,
   onTakeGroundItem,
+  hoverWorld,
+  onTooltipProbeChange,
   children,
 }) => {
-  const { showTooltip, hideTooltip } = useTooltip();
+  const { showTooltip, hideTooltip, tooltipAt, tooltipShowing } = useTooltip();
   const [leftClickType, setLeftClickType] = useState<'yellow' | 'red'>('yellow');
 
   // Hover result memoization: prevents redundant React state updates when the mouse
@@ -980,41 +1039,30 @@ const ViewportEntityBridge: React.FC<{
   const lastHoverKeyRef = useRef<string>('none');
   const lastHoverScreenPxRef = useRef<{ x: number; y: number }>({ x: -1, y: -1 });
 
-  const handleHoveredTileChange = useCallback(
-    (tile: Coordinate | null, screenPx: { x: number; y: number }) => {
-      lastHoverScreenPxRef.current = screenPx;
-
-      const applyHoverResult = (
+  /**
+   * What hovering the world at `screenPx` (canvas-local) over `tile` means: the tooltip, the left
+   * click's colour and the hovered NPC, under a memo key. Reads only: applying it is the caller's.
+   */
+  const resolveHover = useCallback(
+    (tile: Coordinate | null, screenPx: { x: number; y: number }, shift: boolean): ViewportHover => {
+      const hover = (
         key: string,
-        tooltip: ReturnType<typeof buildNpcTooltip> | null,
+        tooltip: TooltipContent | null,
         clickType: 'red' | 'yellow',
         npcId: string | null,
-      ) => {
-        if (lastHoverKeyRef.current === key) return;
-        lastHoverKeyRef.current = key;
-        if (tooltip) {
-          showTooltip(tooltip);
-        } else {
-          hideTooltip();
-        }
-        setLeftClickType(clickType);
-        onHoveredNpcChange(npcId);
-      };
+      ): ViewportHover => ({ key, tooltip, clickType, npcId });
 
       if (screenPx.x < 0) {
-        applyHoverResult('none', null, 'yellow', null);
-        return;
+        return hover('none', null, 'yellow', null);
       }
 
-      if (getModifiers().shift) {
-        applyHoverResult('shift', null, 'yellow', null);
-        return;
+      if (shift) {
+        return hover('shift', null, 'yellow', null);
       }
 
       const ray = projection3D.screenToRay(screenPx);
       if (!ray) {
-        applyHoverResult('none', null, 'yellow', null);
-        return;
+        return hover('none', null, 'yellow', null);
       }
 
       // One pick for the whole handler: resolving a swap builds the same menu the click
@@ -1041,18 +1089,16 @@ const ViewportEntityBridge: React.FC<{
           customMenuSwaps,
         });
         if (swapped?.kind === 'walk') {
-          applyHoverResult('swap:walk', null, 'yellow', null);
-          return;
+          return hover('swap:walk', null, 'yellow', null);
         }
         if (swapped) {
           const { action, target, targetColor } = swapped.entry;
-          applyHoverResult(
+          return hover(
             `swap:${action}:${target ?? ''}:${targetColor ?? ''}`,
             buildMenuEntryTooltip(swapped.entry),
             'red',
             null,
           );
-          return;
         }
       }
 
@@ -1063,37 +1109,33 @@ const ViewportEntityBridge: React.FC<{
         const { picked, npcType } = resolved;
         if (!npcType) {
           // NPC hit but its type failed to load - still mark it as the hovered target.
-          applyHoverResult(`npc-no-tooltip:${picked.actorId}`, null, 'yellow', picked.actorId);
-          return;
+          return hover(`npc-no-tooltip:${picked.actorId}`, null, 'yellow', picked.actorId);
         }
         if (hasNpcClickAction(npcType)) {
           // In the memo key because it is part of the tooltip's content: recoloring a tag
           // while its NPC is hovered would otherwise leave the old color on screen.
           const highlightColor = entityContext.npcMenuColor?.(picked.npcTypeId, picked.actorId);
-          applyHoverResult(
+          return hover(
             `npc:${picked.actorId}:${picked.npcTypeId}:${highlightColor ?? ''}`,
             buildNpcTooltip(npcType, highlightColor),
             'red',
             picked.actorId,
           );
-          return;
         }
         // Owns ops but no supported action (e.g. a Talk-to NPC): it still heads the menu, so it
         // is not a red-X target and nothing behind it can be one either.
-        applyHoverResult(`npc-no-action:${picked.actorId}`, null, 'yellow', null);
-        return;
+        return hover(`npc-no-action:${picked.actorId}`, null, 'yellow', null);
       }
 
       const groundItemHits = entityContext.pickGroundItems?.(screenPx) ?? [];
       const nearestGroundItem = groundItemHits[0];
       if (nearestGroundItem) {
-        applyHoverResult(
+        return hover(
           `item:${nearestGroundItem.groundItemId}`,
           buildGroundItemTooltip(nearestGroundItem.itemId, entityContext.objTypeLoader ?? undefined),
           'red',
           null,
         );
-        return;
       }
 
       if (!isLobby) {
@@ -1103,28 +1145,70 @@ const ViewportEntityBridge: React.FC<{
           if (locType) {
             const tooltip = buildLocTooltip(locType);
             if (tooltip) {
-              applyHoverResult(`loc:${locType.id}`, tooltip, 'red', null);
-              return;
+              return hover(`loc:${locType.id}`, tooltip, 'red', null);
             }
           }
         }
       }
 
-      applyHoverResult('none', null, 'yellow', null);
+      return hover('none', null, 'yellow', null);
     },
     [
       entityContext,
       projection3D,
       isLobby,
-      showTooltip,
-      hideTooltip,
-      onHoveredNpcChange,
       customMenuSwaps,
       resolveGroundItemMenuItems,
       groundItemObjTypeLoader,
       onTakeGroundItem,
     ],
   );
+
+  const handleHoveredTileChange = useCallback(
+    (tile: Coordinate | null, screenPx: { x: number; y: number }) => {
+      lastHoverScreenPxRef.current = screenPx;
+      const { key, tooltip, clickType, npcId } = resolveHover(tile, screenPx, getModifiers().shift);
+      if (lastHoverKeyRef.current === key) return;
+      lastHoverKeyRef.current = key;
+      if (tooltip) {
+        showTooltip(tooltip);
+      } else {
+        hideTooltip();
+      }
+      setLeftClickType(clickType);
+      onHoveredNpcChange(npcId);
+    },
+    [resolveHover, showTooltip, hideTooltip, onHoveredNpcChange],
+  );
+
+  // The training pointer's hover text: what a mouse resting at a client point would show, read
+  // without moving one (no event, no hovered tile or NPC, no click colour). A tooltip-bound control
+  // answers for itself; the 3D world view answers as its hover does, Shift aside.
+  const resolveHoverRef = useRef(resolveHover);
+  resolveHoverRef.current = resolveHover;
+  const hoverWorldRef = useRef(hoverWorld);
+  hoverWorldRef.current = hoverWorld;
+  useEffect(() => {
+    if (!onTooltipProbeChange) return;
+    const textAt = (clientX: number, clientY: number) => {
+      const control = tooltipAt(clientX, clientY);
+      if (control !== null || !hoverWorldRef.current || typeof document.elementFromPoint !== 'function') {
+        return control;
+      }
+      const hit = document.elementFromPoint(clientX, clientY);
+      if (
+        !(hit instanceof HTMLCanvasElement) ||
+        hit.getAttribute(REPLAY_CLICK_OWNER_ATTRIBUTE) !== REPLAY_CLICK_OWNERS.world
+      ) {
+        return null;
+      }
+      const screenPx = toElementLocalPoint(hit, clientX, clientY);
+      const tile = projection3D.screenToTile(screenPx);
+      return resolveHoverRef.current(tile ? [tile.x, tile.y] : null, screenPx, false).tooltip;
+    };
+    onTooltipProbeChange({ textAt, showing: tooltipShowing });
+    return () => onTooltipProbeChange(null);
+  }, [onTooltipProbeChange, tooltipAt, tooltipShowing, projection3D]);
 
   // Shift makes the left click "Walk here", so the tooltip naming the entity under
   // the cursor is wrong for as long as it is held. Hover is otherwise only
@@ -1328,6 +1412,12 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     zukSetTimerPosition,
     onZukSetTimerPositionChange,
     eventOverrides,
+    sceneState,
+    ghostActor = null,
+    stepMarks = null,
+    playerSpeech = null,
+    onWorldToClientChange,
+    onTooltipProbeChange,
     replayPaused,
     replayCursorTrack,
     onReplayCursorClick,
@@ -1341,6 +1431,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     quickPrayerSetupRequest,
     quickPrayersActive,
     tileMarkers = [],
+    teachingTileMarkers = NO_TEACHING_MARKERS,
     showTileMarkers = true,
     npcHighlights = [],
     showNpcHighlights = true,
@@ -1397,6 +1488,28 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     cameraZoomIncrement = 25,
     showCameraDebug = false,
   } = { ...(simulationContext ?? {}), ...(settingsContext ?? {}), ...props } as GridProps;
+  // The world view: a training frame when one is shown, and the teaching tiles drawn with the player's.
+  const worldState = sceneState ?? simulationState;
+  // The scene's player wears the shown frame's gear; the HUD keeps the live config. Unchanged gear
+  // keeps its object, so stepping frames reloads no body.
+  const frameEquipment = sceneState?.playerEquipment;
+  const frameEquipmentRef = useRef(frameEquipment);
+  if (
+    frameEquipment === undefined ||
+    frameEquipmentRef.current === undefined ||
+    !equipmentEqual(frameEquipmentRef.current, frameEquipment)
+  ) {
+    frameEquipmentRef.current = frameEquipment;
+  }
+  const shownEquipment = frameEquipmentRef.current;
+  const scenePlayerConfig = useMemo(
+    () => (playerConfig && shownEquipment ? { ...playerConfig, equipment: shownEquipment } : playerConfig),
+    [playerConfig, shownEquipment],
+  );
+  const drawnMarkers = useMemo(
+    () => drawnTileMarkers(tileMarkers, teachingTileMarkers, showTileMarkers),
+    [tileMarkers, teachingTileMarkers, showTileMarkers],
+  );
   const containerRef = useRef<HTMLDivElement>(null);
   /** The scene's box, holding the viewport whose wheel is the camera zoom. */
   const sceneRef = useRef<HTMLDivElement>(null);
@@ -2801,6 +2914,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
           resolveGroundItemMenuItems={resolveGroundItemMenuItems}
           objTypeLoader={objTypeLoader}
           onTakeGroundItem={onTakeGroundItem}
+          hoverWorld={is3D}
+          onTooltipProbeChange={onTooltipProbeChange}
         >
           {(handleHoveredTileChange, leftClickType) => (
             <ViewportContextMenuBridge
@@ -2855,15 +2970,15 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                       // Deliberately unkeyed: the viewport, its canvas and the WebGL context
                       // live for the page and switch scenes in place (see RenderViewport3D).
                       <RenderViewport3D
-                        simulationState={simulationState}
+                        simulationState={worldState}
                         engine={engine}
                         eventOverrides={eventOverrides}
                         onTileClick={wrappedOnTileClick}
                         showCoordinates={showCoordinates}
                         tileGrid={tileGrid}
                         encounterDebugFlags={encounterDebugFlags}
-                        showTileMarkers={showTileMarkers}
-                        tileMarkers={tileMarkers}
+                        showTileMarkers={drawnMarkers.show}
+                        tileMarkers={drawnMarkers.markers}
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
@@ -2892,7 +3007,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         npcModelLoader={npcModelLoader}
                         playerModelLoader={playerModelLoader}
                         spotAnimModelLoader={spotAnimModelLoader}
-                        playerConfig={playerConfig}
+                        playerConfig={scenePlayerConfig}
                         animationSystem={animationSystem}
                         mapLocs={mapLocs}
                         encounterRequiresLocs={encounterRequiresLocs}
@@ -2928,6 +3043,10 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         zoomIncrement={cameraPluginEnabled ? cameraZoomIncrement : 25}
                         replayPaused={replayPaused}
                         replayTimelineKey={replayTimelineKey}
+                        ghostActor={ghostActor}
+                        stepMarks={stepMarks}
+                        playerSpeech={playerSpeech}
+                        onWorldToClientChange={onWorldToClientChange}
                         onRenderStatusChange={onRenderStatusChange}
                         onSceneReady={() => {
                           const heights = sceneBuilder.getTerrainHeights?.();
@@ -2944,15 +3063,15 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                     ) : (
                       <RenderViewport
                         key={`viewport-2d-${sceneBuilderLifecycleKey}`}
-                        simulationState={simulationState}
+                        simulationState={worldState}
                         engine={engine}
                         eventOverrides={eventOverrides}
                         onTileClick={wrappedOnTileClick}
                         sceneInputBlocked={sceneInputBlocked}
                         showCoordinates={showCoordinates}
                         encounterDebugFlags={encounterDebugFlags}
-                        showTileMarkers={showTileMarkers}
-                        tileMarkers={tileMarkers}
+                        showTileMarkers={drawnMarkers.show}
+                        tileMarkers={drawnMarkers.markers}
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
@@ -2988,6 +3107,10 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         replayPaused={replayPaused}
                         replayTimelineKey={replayTimelineKey}
                         replayIsReplaying={replayControls?.isReplaying ?? false}
+                        ghostActor={ghostActor}
+                        stepMarks={stepMarks}
+                        playerSpeech={playerSpeech}
+                        onWorldToClientChange={onWorldToClientChange}
                         onSceneReady={onSceneReady}
                       />
                     )}
@@ -3124,7 +3247,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                     {viewportMeasured && rendererType !== 'canvas2d' && (
                       <Minimap
                         ref={minimapRef}
-                        simulationState={simulationState}
+                        simulationState={worldState}
                         initialCameraYaw={projection3DRef.current.getCameraState().yaw}
                         mapLoader={mapLoader}
                         underlayLoader={underlayLoader}

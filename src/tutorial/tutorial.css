@@ -26,11 +26,14 @@
 }
 
 .osrs-tutorial-popover.driver-popover {
-  background: var(--color-bg-elevated) !important;
+  /* The Frame Rule (DESIGN.md): the body is the panel base; the title band and the footer are the
+   * frame's ground, and one lit edge runs along the top, as on every floating card. */
+  background: var(--color-bg-solid) !important;
   border: 1px solid var(--modal-card-border) !important;
+  border-top: 2px solid var(--chrome-cap-edge) !important;
   border-radius: var(--modal-radius) !important;
   color: var(--color-text-body) !important;
-  padding: 14px 18px !important;
+  padding: 0 16px !important;
   min-width: 300px !important;
   max-width: 420px !important;
   /* The card itself must NOT scroll. Any non-visible overflow here forces
@@ -59,50 +62,64 @@
   pointer-events: none;
 }
 
+/* The arrow takes the color of the band it leaves: the frame's ground beside the title or the
+ * footer, the body's beside the text. `side-left` is a popover left of its target, with the arrow on
+ * its right edge; `align-center` puts that arrow beside the body. */
 .osrs-tutorial-popover .driver-popover-arrow {
   border: 7px solid transparent !important;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)) !important;
 }
 .osrs-tutorial-popover .driver-popover-arrow-side-left {
-  border-left-color: var(--color-bg-elevated) !important;
+  border-left-color: var(--chrome-cap-bg) !important;
 }
 .osrs-tutorial-popover .driver-popover-arrow-side-right {
-  border-right-color: var(--color-bg-elevated) !important;
+  border-right-color: var(--chrome-cap-bg) !important;
+}
+.osrs-tutorial-popover .driver-popover-arrow-side-left.driver-popover-arrow-align-center {
+  border-left-color: var(--color-bg-solid) !important;
+}
+.osrs-tutorial-popover .driver-popover-arrow-side-right.driver-popover-arrow-align-center {
+  border-right-color: var(--color-bg-solid) !important;
 }
 .osrs-tutorial-popover .driver-popover-arrow-side-top {
-  border-top-color: var(--color-bg-elevated) !important;
+  border-top-color: var(--chrome-cap-bg) !important;
 }
 .osrs-tutorial-popover .driver-popover-arrow-side-bottom {
-  border-bottom-color: var(--color-bg-elevated) !important;
+  border-bottom-color: var(--chrome-cap-edge) !important;
 }
 
+/* Every size below is the pixel fonts' native 16px on a whole-pixel line (DESIGN.md, the Native Em
+ * Rule): steps come from the face, Bold 12 for the title and buttons, Plain 12 for sentences,
+ * Plain 11 for the small labels. Text on the card's own opaque fills carries no shadow. */
 .osrs-tutorial-popover .driver-popover-title {
   display: block !important;
   font-family: "RuneScape Bold 12", sans-serif !important;
-  font-size: 22px !important;
-  line-height: 1.15 !important;
-  color: var(--color-text-body) !important;
-  text-shadow: 1px 1px 0 #000 !important;
-  letter-spacing: 0.01em !important;
+  font-size: 16px !important;
+  line-height: 20px !important;
+  color: var(--color-heading) !important;
+  text-shadow: none !important;
+  letter-spacing: 0 !important;
   font-weight: normal !important;
-  background: none !important;
+  background: var(--chrome-cap-bg) !important;
   border: none !important;
-  margin: 0 28px 8px 0 !important;
-  padding: 0 !important;
+  border-bottom: 1px solid var(--color-border) !important;
+  /* The band reaches the card's edges; its right padding is the close X's 28px box and its 6px inset. */
+  margin: 0 -16px !important;
+  padding: 10px 40px 10px 16px !important;
 }
 
 .osrs-tutorial-popover .driver-popover-description {
   font-family: "RuneScape Plain 12", sans-serif !important;
-  font-size: 15px !important;
+  font-size: 16px !important;
+  line-height: 20px !important;
   color: var(--color-text-body) !important;
-  line-height: 1.4 !important;
-  text-shadow: 1px 1px 0 #000 !important;
+  text-shadow: none !important;
   /* The description scrolls, and a scrolling box gets its own compositing layer
    * that does NOT inherit the card's fill for opacity purposes. Repainting the
    * card's own color is a visual no-op that keeps this text subpixel. */
-  background: var(--color-bg-elevated) !important;
-  margin: 0 0 12px !important;
-  padding: 0 !important;
+  background: var(--color-bg-solid) !important;
+  margin: 0 !important;
+  padding: 12px 0 !important;
   max-height: min(60vh, 460px) !important;
   /* biome-ignore lint/suspicious/noDuplicateProperties: deliberate progressive-enhancement pair. Browsers without dvh keep the vh value; the cascade is the fallback mechanism. */
   max-height: min(60dvh, 460px) !important;
@@ -114,14 +131,28 @@
   color: var(--color-secondary) !important;
   font-family: "RuneScape Bold 12", sans-serif !important;
   font-weight: normal !important;
-  text-shadow: 1px 1px 0 #000 !important;
+  text-shadow: none !important;
+}
+
+/* The close X as a sentence shows it (a step that tells the player to press one). */
+.osrs-tutorial-popover .tutorial-inline-glyph {
+  display: inline-block;
+  vertical-align: -3px;
+  color: var(--color-secondary);
+  line-height: 0;
+}
+.osrs-tutorial-popover .tutorial-inline-glyph .launcher-icon {
+  display: block;
+  overflow: visible;
+  shape-rendering: crispEdges;
 }
 
 /* Mirror global .kbd from App.css — needed because Driver.js uses `all: unset` on elements */
 .osrs-tutorial-popover .kbd {
   display: inline-block !important;
-  padding: 2px 6px !important;
-  margin: 0 2px !important;
+  /* A 20px key in a 20px line: the negative block margin keeps a key from opening its line up. */
+  padding: 1px 5px !important;
+  margin: -2px 2px !important;
   font-family: "RuneScape Plain 11", sans-serif !important;
   /* 16px = native pixel grid of the TTF (unitsPerEm=16) — crisp key names. */
   font-size: 16px !important;
@@ -129,8 +160,7 @@
   background: var(--color-surface) !important;
   border: 1px solid var(--color-primary-structure) !important;
   border-radius: 2px !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
-  line-height: 1 !important;
+  line-height: 16px !important;
   vertical-align: baseline !important;
   white-space: nowrap !important;
 }
@@ -144,12 +174,11 @@
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  background: var(--color-surface) !important;
+  background: var(--chrome-cap-bg) !important;
   border-top: 1px solid var(--color-border) !important;
-  margin: 0 -18px -14px -18px !important;
-  padding: 10px 18px !important;
-  border-radius: 0 0 2px 2px !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+  margin: 0 -16px !important;
+  padding: 8px 16px !important;
+  border-radius: 0 0 var(--modal-radius) var(--modal-radius) !important;
   /* Positioning context for .tutorial-stepnav-panel: the footer's padding box
    * is exactly the card's full width, which is what lets the panel open as a
    * flush drawer instead of a narrow menu hanging off the chip. */
@@ -166,13 +195,13 @@
 
 .osrs-tutorial-popover .driver-popover-progress-text {
   font-family: "RuneScape Bold 12", sans-serif !important;
-  font-size: 13px !important;
+  font-size: 16px !important;
   color: var(--color-secondary) !important;
   background: var(--color-surface-inset) !important;
-  padding: 4px 8px !important;
+  padding: 5px 8px !important;
   border-radius: 2px !important;
   border: 1px solid var(--color-border) !important;
-  line-height: 1 !important;
+  line-height: 16px !important;
 }
 
 /* Step-nav classes are built as plain DOM by stepNavPanel.ts and injected into
@@ -199,11 +228,13 @@
 .osrs-tutorial-popover .tutorial-stepnav-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 9px 7px 11px;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 5px 8px 5px 10px;
   font-family: "RuneScape Bold 12", sans-serif !important;
-  font-size: 14px;
-  line-height: 1;
+  font-size: 16px;
+  line-height: 16px;
   text-shadow: 1px 1px 0 #000;
   color: var(--color-secondary);
   background: var(--color-surface);
@@ -213,8 +244,7 @@
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
-    color 0.15s ease,
-    transform 0.1s ease;
+    color 0.15s ease;
 }
 
 .osrs-tutorial-popover .tutorial-stepnav-trigger:hover {
@@ -225,8 +255,6 @@
 
 .osrs-tutorial-popover .tutorial-stepnav-trigger:active {
   background: var(--color-surface-inset);
-  transform: translateY(1px);
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.4);
 }
 
 /* Open is the one persistent state on this control, so it is the only one that
@@ -290,10 +318,10 @@
   bottom: 100%;
   left: 0;
   right: 0;
-  /* Above .driver-popover-close-btn's z-index: 10, or the card's × paints
+  /* Above .driver-popover-close-btn's z-index: 10, or the card's close X paints
    * through the middle of the open list. */
   z-index: 12;
-  background: var(--color-bg-elevated);
+  background: var(--color-bg-solid);
   border: 1px solid var(--modal-card-border);
   border-bottom: none;
   border-radius: var(--modal-radius) var(--modal-radius) 0 0;
@@ -337,14 +365,15 @@
   justify-content: space-between;
   gap: 12px;
   margin: 0;
-  padding: 9px 16px;
-  font-family: "RuneScape Bold 12", sans-serif !important;
-  font-size: 11px;
+  padding: 8px 16px;
+  font-family: "RuneScape Plain 11", sans-serif !important;
+  font-size: 16px;
+  line-height: 16px;
   letter-spacing: 1px;
   text-transform: uppercase;
   text-align: left;
   color: var(--color-secondary);
-  background: var(--color-surface);
+  background: var(--chrome-cap-bg);
   border-bottom: 1px solid var(--color-border);
   border-radius: var(--modal-radius) var(--modal-radius) 0 0;
 }
@@ -387,7 +416,7 @@
   );
   overflow: hidden auto;
   overscroll-behavior: contain;
-  background: var(--color-bg-elevated);
+  background: var(--color-bg-solid);
   /* A non-`auto` scrollbar-color is what forces Chrome off its overlay
    * scrollbar (invisible until you already scroll, which is the one moment the
    * affordance is not needed) and onto a classic one that reserves width. The
@@ -410,8 +439,8 @@
   box-sizing: border-box;
   padding: 6px 16px;
   font-family: "RuneScape Plain 12", sans-serif !important;
-  font-size: 13px;
-  line-height: 1.3;
+  font-size: 16px;
+  line-height: 20px;
   text-align: left;
   /* Cancels driver.css's white light-theme halo. */
   text-shadow: none;
@@ -440,7 +469,7 @@
 .osrs-tutorial-popover .tutorial-stepnav-item.active .tutorial-stepnav-item-btn,
 .osrs-tutorial-popover .tutorial-stepnav-item.active .tutorial-stepnav-item-btn:hover {
   color: var(--color-text-body);
-  background: color-mix(in srgb, var(--color-secondary) 8%, var(--color-bg-elevated));
+  background: var(--primary-dim);
 }
 
 .osrs-tutorial-popover .tutorial-stepnav-marker {
@@ -451,8 +480,8 @@
   height: 22px;
   box-sizing: border-box;
   font-family: "RuneScape Bold 12", sans-serif !important;
-  font-size: 12px;
-  line-height: 1;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-text-muted);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -494,10 +523,9 @@
 }
 
 .osrs-tutorial-popover .tutorial-stepnav-tag {
-  font-family: "RuneScape Bold 12", sans-serif !important;
-  font-size: 11px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-family: "RuneScape Plain 11", sans-serif !important;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-secondary);
 }
 
@@ -514,23 +542,26 @@
 
 .osrs-tutorial-popover .driver-popover-navigation-btns {
   display: flex !important;
-  gap: 10px !important;
+  gap: 8px !important;
   align-items: center !important;
 }
 
+/* Back and Next take the shared button recipes (ui/OsrsButton.css) at the launcher buttons' 28px:
+ * Back the default, Next the primary. Driver owns these elements, so the recipe is restated. */
 .osrs-tutorial-popover .driver-popover-prev-btn,
 .osrs-tutorial-popover .driver-popover-next-btn {
+  box-sizing: border-box !important;
   font-family: "RuneScape Bold 12", sans-serif !important;
-  font-size: 14px !important;
-  text-shadow: 1px 1px 0 #000 !important;
+  font-size: 16px !important;
+  line-height: 16px !important;
   cursor: pointer !important;
   transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease !important;
+    background 90ms,
+    border-color 90ms,
+    color 90ms !important;
   border-radius: 2px !important;
-  padding: 7px 14px !important;
-  line-height: 1 !important;
+  min-height: 28px !important;
+  padding: 5px 12px !important;
   height: auto !important;
   display: inline-flex !important;
   align-items: center !important;
@@ -541,89 +572,106 @@
   background: var(--color-surface) !important;
   border: 1px solid var(--color-border) !important;
   color: var(--color-secondary) !important;
+  text-shadow: 1px 1px 0 #000 !important;
 }
 .osrs-tutorial-popover .driver-popover-prev-btn:hover {
   background: var(--color-surface-hover) !important;
   border-color: var(--color-primary-structure) !important;
-  color: var(--color-text-body) !important;
+  color: var(--color-accent-text) !important;
 }
 .osrs-tutorial-popover .driver-popover-prev-btn:active {
   background: var(--color-surface-inset) !important;
-  transform: translateY(1px) !important;
 }
 
 .osrs-tutorial-popover .driver-popover-next-btn {
-  background: color-mix(in srgb, var(--color-primary) 6%, transparent) !important;
-  border: 1px solid var(--color-secondary) !important;
-  color: var(--color-accent-text) !important;
-  min-width: 80px !important;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-accent-text) 4%, transparent) !important;
+  background: color-mix(in srgb, var(--color-secondary) 8%, var(--color-bg-elevated)) !important;
+  border: 1px solid color-mix(in srgb, var(--color-secondary) 52%, var(--color-primary-structure)) !important;
+  border-top-color: color-mix(in srgb, var(--color-secondary) 85%, var(--color-primary-structure)) !important;
+  border-bottom-color: var(--color-primary-structure) !important;
+  color: var(--color-heading) !important;
+  text-shadow: none !important;
+  min-width: 72px !important;
 }
 .osrs-tutorial-popover .driver-popover-next-btn:hover {
-  background: var(--color-surface-hover) !important;
-  border-color: var(--color-primary) !important;
-  color: var(--color-primary-hover) !important;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-accent-text) 6%, transparent) !important;
+  background: color-mix(in srgb, var(--color-secondary) 18%, var(--color-bg-elevated)) !important;
+  border-color: var(--color-secondary) !important;
+  color: var(--color-heading) !important;
 }
 .osrs-tutorial-popover .driver-popover-next-btn:active {
   background: var(--color-surface-inset) !important;
-  transform: translateY(1px) !important;
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.4) !important;
+  border-color: var(--color-primary-structure) !important;
 }
 
+/* Off: the disabled ink on no fill, never `opacity`, which would cost the label its LCD
+ * antialiasing. Dim, not muted: beside a live Back it has to read as off at a glance. */
 .osrs-tutorial-popover .driver-popover-btn-disabled,
 .osrs-tutorial-popover .driver-popover-btn-disabled:hover,
 .osrs-tutorial-popover .driver-popover-btn-disabled:active {
-  background: var(--color-surface) !important;
+  background: transparent !important;
   border-color: var(--color-border) !important;
   color: var(--color-text-dim) !important;
+  text-shadow: none !important;
   cursor: not-allowed !important;
   box-shadow: none !important;
-  transform: none !important;
-  opacity: 0.5 !important;
+  opacity: 1 !important;
 }
 
+/* The shared close X (ui/CloseButton): SpotlightRunner gives Driver's button the `close-button`
+ * class and the glyph. Driver's own rule resets and positions the element, so the box is restated
+ * here: 28px, centered in the title band, 44px in the Mobile layout (CloseButton.css's minimum). */
 .osrs-tutorial-popover .driver-popover-close-btn {
-  color: var(--color-text-muted) !important;
-  font-family: "RuneScape Bold 12", sans-serif !important;
-  font-size: 24px !important;
-  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
   position: absolute !important;
   top: 6px !important;
   right: 6px !important;
   z-index: 10 !important;
-  padding: 4px 8px !important;
-  line-height: 1 !important;
-  text-shadow: 1px 1px 0 #000 !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  color: var(--color-secondary) !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  text-shadow: none !important;
+  cursor: pointer !important;
   transition: color 0.15s ease !important;
-  width: auto !important;
-  height: auto !important;
   background: transparent !important;
   border: none !important;
+}
+/* Driver focuses the popover's first control and darkens whatever has focus: focus keeps the resting
+ * ink (no focus styling, DESIGN.md), and only the pointer lights the glyph. */
+.osrs-tutorial-popover .driver-popover-close-btn:focus {
+  color: var(--color-secondary) !important;
+  opacity: 1 !important;
 }
 .osrs-tutorial-popover .driver-popover-close-btn:hover {
   color: var(--color-text-body) !important;
   opacity: 1 !important;
 }
-.osrs-tutorial-popover .driver-popover-close-btn:active {
-  transform: translateY(1px) !important;
+.osrs-tutorial-popover .driver-popover-close-btn .launcher-icon {
+  display: block;
+  flex: none;
+  overflow: visible;
+  shape-rendering: crispEdges;
 }
 
+/* What a step is waiting for, on the raised surface: the thing to act on. */
 .osrs-tutorial-popover .tutorial-action-indicator {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   font:
-    normal 14px / 1.5 "RuneScape Bold 12",
+    normal 16px / 20px "RuneScape Bold 12",
     sans-serif !important;
-  text-shadow: 1px 1px 0 #000 !important;
-  margin: 10px -18px 0 -18px;
-  padding: 10px 18px;
-  /* Opaque, not rgba(): a translucent fill behind text is an LCD-AA veto, and
-   * this strip carries the step's instruction. Same color it resolved to over
-   * the card, so it is a visual no-op. */
-  background: color-mix(in srgb, #000 25%, var(--color-bg-elevated));
+  text-shadow: none !important;
+  margin: 0 -16px;
+  padding: 8px 16px;
+  /* Opaque: a translucent fill behind text is an LCD-AA veto, and this strip carries the step's
+   * instruction. */
+  background: var(--color-bg-elevated);
   border-top: 1px solid var(--color-border);
 }
 
@@ -637,21 +685,23 @@
 
 .osrs-tutorial-popover .tutorial-action-indicator.completed {
   color: var(--color-success);
-  background: color-mix(in srgb, var(--color-success) 14%, color-mix(in srgb, #000 25%, var(--color-bg-elevated)));
+  background: color-mix(in srgb, var(--color-success) 10%, var(--color-bg-elevated));
 }
 
+/* The app's text-action recipe: the line's small face, underlined. */
 .osrs-tutorial-popover .tutorial-skip-action {
   flex: none;
   margin: 0;
   padding: 0;
-  font-family: "RuneScape Plain 12", sans-serif !important;
-  font-size: 13px;
+  font-family: "RuneScape Plain 11", sans-serif !important;
+  font-size: 16px;
   line-height: inherit;
-  color: var(--color-text-dim);
+  color: var(--color-text-muted);
   background: none;
   border: none;
   cursor: pointer;
   text-decoration: underline;
+  text-underline-offset: 3px;
   transition: color 0.15s ease;
 }
 
@@ -685,23 +735,39 @@
   .osrs-tutorial-popover.driver-popover {
     min-width: 280px !important;
     max-width: 92vw !important;
-    padding: 12px 16px !important;
-  }
-  .osrs-tutorial-popover .driver-popover-title {
-    font-size: 18px !important;
-  }
-  .osrs-tutorial-popover .driver-popover-description {
-    font-size: 14px !important;
-  }
-  .osrs-tutorial-popover .driver-popover-footer {
-    margin: 0 -16px -12px -16px !important;
-    padding: 10px 16px !important;
   }
   .osrs-tutorial-popover .tutorial-stepnav-list {
     max-height: 46vh;
     /* biome-ignore lint/suspicious/noDuplicateProperties: deliberate progressive-enhancement pair. Browsers without dvh keep the vh value; the cascade is the fallback mechanism. */
     max-height: 46dvh;
   }
+}
+
+/* The Mobile layout: every control a thumb's size. Type keeps its native size. The close X's 44px
+ * comes from CloseButton.css; it sits in the corner of a title band grown to match. */
+:root[data-mobile-ui] .osrs-tutorial-popover .driver-popover-title {
+  padding-block: 12px !important;
+  padding-right: 48px !important;
+}
+:root[data-mobile-ui] .osrs-tutorial-popover .driver-popover-close-btn {
+  top: 0 !important;
+  right: 0 !important;
+}
+:root[data-mobile-ui] .osrs-tutorial-popover .driver-popover-prev-btn,
+:root[data-mobile-ui] .osrs-tutorial-popover .driver-popover-next-btn,
+:root[data-mobile-ui] .osrs-tutorial-popover .tutorial-stepnav-trigger {
+  min-height: 44px !important;
+}
+:root[data-mobile-ui] .osrs-tutorial-popover .tutorial-stepnav-list {
+  --stepnav-row: 44px;
+}
+:root[data-mobile-ui] .osrs-tutorial-popover .tutorial-stepnav-item-btn {
+  min-height: 44px;
+}
+:root[data-mobile-ui] .osrs-tutorial-popover .tutorial-skip-action {
+  /* A taller target without moving the line: padding, taken back by the margin. */
+  margin: -12px -8px;
+  padding: 12px 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

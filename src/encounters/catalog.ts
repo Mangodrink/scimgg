@@ -74,7 +74,8 @@ export const LEGACY_DUKE_KIND = 'duke_practice';
 export const VARDORVIS_KIND = 'vardorvis';
 
 export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
-  { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 1 },
+  // 2: the `set-opening-style` command (a recorded encounter command) was removed. 1 plays back only.
+  { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 2 },
   // 3: six statues (Vardorvis added), respaced, so the blocked tiles around them moved. 1 and 2 play
   // back only.
   { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 3 },

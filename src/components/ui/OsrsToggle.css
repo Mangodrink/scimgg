@@ -29,6 +29,13 @@
     background-color 0.15s ease;
 }
 
+/* The thumb's insets below assume a content-box track. Say so, and with the button's class so it
+   outranks a host that sets border-box on all its descendants (the training rail does): otherwise
+   the track shrinks by its border and the thumb sits off center and against the right edge. */
+.osrs-toggle .osrs-toggle__track {
+  box-sizing: content-box;
+}
+
 .osrs-toggle--default .osrs-toggle__track {
   width: 28px;
   height: 14px;

@@ -141,30 +141,18 @@
   text-decoration: underline;
 }
 
-/* An 18px glyph box with a 32px hit area: padding, and a matching negative margin so the row
-   lays out as before (the action's pattern). The area stays inside the toast's own padding. */
+/* The shared close X (ui/CloseButton). Its 28px box (44px in the Mobile layout) lays out as an
+   18px one: the negative margin takes the rest back, with a 2px pull into the toast's right
+   padding, so the row keeps its height. */
 .zoom-hint-toast__close {
-  flex: 0 0 auto;
-  box-sizing: content-box;
-  width: 18px;
-  height: 18px;
-  margin: -7px -9px -7px -7px;
-  padding: 7px;
-
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-
-  color: var(--color-text-muted);
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 16px;
-  line-height: 18px;
-  text-align: center;
-  transition: color 0.15s ease;
+  /* Not on the row's text baseline: the glyph has none. From the top, 2px down, it centers on the
+     message's first line. */
+  align-self: flex-start;
+  margin: -3px -7px -7px -5px;
 }
 
-.zoom-hint-toast__close:hover {
-  color: var(--color-secondary);
+:root[data-mobile-ui] .zoom-hint-toast__close {
+  margin: -11px -15px -15px -13px;
 }
 
 .zoom-hint-toast--enter {

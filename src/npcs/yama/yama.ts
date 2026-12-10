@@ -45,6 +45,13 @@ export type YamaActorState = {
 export type YamaAttackMechanics = {
   readonly meleeEnabled: boolean;
   readonly rangedMagicEnabled: boolean;
+  /**
+   * A practice option, off unless the run asks for it: a beat he would spend on a Shadow Crash
+   * (`snap`) queues the alternating magic or ranged attack like any other beat, for a player out of
+   * melee range. The encounter sets it only while Shadow Crash itself is off, so the beat never
+   * brings both. Not game behavior: in the game those beats are Shadow Crash.
+   */
+  readonly attackOnShadowCrashBeats?: boolean;
 };
 
 export type YamaDefinitionConfig = {
@@ -130,7 +137,10 @@ export const yamaDefinition = createNpcDefinition<YamaActorState, YamaDefinition
     if (mechanics.meleeEnabled && isPlayerInMeleeRange(actor, context.world)) {
       actor.state.queuedAttack = { style: 'melee', attackKind: 'melee_crush' };
       actor.state.didPlanMelee = true;
-    } else if (mechanics.rangedMagicEnabled && beatInfo.fireballBeatKind !== 'snap') {
+    } else if (
+      mechanics.rangedMagicEnabled &&
+      (beatInfo.fireballBeatKind !== 'snap' || mechanics.attackOnShadowCrashBeats === true)
+    ) {
       queueAlternatingAttack(actor.state);
     }
     return [];
@@ -193,13 +203,6 @@ export function getYamaState(actor: NpcActor): YamaActorState | null {
   return yamaDefinition.getState(actor);
 }
 
-export function setYamaOpeningStyle(actor: NpcActor, style: 'magic' | 'range'): void {
-  const state = yamaDefinition.getState(actor);
-  if (!state) return;
-  state.openingStyle = style;
-  state.alternatingAttackCount = 0;
-}
-
 export function markYamaFireballAttack(actor: NpcActor, tick: number): void {
   const state = yamaDefinition.getState(actor);
   if (!state) return;
@@ -218,14 +221,22 @@ export function resetYamaAttackState(actor: NpcActor): void {
   state.alternatingAttackCount = 0;
 }
 
+/**
+ * Whether a player on `tile` touches Yama's footprint while he stands on `yamaPosition` (his
+ * south-west tile): the reach he swings in.
+ */
+export function isTileInYamaMeleeRange(
+  tile: readonly [number, number],
+  yamaPosition: readonly [number, number],
+): boolean {
+  return chebyshevDistanceToRect(tile[0], tile[1], yamaPosition[0], yamaPosition[1], YAMA_SIZE) <= 1;
+}
+
 /** Yama swings at a player touching his footprint. P3 autos have no line-of-sight gate. */
 function isPlayerInMeleeRange(actor: NpcActor, world: Readonly<WorldState>): boolean {
   const player = world.getPlayer();
   if (!player) return false;
-  return (
-    chebyshevDistanceToRect(player.position[0], player.position[1], actor.position[0], actor.position[1], YAMA_SIZE) <=
-    1
-  );
+  return isTileInYamaMeleeRange([player.position[0], player.position[1]], [actor.position[0], actor.position[1]]);
 }
 
 function queueAlternatingAttack(state: YamaActorState): void {

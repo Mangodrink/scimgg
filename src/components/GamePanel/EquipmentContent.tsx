@@ -659,6 +659,7 @@ const EquipmentSlot: React.FC<React.HTMLAttributes<HTMLDivElement> & { spec: Equ
   return (
     <div
       data-testid={`equipment-slot-${spec.slotName}`}
+      data-equipment-slot={spec.slotName}
       {...htmlProps}
       style={{
         position: 'absolute',

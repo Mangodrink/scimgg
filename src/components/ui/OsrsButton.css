@@ -83,7 +83,9 @@
 
 .osrs-btn--small {
   padding: 2px 6px;
-  font-size: 11px;
+  font-size: 16px;
+  line-height: 16px;
+  font-family: "RuneScape Plain 11", sans-serif;
 }
 
 /* The border carries the warning at rest, not just the text color: with the shared
@@ -92,7 +94,7 @@
    than full --color-error so hover still escalates. */
 .osrs-btn--danger {
   padding: 8px 16px;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--color-error);
   border-color: color-mix(in srgb, var(--color-error) 35%, var(--color-border));
 }

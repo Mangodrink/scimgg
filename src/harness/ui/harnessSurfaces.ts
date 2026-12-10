@@ -15,7 +15,7 @@ import type { GpuDetectionResult } from '../../util/gpuDetection';
  * - `transient`: shown for a moment only (the countdown), so a list does not check it is still up.
  * - `terminal`: a terminal dialog, opened as its terminal fixture (`showOutcome`, `?outcome=`).
  *   A list holds at most one, and none beside a surface that `hidesTerminal`.
- * - `hidesTerminal`: it hides or replaces a terminal dialog (a replay, a lesson, a fresh entry into
+ * - `hidesTerminal`: it hides or replaces a terminal dialog (a replay, a tour, a fresh entry into
  *   the fight), so it is never listed with one.
  */
 export interface HarnessSurfaceEntry {
@@ -66,19 +66,16 @@ export const HARNESS_SURFACES = {
   'encounter-panel': { kind: 'live', find: css('.encounter-panel-overlay'), arg: 'encounter kind' },
   modifiers: { kind: 'live', find: css('.modifiers-modal-overlay') },
   'quick-search': { kind: 'live', find: css('.quick-search-overlay') },
-  training: { kind: 'live', find: css('.tutorial-picker-backdrop') },
+  training: {
+    kind: 'live',
+    find: css('[data-training-menu]'),
+    arg: '[panel|centred][:confirm:<Tech id>] or panel:preview:<Tech id>',
+  },
   shortcuts: { kind: 'live', find: css('.shortcuts-modal-overlay') },
   credits: { kind: 'live', find: css('.credits-modal-overlay') },
   'cache-explorer': { kind: 'live', find: css('.cache-explorer-overlay') },
 
-  // Training: a lesson's overlay, and a spotlight tour.
-  tutorial: {
-    kind: 'live',
-    find: css('.tutorial-overlay'),
-    conflicts: ['tour'],
-    arg: 'tutorial id',
-    hidesTerminal: true,
-  },
+  // Training: a spotlight tour.
   tour: { kind: 'live', find: css('.osrs-tutorial-popover'), arg: 'tutorial id', hidesTerminal: true },
 
   // Arrival: the encounter's entry.

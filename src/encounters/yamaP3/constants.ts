@@ -83,6 +83,12 @@ export function getCycleLength(pattern: ResolvedYamaAttackPattern): number {
 
 export const FIREBALL_SET_OFFSETS = [0, 3, 6];
 export const FIREBALL_SET_DURATION = 5;
+/**
+ * Ticks after a set is aimed (its start tick) that its fireballs land, and that they explode: the
+ * ticks `getFireballFallProgress` puts the set in its `impact` and `explosion` phase.
+ */
+export const FIREBALL_IMPACT_OFFSET = 3;
+export const FIREBALL_EXPLOSION_OFFSET = 4;
 
 /**
  * Which side of a duo the fight throws its Shadow Crash lines for. Both partners get their own

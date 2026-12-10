@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { baseEncounterKind, REGISTERED_CATALOG_KINDS } from '../../encounters/catalog';
 import { type RuneLiteGroundMarkerPoint, tileMarkerKey } from '../../types/tileMarkers';
 import { exportRuneLiteMarkers, importRuneLiteMarkers } from '../../util/tilePackIO';
-import { getAllPresets, getListedPresetsForEncounter, getPresetById, getPresetsForEncounter } from '../tilePackPresets';
+import { getAllPresets, getPresetById, getPresetsForEncounter } from '../tilePackPresets';
 
 // The checks every pack must pass; a new pack needs no test of its own to be covered here.
 describe('tile pack catalog', () => {
@@ -76,7 +76,7 @@ describe('Zuk tile-marker preset', () => {
 
 describe('Duke tile-marker preset', () => {
   it('offers the supplied route as an opt-in pack with RuneLite-compatible markers', () => {
-    const preset = getListedPresetsForEncounter('duke').find(({ id }) => id === 'duke_tiles');
+    const preset = getPresetsForEncounter('duke').find(({ id }) => id === 'duke_tiles');
     expect(preset).toBeDefined();
     expect(preset?.defaultActive).toBeFalsy();
 
@@ -151,7 +151,7 @@ describe('Colosseum tile-marker preset', () => {
 
 describe('Gnomonofly tile pack', () => {
   it('lists the solo method with its numbered cycle and orb tiles', () => {
-    const preset = getListedPresetsForEncounter('yama_p3').find(({ id }) => id === 'yama_p3_gnomonofly');
+    const preset = getPresetsForEncounter('yama_p3').find(({ id }) => id === 'yama_p3_gnomonofly');
     expect(preset).toBeDefined();
     if (!preset) return;
 

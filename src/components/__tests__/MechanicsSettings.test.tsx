@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MechanicsToggleContext, MechanicsToggleInfo } from '../../core/encounters/types';
+import type { DebugActionInfo, MechanicsToggleContext, MechanicsToggleInfo } from '../../core/encounters/types';
 import { buildYamaControls } from '../../encounters/yamaP3/controls';
 import { buildZukControls } from '../../encounters/zuk/controls';
 import { loadUnifiedKeybindStore } from '../../hooks/keybindStore';
@@ -984,6 +984,38 @@ describe('MechanicsSettings practice variant', () => {
       />,
     );
     expect(titlesOf(view.container)).toEqual(['Practice aids']);
+  });
+
+  it('names in the Options summary only what Options holds', () => {
+    const summaryOf = (mechanicsToggles: MechanicsToggleInfo[], debugActions: DebugActionInfo[] = []) => {
+      const view = render(
+        <MechanicsSettings
+          variant="practice"
+          optionsExpanded={false}
+          onOptionsExpandedChange={vi.fn()}
+          config={{} as MechanicsConfig}
+          onConfigChange={vi.fn()}
+          mechanicsToggles={mechanicsToggles}
+          debugActions={debugActions}
+          onExecuteEncounterCommand={vi.fn()}
+        />,
+      );
+      const summary = view.getByRole('button', { name: /^Options/ }).querySelector('span')?.textContent;
+      view.unmount();
+      return summary;
+    };
+    const aid: MechanicsToggleInfo = { key: 'infiniteHealth', label: 'Infinite Health', group: 'aid' };
+    const mechanic: MechanicsToggleInfo = { key: 'fireballs', label: 'Fireballs' };
+    const sectioned: MechanicsToggleInfo = { key: 'zukAttacks', label: 'Zuk Attacks', section: 'TzKal-Zuk' };
+    // A fight with no mechanic switches (Duke, Vardorvis, the lobby) promises no mechanics.
+    expect(summaryOf([aid])).toBe('Practice aids');
+    expect(summaryOf([mechanic])).toBe('Mechanics');
+    expect(summaryOf([mechanic, aid])).toBe('Mechanics & aids');
+    expect(summaryOf([sectioned, aid])).toBe('TzKal-Zuk & aids');
+    expect(summaryOf([sectioned, mechanic, aid])).toBe('TzKal-Zuk, mechanics & aids');
+    expect(summaryOf([mechanic, aid], [{ command: { encounter: 'zuk', type: 'spawn-jad' }, label: 'Show Jad' }])).toBe(
+      'Mechanics, aids & actions',
+    );
   });
 
   it('lists practice actions ahead of inspection ones under Actions', () => {

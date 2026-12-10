@@ -574,6 +574,7 @@ export const SpellbookContent: React.FC<SpellbookContentProps> = ({
                 key={slot.icon}
                 type="button"
                 data-spell={slot.icon}
+                data-spell-name={slot.label}
                 onMouseDown={(e) => {
                   contextMenuProps.onMouseDown(e);
                   if (e.button === 0) {

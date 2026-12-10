@@ -216,8 +216,9 @@ input[type="number"] {
 
 .lobby-alpha-value {
   color: var(--color-secondary);
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 12px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   min-width: 36px;
   text-align: right;
 }
@@ -381,7 +382,7 @@ input[type="number"] {
   .app-container:not(.has-fixed-layout) .sidebar-nav .controls-toggle-open {
     /* Compact touch target — still reaches the 44px minimum on iOS thanks to padding. */
     padding: 10px 12px;
-    font-size: 13px;
+    font-size: 16px;
     min-width: 64px;
   }
 }

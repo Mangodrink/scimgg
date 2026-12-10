@@ -22,6 +22,14 @@ export interface MechanicsConfig {
   fireballs?: boolean;
   yamaMageRange?: boolean;
   yamaMelee?: boolean;
+  /**
+   * A practice option, not game behavior, and not a Practice control: with Shadow Crash off
+   * (`fireballs`), Yama also uses his standard magic or ranged attack on the beats he would spend
+   * on a Shadow Crash, so a player out of melee range is attacked on every beat with no gaps. Unset,
+   * those beats bring nothing when Shadow Crash is off, as they always have. The melee training
+   * lesson sets it (maintainer ruling; `docs/encounters/yama-facts-spec.md`, Melee swings).
+   */
+  yamaAttackOnShadowCrashBeats?: boolean;
   voidFlares?: boolean;
   /** Presentation only: the renderer reads it, the engine never does. */
   yamaStartGlyphs?: boolean;
@@ -84,6 +92,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'fireballs',
   'yamaMageRange',
   'yamaMelee',
+  'yamaAttackOnShadowCrashBeats',
   'voidFlares',
   'infiniteStamina',
   'infiniteHealth',

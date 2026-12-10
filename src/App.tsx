@@ -50,8 +50,9 @@ import { PanelSnapRegistryProvider, usePanelSnapRegistry } from './components/sn
 import { TickTimingOverlay } from './components/TickTimingOverlay';
 import { HotkeyCustomizationProvider } from './components/TouchControls';
 import { TransitionOverlay } from './components/TransitionOverlay';
-import { TutorialPickerModal } from './components/TutorialPickerModal';
+import { TRAINING_PANEL_WIDTH_PX, TutorialPickerModal } from './components/TutorialPickerModal';
 import { resolveTerminalDialog } from './components/terminalDialog';
+import { trainingCourseForEncounterKind } from './components/trainingCourses';
 import { isMobileUi, useMobileUiRoot } from './components/ui/mobileSheet';
 import { VictoryModal } from './components/VictoryModal';
 import { ViewportSizeWarning } from './components/ViewportSizeWarning';
@@ -75,11 +76,11 @@ import {
   resolveReplaySafeAreaInsets,
   resolveReplayZukSetTimerPosition,
 } from './core/replayPresentation';
+import { TickProgressStore } from './core/tickProgressStore';
 import { encounterPluginOptions, isEncounterPluginShown } from './data/encounterPlugins';
 import { exportInventorySetup } from './data/inventorySetupIO';
 import { getLinePresetsForEncounter } from './data/linePackPresets';
-import { EQUIPMENT_PRESETS } from './data/playerPresets';
-import { getListedPresetsForEncounter, getPresetsForEncounter } from './data/tilePackPresets';
+import { getPresetsForEncounter } from './data/tilePackPresets';
 import { canonicalEncounterKind } from './encounters/catalog';
 import { INFERNO_KIND } from './encounters/inferno/constants';
 import { infernoSetupQuery } from './encounters/inferno/setupLink';
@@ -88,6 +89,7 @@ import { EncounterRunPrompt, encounterModifierPresentation } from './encounters/
 import { encounterRegistry } from './encounters/registry';
 import { composeRouteQuery, encounterRouteMechanics, hasEncounterRouteQuery } from './encounters/routeQuery';
 import type { DevHarnessBoot, DevHarnessSource } from './harness/devHarnessTypes';
+import { GUIDED_PAUSE_SPEECH } from './hooks/trainingSpeech';
 import { useAntiDrag } from './hooks/useAntiDrag';
 import { useAudioManager, useEventAudioScope } from './hooks/useAudioManager';
 import { useAutoOverlayScales } from './hooks/useAutoOverlayScale';
@@ -122,6 +124,7 @@ import { useSimulationWiring } from './hooks/useSimulationWiring';
 import { useTileIndicators } from './hooks/useTileIndicators';
 import { useTileMarkerClipboard } from './hooks/useTileMarkerClipboard';
 import { useTileMarkers } from './hooks/useTileMarkers';
+import { lessonPlaceMarkers, useTraining } from './hooks/useTraining';
 import { useViewportInteraction } from './hooks/useViewportInteraction';
 import { useWorkspaceDockLayout } from './hooks/useWorkspaceDockLayout';
 import { useXpDropSettings } from './hooks/useXpDropSettings';
@@ -133,31 +136,32 @@ import { fixedFrameSizeAtScale, placeFixedFrame, type Rect } from './layout/osrs
 import { overlaySpacesForLayout } from './layout/overlayScale';
 import { fitReplayWorkspace, recordedWorkspace, resolveViewportSizeWarning } from './layout/replayWorkspaceLayout';
 import type { RenderStatus } from './render/core/renderer';
+import type { StepMarksInput } from './render/ghost/stepMarksInput';
 import { getLobbyEffectDefaults } from './render/scene/lobbyEffectConfig';
 import { capturePanelLayout } from './replay/capturePanelLayout';
 import { projectReplayOverlays, projectReplayPresentation } from './replay/replayCapture';
 import { preloadUiAssets } from './services/AssetPreloader';
 import { KEYBOARD_SHORTCUTS_REFERENCE_ID } from './settingsSearch/ids';
-import { TutorialOverlay } from './tutorial/components/TutorialOverlay';
-import { getCourseForEncounterKind, getTutorialById, getTutorialTargetEncounter } from './tutorial/content';
+import { TrainingPointer } from './training/components/TrainingPointer';
+import { TrainingStrip } from './training/components/TrainingStrip';
+import { phase3 } from './training/content/yama/binding';
+import { HOME, WAVE_CUE_TILES } from './training/content/yama/learnerPath';
+import { getTutorialById } from './tutorial/content';
 import {
   hasOpenedTutorialPicker,
   hasShownFirstRunMenu,
   markFirstRunMenuShown,
   markTutorialPickerOpened,
 } from './tutorial/persistence';
-import { useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
-import { createEmptyCombatSupplies, type EncounterLoadout } from './types/encounterLoadout';
+import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
-import type { MechanicsConfig } from './types/simulation';
+import { type MechanicsConfig, PrayerType } from './types/simulation';
 import type { TileGridStyle } from './types/tileGrid';
-import { DEFAULT_TILE_MARKER_WIDTH, type TileMarker } from './types/tileMarkers';
+import { DEFAULT_TILE_MARKER_WIDTH } from './types/tileMarkers';
 import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
-import { animationFrames } from './util/animationFrames';
 import { detectGpuStatus } from './util/gpuDetection';
 import { log } from './util/Logger';
-import { cloneInventory } from './util/loadoutUtils';
 import { frameOrigin, sidebarOverlap } from './util/viewportLayout';
 
 const cacheManagerSingleton = new CacheManager();
@@ -183,6 +187,9 @@ const POPOUT_CHROME_HEIGHT_PX = 80;
  */
 const SIDEBAR_PANEL_WIDTH_PX = 320;
 
+/** The least scene width the docked Training panel leaves beside it; narrower, the chooser stays centred. */
+const TRAINING_DOCK_MIN_SCENE_PX = 640;
+
 /** How long the lobby must hold before the first-run menu opens (App `firstRunMenuDue`). */
 const FIRST_RUN_MENU_SETTLE_MS = 800;
 
@@ -195,6 +202,27 @@ const ignoreMarkerEdit = (): void => {};
 
 const RENDER_STATUS_OK: RenderStatus = { kind: 'ok' };
 
+// Like stepMarksDebug, render-only. "stack" presents an active prayer and attack cooldown in
+// the displayed frame so the real overhead plugins can be inspected without advancing a fight.
+const devHoldCue =
+  import.meta.env.DEV && typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('guidedHoldDebug')
+    : null;
+
+// One displayed frame, never an engine input. The same cue places and wave schedule as the lesson.
+const devWaveCue =
+  import.meta.env.DEV &&
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).has('trainingCueDebug')
+    ? {
+        markers: lessonPlaceMarkers({ places: [HOME, ...WAVE_CUE_TILES], cuePlaces: WAVE_CUE_TILES }),
+        tick:
+          new URLSearchParams(window.location.search).get('trainingCueDebug') === 'wave'
+            ? phase3.waveArrivals(HOME, 70)[0] - 2
+            : 0,
+      }
+    : null;
+
 /**
  * A clicked menu button keeps no focus, where Space or Enter would press it again instead of
  * reaching the game (docs/agent-reference.md, Keyboard and focus policy). The click still runs.
@@ -202,6 +230,53 @@ const RENDER_STATUS_OK: RenderStatus = { kind: 'ok' };
 const keepFocusOffMenuButtons = (event: ReactMouseEvent) => {
   if (event.target instanceof Element && event.target.closest('button')) event.preventDefault();
 };
+
+type DevStepMarksHook = (player: readonly [number, number], tick: number) => StepMarksInput | null;
+
+/**
+ * Dev only (`?stepMarksDebug=dx,dy`, optional `&stepMarksStood=dx,dy`): a standing step mark that
+ * many tiles from where the player starts, in the real scene, so the marker's look can be reviewed
+ * on a page load without playing a drill to a tell.
+ *
+ * The hook is chosen once, here, so a production build carries the stand-in alone: a guard inside
+ * the hook would fold the query away and still leave its state, ref and memo running in every app.
+ */
+const useDevStepMarks: DevStepMarksHook = import.meta.env.DEV
+  ? function useDevStepMarks(player, tick) {
+      // Read once, when the app mounts.
+      const [offsets] = useState(readDevStepOffsets);
+      const origin = useRef(player);
+      if (tick <= 1) origin.current = player;
+      const [x, y] = origin.current;
+      return useMemo(() => {
+        if (!offsets) return null;
+        const { step, stood } = offsets;
+        return {
+          marks: [
+            {
+              id: 'dev',
+              tellTick: -1e9,
+              readTick: 1e9,
+              step: [x + step[0], y + step[1]],
+              stood: stood ? [x + stood[0], y + stood[1]] : null,
+            },
+          ],
+        };
+      }, [offsets, x, y]);
+    }
+  : () => null;
+
+/** The dev hook's query, read by nothing else; the guard folds it away where the hook is not built. */
+function readDevStepOffsets(): { step: [number, number]; stood: [number, number] | null } | null {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const pair = (name: string): [number, number] | null => {
+    const parts = params.get(name)?.split(',').map(Number);
+    return parts?.length === 2 && parts.every(Number.isFinite) ? [parts[0], parts[1]] : null;
+  };
+  const step = pair('stepMarksDebug');
+  return step ? { step, stood: pair('stepMarksStood') } : null;
+}
 
 // Keep navigation and game-frame targets in the same registry.
 export function App(props: { devHarness?: DevHarnessBoot } = {}) {
@@ -421,25 +496,25 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const activeRenderScale =
     gpuStatus.status === 'hardware' ? settings.renderScaleHardware : settings.renderScaleSoftware;
   const [tutorialPickerOpen, setTutorialPickerOpen] = useState(false);
+  /**
+   * The Training chooser shows as a panel docked beside the scene (TutorialPickerModal reports it):
+   * the fight runs beside it and the scene re-centres in the room it leaves, instead of a pause.
+   */
+  const [trainingMenuDocked, setTrainingMenuDocked] = useState(false);
+  const [trainingMenuPlayingPreview, setTrainingMenuPlayingPreview] = useState(false);
+  // Capture deliberate author opt-in before encounter routing changes the address.
+  const [trainingAuthorTools] = useState(
+    () => import.meta.env.DEV && new URLSearchParams(window.location.search).get('trainingAuthoring') === '1',
+  );
+  /** Development harness only: the chooser's presentation forced, for captures (`open=training:panel`). */
+  const [trainingMenuForced, setTrainingMenuForced] = useState<'panel' | 'centred' | null>(null);
   const [tutorialPickerInitialCourseId, setTutorialPickerInitialCourseId] = useState<string | null>(null);
-  const [pendingEncounterTutorialStart, setPendingEncounterTutorialStart] = useState<{
-    id: string;
-    target: string;
-  } | null>(null);
   const [tutorialPickerSeen, setTutorialPickerSeen] = useState<boolean>(hasOpenedTutorialPicker);
   useEffect(() => {
     if (!tutorialPickerOpen || tutorialPickerSeen) return;
     markTutorialPickerOpened();
     setTutorialPickerSeen(true);
   }, [tutorialPickerOpen, tutorialPickerSeen]);
-  // Tutorial Mode — a persistent training-space state separate from any single
-  // tutorial run. While active: sim is paused-by-default via the tutorial pause
-  // channel, infinite health is enforced. The user can still resume practice
-  // freely; specific tutorials manage their own pause/mechanics on top.
-  const [tutorialMode, setTutorialMode] = useState(false);
-  const [tutorialModeKind, setTutorialModeKind] = useState<string | null>(null);
-  // Tutorial Mode's mechanics and a lesson's gear live in the scene's tutorial setup
-  // (useEncounterManager), never in the player's saved setup, so leaving restores nothing.
   const [controlsVisible, setControlsVisibleBase] = useState(false);
   const [quickPrayerSetupOpen, setQuickPrayerSetupOpen] = useState(false);
   // Counts every request, so asking again while setup is already open still shows it.
@@ -461,7 +536,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   });
   // The client's own interface sounds (a press or hover on an interface), on the SFX channel.
   const playInterfaceSound = useCallback<PlayInterfaceSound>(
-    (sound) => audioEngine.play(INTERFACE_SOUNDS[sound], undefined, `interface:${sound}`),
+    (sound) => audioEngine.play(INTERFACE_SOUNDS[sound], { interfaceSound: true }, `interface:${sound}`),
     [audioEngine],
   );
   const {
@@ -493,13 +568,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setFirstRunMenuShown(true);
   }, []);
   const isTouchOnly = useIsTouchOnly();
-  // Adapter context that callbacks need to read at call-time, not closure-capture time.
-  // mechanicsVariantKind / activeEncounterKind change as the user navigates;
-  // the director must always see the latest values.
-  const adapterCtxRef = useRef({
-    activeEncounterKindForAdapter: 'lobby',
-    mechanicsVariantKindForAdapter: 'lobby',
-  });
   const [encounterDebugFlags, setEncounterDebugFlags] = useState<Record<string, boolean | number>>(() => {
     const init: Record<string, boolean | number> = {};
     const defaults = getLobbyEffectDefaults();
@@ -566,7 +634,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     getActiveSetupLoadout,
     setActiveSetupSupplies,
     beginTutorialSetup,
-    updateTutorialSetup,
     endTutorialSetup,
     sceneLoadId,
     sceneState,
@@ -596,6 +663,14 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     updateStartingHpPerEncounter,
     devHarness: harnessMode,
   });
+  // Tutorial Mode (Train): a persistent training space for one encounter. While active the sim is
+  // paused by default through the tutorial pause channel and Infinite Health is enforced; the user
+  // can still resume practice freely. It is the scene's tutorial setup and nothing else: the
+  // encounter manager owns that setup and retires it with the scene (the lobby, another encounter,
+  // the browser's Back), so no way out of the scene can leave Tutorial Mode on behind it. Its
+  // mechanics live there too, never in the player's saved setup, so leaving restores nothing.
+  const tutorialMode = activeSetup.mode === 'tutorial';
+  const tutorialModeKind = tutorialMode ? activeSetup.kind : null;
   // The scene Grid builds, so its sounds come from the same encounter and end with it.
   useEventAudioScope(eventAudioPlayerRef, audioEngine, activeEncounterKind, sceneLoadId);
   const settledEncounterKind =
@@ -629,8 +704,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const displayEdits = vardorvisDisplayEdits(
     encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
   );
-  // Restarts and the Combat tab's autocast pick read and write the scene's own loadout: a lesson's
-  // preset gear in its tutorial setup, else the saved loadout.
+  // Restarts and the Combat tab's autocast pick read and write the scene's saved loadout.
   const getActiveSetupEquipment = useCallback(
     (kind: string) => getActiveSetupLoadout(kind).equipment,
     [getActiveSetupLoadout],
@@ -672,7 +746,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     markerWidth: tileMarkerWidth,
     setMarkerWidth: setTileMarkerWidth,
     togglePreset,
-    activateAllPresets,
     deactivateAllPresets,
   } = useTileMarkers(activeEncounterKind);
   const {
@@ -808,7 +881,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // and do not reserve any canvas space — collapsing the insets here
   // keeps hit-testing, top-chrome offset, and viewport translation consistent
   // with the CSS overrides in SettingsSidebar/PluginsPanel.
-  const uiInsets = useMemo(
+  const sidebarInsets = useMemo(
     () => ({
       left: !isMobile && controlsVisible ? SIDEBAR_PANEL_WIDTH_PX : 0,
       right: !isMobile && pluginsVisible ? SIDEBAR_PANEL_WIDTH_PX : 0,
@@ -816,6 +889,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       bottom: 0,
     }),
     [controlsVisible, pluginsVisible, isMobile],
+  );
+  // The docked Training panel sits inside the right sidebar's edge and reserves its width the same way.
+  const uiInsets = useMemo(
+    () =>
+      trainingMenuDocked ? { ...sidebarInsets, right: sidebarInsets.right + TRAINING_PANEL_WIDTH_PX } : sidebarInsets,
+    [sidebarInsets, trainingMenuDocked],
   );
 
   // Track window dimensions so we can recompute frame overlap and detect
@@ -1164,13 +1243,14 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
    * below). The death and victory dialogs do not: the fight has already stopped under them.
    */
   const modalCoversFight =
+    // Browsing holds the fight. Only a deliberately selected docked preview plays beside the list.
+    (tutorialPickerOpen && !(trainingMenuDocked && trainingMenuPlayingPreview)) ||
     cacheExplorerOpen ||
     encounterPickerOpen ||
     quickSearchOpen ||
     shortcutsModalOpen ||
     creditsModalOpen ||
     modifiersPicker !== null ||
-    tutorialPickerOpen ||
     selectedLobbyEncounter !== null;
   /**
    * Open encounter tools (Edit layout). Not modals, but they hold the fight the same way while open,
@@ -1183,8 +1263,13 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     [],
   );
 
-  // The tutorial director depends on the simulation below; actions read its hold through this ref.
+  // Tutorial Mode and the tours are decided below the simulation; actions read their hold through this ref.
   const replayPracticeTutorialRef = useRef(false);
+  // Training (below the wiring it borrows): a pending start counts down no fight; the runners end
+  // each other through these.
+  const trainingPendingRef = useRef(false);
+  const endTrainingRef = useRef<() => void>(() => {});
+  const endTutorialsRef = useRef<() => void>(() => {});
   const {
     engineRef,
     handleAttackStyleChange,
@@ -1211,13 +1296,19 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     handleIndependentPrayerChange,
     handlePrayerChange,
     handleReset,
+    handleRestartShortcut,
+    clockAutoAdvances,
     resetForTutorial,
-    handleTutorialReset,
     handleRunToggle,
     handleSceneReady,
     handleSpecialAttackToggle,
     handleSwapInventorySlots,
     handleExecuteEncounterCommand,
+    training: trainingSeam,
+    isLearnerInputBlocked,
+    admitLearnerIntent,
+    presentationAttempt,
+    getPresentationAttempt,
     // The encounter's own practice session, where the fight has stages a player repeats rather than
     // one run to restart (Inferno's waves). Shown in the top chrome's session slot, the Mobile Tools
     // Practice session page and the terminal screens; Ctrl+R runs its primary.
@@ -1258,15 +1349,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     modalPaused: (modalCoversFight || openEncounterTools > 0) && sceneState.kind !== 'lobby',
     graphicsHeld,
     replayPracticeHeld: replayPracticeTutorialRef,
-    replayPracticeUnavailableReason:
-      tutorialMode || pendingEncounterTutorialStart !== null
-        ? 'Replay practice is unavailable during tutorials.'
-        : null,
-    // Tutorial runs, and a tutorial about to start in the encounter being entered, have their own holds.
+    replayPracticeUnavailableReason: tutorialMode ? 'Replay practice is unavailable during tutorials.' : null,
+    // Tutorial Mode's runs have their own hold.
     fightStartCountdownTicks:
-      fightStartCountdownEnabled && !tutorialMode && pendingEncounterTutorialStart === null
-        ? fightStartCountdownTicks
-        : null,
+      fightStartCountdownEnabled && !tutorialMode && !trainingPendingRef.current ? fightStartCountdownTicks : null,
     getIntroAnimationRemainingMs,
     audioEngine,
     eventAudioPlayerRef,
@@ -1295,6 +1381,20 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     updateAttackStylePerCategory: (next) => updateSetting('attackStylePerCategory', next),
     createRestartEngine,
   });
+  // The render loop's interpolated tick: the grid's timers and training's pointer read the same one.
+  const tickProgressStore = useRef(new TickProgressStore()).current;
+  const devStepMarks = useDevStepMarks(devWaveCue ? HOME : simulationState.playerPosition, simulationState.currentTick);
+  const training = useTraining({
+    seam: trainingSeam,
+    settledEncounterKind,
+    enterEncounter: useCallback((kind: string) => enterEncounter(kind), [enterEncounter]),
+    onBeforeStart: useCallback(() => endTutorialsRef.current(), []),
+    tickProgress: tickProgressStore,
+    liveState: simulationState,
+    showGamePanelTab: tabStore.show,
+  });
+  trainingPendingRef.current = training.pending;
+  endTrainingRef.current = training.end;
   // What the graphics hold has paused, for the 3D view's status notice to name: the replay being
   // viewed, or a fight still in progress. Nothing in the lobby, while loading or once a fight ends.
   const graphicsHeldActivity: 'fight' | 'replay' | null = !graphicsHeld
@@ -1662,6 +1762,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tutorialOwned: tutorialMode,
     isReplaying: replay.replayMode,
     hasVictoryDescriptor: victoryDescriptor !== undefined,
+    trainingOwned: training.active,
   });
   useLeaveSiteGuard({
     sceneKind: sceneState.kind,
@@ -1677,11 +1778,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   };
   const closeTutorialPicker = () => {
     setTutorialPickerOpen(false);
+    setTrainingMenuPlayingPreview(false);
     setTutorialPickerInitialCourseId(null);
-    // Drop any tutorial that was queued for after-encounter-load. If the user dismisses the
-    // picker before the encounter settles, they did not commit to that start; firing it later
-    // would surprise them.
-    setPendingEncounterTutorialStart(null);
+    setTrainingMenuForced(null);
+    // A preview lives only beside the chooser: closing it returns to a clean run. A start chosen
+    // from it has already replaced the preview, and stays.
+    training.endPreview();
   };
   /**
    * The one handoff into the quick search (Ctrl+K and the menu's Quick search). It opens over
@@ -1696,7 +1798,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const openQuickSearch = () => {
     if (quickSearchHeldOff) return;
     closeEncounterPicker();
-    // Only when shown: closing it also drops a tutorial queued to start once an encounter loads.
+    // Only when shown: closing it also ends a preview beside it.
     if (tutorialPickerOpen) closeTutorialPicker();
     setModifiersPicker(null);
     setShortcutsModalOpen(false);
@@ -1705,7 +1807,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   };
   const { hintToasts, dismissHintToast, handleHintOptOut } = useGlobalUiShortcuts({
     disabledShortcutHints,
-    onReset: replay.replayPractice.onRetry,
+    // Routed by who owns the run: a drill re-arms, otherwise replay practice or the fight retries.
+    onReset: handleRestartShortcut,
     onToggleQuickSearch: () => {
       if (quickSearchOpen) setQuickSearchOpen(false);
       else openQuickSearch();
@@ -1717,8 +1820,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // Spell armed for a manual cast, awaiting a target click. Client-side state in
   // OSRS too: nothing reaches the server until a target is picked.
   const [armedSpell, setArmedSpell] = useState<string | null>(null);
-  const { handleTileClick, handleTakeGroundItem, introFadeFading } = useViewportInteraction({
-    autoAdvance,
+  const { handleTileClick, handleTakeGroundItem, armSpell, introFadeFading } = useViewportInteraction({
+    // Watch's clock runs by itself, so a click never steps it by hand; Solo follows the player's setting.
+    autoAdvance: clockAutoAdvances,
     graphicsHeld,
     engineRef,
     dispatchInput,
@@ -1737,6 +1841,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     armedSpell,
     setArmedSpell,
     previewTargetTile,
+    isLearnerInputBlocked,
+    admitLearnerIntent,
+    presentationAttempt,
+    getPresentationAttempt,
   });
   const simulationStateRef = useRef(simulationState);
   simulationStateRef.current = simulationState;
@@ -1766,40 +1874,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     targetTileRef,
   };
 
-  // Refresh adapter context refs every render so the director's stable
-  // adapter callbacks read the latest encounter / mechanics state.
-  adapterCtxRef.current = {
-    activeEncounterKindForAdapter: activeEncounterKind,
-    mechanicsVariantKindForAdapter: mechanicsVariantKind,
-  };
-
   const tutorialDirector = useTutorialDirector({
     isTouchOnly,
     engineRef,
-    simulationState,
-    completionOwnership: tutorialMode ? 'external-owned' : 'encounter-owned',
-    activeEncounterKind,
-    settledEncounterKind,
-    // A lesson that moves to another encounter (an action, a checkpoint) enters it in a tutorial
-    // setup; outside Tutorial Mode it is an ordinary entry.
-    enterEncounter: useCallback(
-      (kind: string) => enterEncounter(kind, undefined, tutorialMode ? { tutorial: tutorialSetup(kind) } : undefined),
-      [enterEncounter, tutorialMode],
-    ),
-    enterLobby: useCallback(() => enterLobby(), [enterLobby]),
-    resetEncounter: useCallback(() => handleTutorialReset('external-owned'), [handleTutorialReset]),
-    // A lesson's mechanics go into its tutorial setup, never the player's saved one; that setup keeps
-    // Infinite Health on whatever a step asks (dying mid-lesson is a UX failure).
-    setMechanics: useCallback(
-      (config) => {
-        const kind = adapterCtxRef.current.mechanicsVariantKindForAdapter;
-        const mechanics = updateTutorialSetup(kind, { mechanics: config });
-        // Apply to the engine SYNCHRONOUSLY so the director's next action
-        // observes the new mechanics.
-        engineRef.current.setMechanicsConfig(mechanics);
-      },
-      [updateTutorialSetup, engineRef],
-    ),
+    completionOwnership: tutorialCompletionOwnership(tutorialMode),
+    setTutorialPaused,
     setTargetTile: useCallback(
       (tile) => {
         setTargetTile(tile);
@@ -1807,105 +1886,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       },
       [setTargetTile, targetTileRef],
     ),
-    injectAction: useCallback((action) => engineRef.current.applyAction(action), [engineRef]),
-    castMarkOfDarkness: useCallback(() => handleMarkOfDarknessCast(), [handleMarkOfDarknessCast]),
-    executeEncounterCommand: useCallback(
-      (command) => handleExecuteEncounterCommand(command),
-      [handleExecuteEncounterCommand],
-    ),
-    activateTilePreset: useCallback(
-      (presetId: string) => {
-        // Tutorial presets are exclusive: a step that activates preset B
-        // implicitly replaces preset A from a previous step. Without the
-        // preceding deactivate, packs accumulate across steps and the
-        // user sees stale tile markers from earlier mechanics still
-        // glowing during the next mechanic's lesson.
-        const kind = adapterCtxRef.current.activeEncounterKindForAdapter;
-        deactivateAllPresets(getPresetsForEncounter(kind).map((p) => p.id));
-        activateAllPresets([presetId]);
-      },
-      [activateAllPresets, deactivateAllPresets],
-    ),
-    deactivateTilePresets: useCallback(() => {
-      const kind = adapterCtxRef.current.activeEncounterKindForAdapter;
-      deactivateAllPresets(getPresetsForEncounter(kind).map((p) => p.id));
-    }, [deactivateAllPresets]),
-    fastForwardTicks,
-    setTutorialPaused,
+    onStart: useCallback(() => endTrainingRef.current(), []),
+    holdsCompletion: trainingSeam.holds,
   });
-  const _dp = tutorialDirector.directorState.demoPlayback;
-  const demoReviewActive = tutorialDirector.directorState.demoPlayback?.mode === 'review';
-  const _frameIdx = _dp ? Math.max(0, Math.min(_dp.frames.length - 1, Math.round(_dp.playheadMs / _dp.tickMs))) : 0;
-  const demoReviewFrame = demoReviewActive && _dp ? (_dp.frames[_frameIdx] ?? null) : null;
-  const advanceDemoPlayhead = tutorialDirector.advanceDemoPlayhead;
-  const demoPlaybackIsPlaying = tutorialDirector.directorState.demoPlayback?.isPlaying;
-  const demoPlaybackSpeed = tutorialDirector.directorState.demoPlayback?.speed;
-
-  // A demo holds under a modal as the fight does, without changing whether it is playing.
-  useEffect(() => {
-    if (!demoPlaybackIsPlaying || focusPaused || modalCoversFight) return;
-    let rafId = 0;
-    let lastMs: number | null = null;
-    const tick = (nowMs: number) => {
-      if (lastMs !== null) {
-        const dtMs = Math.min(nowMs - lastMs, 100);
-        advanceDemoPlayhead(dtMs * (demoPlaybackSpeed ?? 1));
-      }
-      lastMs = nowMs;
-      rafId = animationFrames.request(tick);
-    };
-    rafId = animationFrames.request(tick);
-    return () => animationFrames.cancel(rafId);
-  }, [advanceDemoPlayhead, demoPlaybackIsPlaying, demoPlaybackSpeed, focusPaused, modalCoversFight]);
-  // Synthetic tile markers driven by the active world-highlight tutorial
-  // step. Riding the existing TileMarker render pipeline (3D + 2D) lets the
-  // overlay show a clear gold target on the world surface regardless of
-  // target kind (tile / tiles / tile-region / npc / player).
-  const tutorialHighlightMarkers = useMemo<TileMarker[]>(() => {
-    const step = tutorialDirector.directorState.currentStep;
-    if (!step) return [];
-    const t =
-      step.kind === 'world-highlight' ? step.target : step.kind === 'info' && step.highlight ? step.highlight : null;
-    if (!t) return [];
-    const color = '#FFD700';
-    const opacity = 0.9;
-    switch (t.type) {
-      case 'tile':
-        return [{ x: t.tile[0], y: t.tile[1], color, opacity }];
-      case 'tiles':
-        return t.tiles.map((tile) => ({ x: tile[0], y: tile[1], color, opacity }));
-      case 'tile-region': {
-        const out: TileMarker[] = [];
-        for (let dx = 0; dx < t.bounds.width; dx++) {
-          for (let dy = 0; dy < t.bounds.height; dy++) {
-            out.push({ x: t.bounds.x + dx, y: t.bounds.y + dy, color, opacity });
-          }
-        }
-        return out;
-      }
-      case 'npc': {
-        // NPCs may span multiple tiles (Yama is 5×5 from SW corner). Mark
-        // every occupied tile so the target's full footprint is visible.
-        const actorId = t.actorId;
-        const npc = simulationState.npcs.find((n) => n.id === actorId && n.alive);
-        if (!npc) return [];
-        const out: TileMarker[] = [];
-        for (let dx = 0; dx < npc.size; dx++) {
-          for (let dy = 0; dy < npc.size; dy++) {
-            out.push({ x: npc.position[0] + dx, y: npc.position[1] + dy, color, opacity });
-          }
-        }
-        return out;
-      }
-      case 'player':
-        return [{ x: simulationState.playerPosition[0], y: simulationState.playerPosition[1], color, opacity }];
-    }
-  }, [tutorialDirector.directorState.currentStep, simulationState.npcs, simulationState.playerPosition]);
-  const tileMarkersWithHighlight = useMemo(
-    () =>
-      tutorialHighlightMarkers.length === 0 ? effectiveMarkers : [...effectiveMarkers, ...tutorialHighlightMarkers],
-    [effectiveMarkers, tutorialHighlightMarkers],
-  );
   /**
    * Tile and line markers come from the recording while one is playing, so a
    * replay shows what its recorder had drawn instead of the viewer's current
@@ -1914,8 +1897,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
    */
   const displayOverlays = replay.displayOverlays;
   const displayTileMarkers = useMemo(
-    () => (displayOverlays ? [...displayOverlays.tileMarkers] : tileMarkersWithHighlight),
-    [displayOverlays, tileMarkersWithHighlight],
+    () => (displayOverlays ? [...displayOverlays.tileMarkers] : effectiveMarkers),
+    [displayOverlays, effectiveMarkers],
   );
   const displayLineMarkers = useMemo(
     () => (displayOverlays ? [...displayOverlays.lineMarkers] : lineMarkers),
@@ -2131,6 +2114,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       enterLobby,
       reset: handleReset,
       setGamePanelTab: tabStore.set,
+      showGamePanelTab: tabStore.show,
+      hoverTextAt: training.pointer.hoverTextAt,
+      gameTooltipShowing: training.pointer.gameTooltipShowing,
       setBossHp: handleSetBossHp,
       setAutoAdvance: (enabled) => updateSetting('autoAdvance', enabled),
       simulationState,
@@ -2201,7 +2187,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         setPluginsOpen: setPluginsVisible,
         openEncounterPicker: () => setEncounterPickerOpen(true),
         openQuickSearch,
-        openTutorialPicker: handleOpenTutorialPicker,
+        openTutorialPicker: (presentation) => {
+          setTrainingMenuForced(presentation ?? null);
+          handleOpenTutorialPicker();
+        },
         openShortcuts: () => setShortcutsModalOpen(true),
         openCredits: () => setCreditsModalOpen(true),
         openCacheExplorer: () => setCacheExplorerOpen(true),
@@ -2249,84 +2238,118 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     handleQuickPrayerToggle(quickPrayerSelectionsRef.current);
   }, [handleQuickPrayerToggle, handleQuickPrayerSetup, quickPrayerHint.trigger, replay.replayMode]);
 
-  const enterTutorialMode = useCallback(
-    (kind: string, loadout?: EncounterLoadout) => {
-      // Wipe any in-flight engine state (live Yama attacks, falling axes,
-      // projectiles in mid-air, drifted player position) so entering
-      // Tutorial Mode always starts from a clean tick-0 slate. Without this,
-      // the safety-net pause freezes the world mid-fight and the user sees
-      // stale combat chrome on top of a tutorial — the training-space
-      // mental model is broken. Reset is harmless on a freshly-loaded
-      // encounter (engine is already at tick 0).
-      //
-      // SimulationEngine.reset() rebuilds the player actor via createPlayerActor
-      // which hard-codes equipment: {} + an empty inventory by design (engine
-      // doesn't own equipment policy — the React-side caller does). The wiring's
-      // resetForTutorial() re-applies the loadout passed to it, like handleReset(),
-      // so Tutorial Mode entry doesn't visually strip the player of all gear. The
-      // refs mirror the last published engine state, so they carry the live
-      // loadout — including any mid-fight gear swap. It also starts a new
-      // recording and live tick for the fresh run, applies the mechanics before
-      // the recording captures them, and holds the run paused.
-      //
-      // The run is in a tutorial setup of its own: the encounter's defaults, the account's unlocks
-      // and Infinite Health, with `loadout` (a lesson's preset) as its gear when given.
-      const mechanicsConfig = beginTutorialSetup(kind, loadout);
-      resetForTutorial({
-        equipment: playerEquipmentRef.current,
-        inventory: playerInventoryRef.current,
-        supplies: playerCombatSuppliesRef.current,
-        mechanicsConfig,
-      });
-      setTutorialMode(true);
-      setTutorialModeKind(kind);
-    },
-    [beginTutorialSetup, resetForTutorial, playerEquipmentRef, playerInventoryRef, playerCombatSuppliesRef],
-  );
+  // Counts every Train, so the run each one starts is held: pressed again while Tutorial Mode is
+  // already on, nothing else changes for the hold to follow.
+  const [tutorialHoldRequest, setTutorialHoldRequest] = useState(0);
 
+  // Train, from the encounter picker or an encounter's setup card: the one way into Tutorial Mode.
+  // It loads the encounter in a tutorial setup, holds its run (paused, Infinite Health) and opens
+  // the Training chooser on that encounter's course. The scene is in Tutorial Mode from here on
+  // because it is in that setup (`tutorialMode` above); nothing else records it.
+  const startTutorialMode = (kind: string) => {
+    enterEncounter(kind, undefined, { tutorial: tutorialSetup(kind) });
+    // The runners are mutually exclusive: training restores the player's run before the tutorial's.
+    endTrainingRef.current();
+    // Wipe any in-flight engine state (live Yama attacks, falling axes,
+    // projectiles in mid-air, drifted player position) so entering
+    // Tutorial Mode always starts from a clean tick-0 slate. Without this,
+    // the safety-net pause freezes the world mid-fight and the user sees
+    // stale combat chrome on top of a tutorial — the training-space
+    // mental model is broken. Reset is harmless on a freshly-loaded
+    // encounter (engine is already at tick 0).
+    //
+    // SimulationEngine.reset() rebuilds the player actor via createPlayerActor
+    // which hard-codes equipment: {} + an empty inventory by design (engine
+    // doesn't own equipment policy — the React-side caller does). The wiring's
+    // resetForTutorial() re-applies the loadout passed to it, like handleReset(),
+    // so Tutorial Mode entry doesn't visually strip the player of all gear. The
+    // refs mirror the last published engine state, so they carry the live
+    // loadout — including any mid-fight gear swap. It also starts a new
+    // recording and live tick for the fresh run, applies the mechanics before
+    // the recording captures them, and holds the run paused.
+    //
+    // The run is in a tutorial setup of its own: the encounter's defaults, the account's unlocks
+    // and Infinite Health, in the player's own gear.
+    const mechanicsConfig = beginTutorialSetup(kind);
+    resetForTutorial({
+      equipment: playerEquipmentRef.current,
+      inventory: playerInventoryRef.current,
+      supplies: playerCombatSuppliesRef.current,
+      mechanicsConfig,
+    });
+    // That reset's hold is on the engine this handler is replacing: the encounter's new engine is
+    // the scene's only once this render commits. Asked for here, for every entry, and set then.
+    setTutorialHoldRequest((request) => request + 1);
+    setTutorialPickerInitialCourseId(trainingCourseForEncounterKind(kind)?.id ?? null);
+    setTutorialPickerOpen(true);
+  };
+
+  // The explicit exit, which stays in the scene on the same engine: everything Tutorial Mode put on
+  // that engine comes off here, in this handler, because whoever takes the run next in it (a Tech
+  // started from the chooser) must find the ordinary run, not wait for a render.
   const exitTutorialMode = useCallback(() => {
-    // Tear the director down FIRST so any running tutorial run ends and the
-    // dock unmounts in the same transition. Without this the two state
-    // machines decouple: leaving Tutorial Mode would leave the director
-    // sitting in 'running' / 'awaiting-user' / etc. with the dock still
-    // mounted and useless. director.exit() is safe when already idle
-    // (no-op) and saves progress for any in-flight tutorial run.
+    // Ends a tour started over Tutorial Mode (from Settings); the exit also drops any walk clicked
+    // during Tutorial Mode, tour or not (useTutorialDirector).
     tutorialDirector.exitTutorial();
 
-    // The scene leaves its tutorial setup for the saved one, applied at once to the live engine. A
-    // lesson's gear is swapped back for the saved loadout; nothing was saved, so nothing is restored.
-    const dropped = endTutorialSetup();
-    const kind = adapterCtxRef.current.mechanicsVariantKindForAdapter;
-    engineRef.current.setMechanicsConfig(getEncounterMergedMechanicsConfig(kind));
-    if (dropped?.loadout) {
-      const restored = getEncounterLoadout(
-        resolveEncounterPresetsKey(kind, encounterRegistry.getDescriptorForKind(kind)?.variants),
-      );
-      setPlayerConfig((prev) => ({ ...prev, equipment: restored.equipment }));
-      playerEquipmentRef.current = restored.equipment;
-      playerInventoryRef.current = restored.inventory;
-      playerCombatSuppliesRef.current = restored.supplies;
-      engineRef.current.setEquipment(restored.equipment);
-      engineRef.current.setInventory(restored.inventory);
-      engineRef.current.setCombatSupplies(restored.supplies);
-    }
+    // The scene leaves its tutorial setup for the saved one, applied at once to the live engine.
+    // Nothing was saved, so nothing is restored. Ending the setup is what ends Tutorial Mode.
+    endTutorialSetup();
+    engineRef.current.setMechanicsConfig(getEncounterMergedMechanicsConfig(mechanicsVariantKind));
+    // The ordinary completion owner, at once: whatever takes the run next (training) captures it now,
+    // not after the tour hook's effect for the ended Tutorial Mode.
+    engineRef.current.setCompletionOwnership(tutorialCompletionOwnership(false));
     setTutorialPaused(false);
     setSimulationState(engineRef.current.getState());
-    setTutorialMode(false);
-    setTutorialModeKind(null);
   }, [
     endTutorialSetup,
-    getEncounterLoadout,
     getEncounterMergedMechanicsConfig,
+    mechanicsVariantKind,
     setSimulationState,
     tutorialDirector,
     engineRef,
     setTutorialPaused,
-    playerEquipmentRef,
-    playerInventoryRef,
-    setPlayerConfig,
-    playerCombatSuppliesRef,
   ]);
+
+  /**
+   * The one tour start waiting out its beat, if any, with the scene it was asked for. Whatever
+   * comes next cancels it: a newer launch (a tour, a drill), the scene changing to another, and the
+   * app unmounting. So it can neither end what the player chose since, nor start over a scene or
+   * a page it was not asked for (after unmount the tour hook would build its runner again).
+   */
+  const pendingTourRef = useRef<{ readonly timer: number; readonly sceneKind: string } | null>(null);
+  const cancelPendingTour = useCallback(() => {
+    if (pendingTourRef.current === null) return;
+    window.clearTimeout(pendingTourRef.current.timer);
+    pendingTourRef.current = null;
+  }, []);
+  // Read when the beat is out, not when it was asked for.
+  const startTutorialRef = useRef(tutorialDirector.startTutorial);
+  startTutorialRef.current = tutorialDirector.startTutorial;
+  /** Start tour `id` after `delayMs`, in the scene `sceneKind` (the one up, or the one being entered). */
+  const startTourAfter = (delayMs: number, id: string, sceneKind: string) => {
+    cancelPendingTour();
+    const timer = window.setTimeout(() => {
+      pendingTourRef.current = null;
+      startTutorialRef.current(id);
+    }, delayMs);
+    pendingTourRef.current = { timer, sceneKind };
+  };
+  useEffect(() => {
+    if (pendingTourRef.current !== null && pendingTourRef.current.sceneKind !== activeEncounterKind) {
+      cancelPendingTour();
+    }
+  }, [activeEncounterKind, cancelPendingTour]);
+  useEffect(() => cancelPendingTour, [cancelPendingTour]);
+  // Settings' launch: over whatever scene is up, once its drawer has closed.
+  const startTourLater = (id: string) => startTourAfter(350, id, activeEncounterKind);
+
+  // Starting training ends Tutorial Mode or a tour (and a tour queued behind a delay).
+  endTutorialsRef.current = () => {
+    cancelPendingTour();
+    if (tutorialMode) exitTutorialMode();
+    else if (tutorialDirector.isActive) tutorialDirector.exitTutorial();
+  };
 
   // The encounter picker's Enter: a fresh run of `kind` on its own saved loadout, leaving Tutorial
   // Mode's safety net. Also how a stage of an encounter group moves to another (the Practice pane's
@@ -2339,12 +2362,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   };
   const enterEncounterFresh = useCallback((kind: string) => enterEncounterFreshRef.current(kind), []);
 
-  // Whether the Training-button chrome (gold split button + Exit control)
-  // should be shown. Combat tutorials drive this via `tutorialMode`; spotlight
-  // (non-combat / Driver.js) tutorials drive it via the director's
-  // `spotlightActive` flag, so the user gets the same persistent Exit
-  // affordance in both flows.
-  const tutorialChromeActive = tutorialMode || tutorialDirector.spotlightActive;
+  // Whether the Training-button chrome (gold split button + Exit control) should be shown: in
+  // Tutorial Mode, a tour (`spotlightActive`) or training, so each has the same persistent Exit.
+  const tutorialChromeActive = tutorialMode || tutorialDirector.spotlightActive || training.active;
   replayPracticeTutorialRef.current = tutorialChromeActive;
 
   // The first-run menu waits until the player is really in the lobby: the scene starts as the lobby
@@ -2431,12 +2451,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     }),
     [mobileToolWindow, tutorialDirector.spotlightTarget, mobileMenuFrame, windowSize],
   );
-  // Suppress the app's Replay pill + bar while a COMBAT tutorial is active so
-  // the tutorial beam's own transport is the only playback chrome on screen.
-  // Spotlight (app-surface) tutorials keep the pill — the Advanced tutorial's
-  // first step asks the user to click it. Grid.tsx gates the pill on
-  // replayControls?.hasRecording; flipping it to false here hides the pill
-  // without touching the underlying replay state.
+  // Suppress the app's Replay pill + bar in Tutorial Mode. Tours keep the pill: the Advanced tour's
+  // first step asks the user to click it. Grid.tsx gates the pill on replayControls?.hasRecording;
+  // flipping it to false here hides the pill without touching the underlying replay state.
   const effectiveReplay = useMemo(
     () => ({
       ...replay,
@@ -2472,10 +2489,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   // The Loadout launcher (desktop row) and Mobile Practice's Loadout row: the configurer on the
   // running fight's own kind, variant included, whose Start restarts it with the saved setup. None
-  // outside a fight, and none in Tutorial Mode, whose gear and options are the lesson's, not the
-  // saved setup the configurer edits. A replay keeps it, for the row's form; the launcher says why
-  // it is off.
+  // outside a fight, and none in Tutorial Mode or while training holds the run: free practice's
+  // options and a lesson's gear are not the saved setup the configurer edits, and its Start would
+  // leave them. A replay keeps it, for the row's form; the launcher says why it is off.
   const runningEncounterKind = sceneState.kind === 'encounter' ? sceneState.encounterKind : null;
+  const runningSetupIsPlayers = !tutorialMode && !training.active;
   const openRunningConfigurer = useCallback(() => {
     if (!runningEncounterKind || replay.replayMode) return;
     const descriptor = encounterRegistry.getDescriptorForKind(runningEncounterKind);
@@ -2489,182 +2507,56 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   }, [runningEncounterKind, replay.replayMode, handleConfigureEncounter]);
   const configurerOpen = selectedLobbyEncounter !== null;
   const runningLoadout = useMemo(
-    () => (runningEncounterKind && !tutorialMode ? { open: configurerOpen, onOpen: openRunningConfigurer } : null),
-    [runningEncounterKind, tutorialMode, configurerOpen, openRunningConfigurer],
+    () =>
+      runningEncounterKind && runningSetupIsPlayers ? { open: configurerOpen, onOpen: openRunningConfigurer } : null,
+    [runningEncounterKind, runningSetupIsPlayers, configurerOpen, openRunningConfigurer],
   );
 
   const handleTutorialExit = useCallback(() => {
-    if (tutorialMode) {
+    if (training.active) {
+      training.end();
+    } else if (tutorialMode) {
       exitTutorialMode();
     } else {
       tutorialDirector.exitTutorial();
     }
-  }, [tutorialMode, exitTutorialMode, tutorialDirector]);
+  }, [training.active, training.end, tutorialMode, exitTutorialMode, tutorialDirector]);
 
-  // Opening the Training hub leaves any active spotlight tutorial behind.
-  // Exiting first tears down the Driver.js overlay so the picker never stacks
-  // on top of a live tutorial (whose overlay would otherwise block clicks).
-  // Combat tutorialMode has no full-screen overlay, so it is not exited; the picker only holds its
-  // fight, as every modal does.
-  // Progress is persisted on exit, and the picker surfaces a resume option.
+  // A modal chooser suspends the active spotlight. Browsing doesn't retire a tour or start a lesson.
   const handleOpenTutorialPicker = useCallback(() => {
-    if (tutorialDirector.spotlightActive) {
-      tutorialDirector.exitTutorial();
-    }
     if (tutorialMode && tutorialModeKind) {
-      setTutorialPickerInitialCourseId(getCourseForEncounterKind(tutorialModeKind)?.id ?? null);
+      setTutorialPickerInitialCourseId(trainingCourseForEncounterKind(tutorialModeKind)?.id ?? null);
     } else {
       setTutorialPickerInitialCourseId(null);
     }
     setTutorialPickerOpen(true);
-  }, [tutorialDirector, tutorialMode, tutorialModeKind]);
+  }, [tutorialMode, tutorialModeKind]);
 
-  // Completion modal's "Back to training": finish the run (persists progress,
-  // dismisses the completion card) but STAY in Tutorial Mode, then surface the
-  // picker so the user can chain into the next drill without re-loading the
-  // encounter. Distinct from handleTutorialExit, which fully leaves Tutorial
-  // Mode. The idle/complete re-pause effect below keeps the training space
-  // frozen under the picker after exitTutorial() resumes the sim.
-  const handleBackToTraining = useCallback(() => {
-    tutorialDirector.exitTutorial();
-    handleOpenTutorialPicker();
-  }, [tutorialDirector, handleOpenTutorialPicker]);
-
-  // After a tutorial completes / the user exits the overlay, the director's
-  // exit() calls resumeSim() (correct for non-tutorial-mode runs). When
-  // Tutorial Mode is on, that resume conflicts with the paused-by-default
-  // training space, so we re-pause once the director returns to idle.
+  // The hold each Train asks for (`startTutorialMode`), set once the render that brings its
+  // encounter commits, on the engine the scene has then. Keyed on the request, not on Tutorial Mode
+  // turning on: a Train pressed while it is already on starts a run that is held too. Only ever in
+  // Tutorial Mode: the count outlives it, and nothing outside it is this effect's to hold.
   useEffect(() => {
-    if (!tutorialMode) return;
-    if (tutorialDirector.directorState.phase === 'idle' || tutorialDirector.directorState.phase === 'complete') {
-      setTutorialPaused(true);
-    }
-  }, [tutorialMode, tutorialDirector.directorState.phase, setTutorialPaused]);
+    if (tutorialHoldRequest > 0 && tutorialMode) setTutorialPaused(true);
+  }, [tutorialHoldRequest, tutorialMode, setTutorialPaused]);
 
-  useEffect(() => {
-    if (!pendingEncounterTutorialStart) return;
-    if (settledEncounterKind !== pendingEncounterTutorialStart.target) return;
-    // Two-pass: if Tutorial Mode isn't yet on for the target encounter, flip it
-    // and let the effect rerun. Same-tick start would race tutorialMode flushing
-    // through to guardedHandlers (see comment near the EncounterPanel callbacks).
-    if (!tutorialMode || tutorialModeKind !== pendingEncounterTutorialStart.target) {
-      enterTutorialMode(pendingEncounterTutorialStart.target);
-      return;
-    }
-    const { id } = pendingEncounterTutorialStart;
-    setPendingEncounterTutorialStart(null);
-    tutorialDirector.startTutorial(id);
-  }, [
-    enterTutorialMode,
-    pendingEncounterTutorialStart,
-    settledEncounterKind,
-    tutorialDirector,
-    tutorialMode,
-    tutorialModeKind,
-  ]);
-
-  // Start a tutorial by id, routing it to its declared scene. Hoisted out of
-  // TutorialPickerModal's onStart so the completion card's "Next lesson" action
-  // takes the exact same path (scene switch, Tutorial Mode, equipment preset)
-  // instead of a second, subtly different one.
-  //
-  // Routing rule: the tutorial determines its target scene. Onboarding
-  // tutorials run in the lobby (no Tutorial Mode wrapper). Encounter
-  // tutorials always run inside Tutorial Mode — safety nets on, sim
-  // paused-by-default — so they fire against the expected context.
+  // Start a tour by id, from the chooser or the dev harness: in the lobby, outside Tutorial Mode,
+  // after a beat for the scene to settle. The beat is a fixed time, longer where the lobby has to be
+  // entered first: App has no signal that the lobby's scene is built which holds for every renderer.
   const startTutorialById = (id: string) => {
-    const tutorial = getTutorialById(id);
-    const target = tutorial ? getTutorialTargetEncounter(tutorial) : null;
-    if (!target) {
-      tutorialDirector.startTutorial(id);
-      return;
-    }
-
-    if (target === 'lobby') {
-      // Leave Tutorial Mode before switching to lobby; on a later TM
-      // exit the snapshotted encounter mechanics would otherwise
-      // restore onto the lobby engine.
-      if (tutorialMode) exitTutorialMode();
-      const needsLobby = settledEncounterKind !== 'lobby';
-      if (needsLobby) enterLobby();
-      setTimeout(() => tutorialDirector.startTutorial(id), needsLobby ? 600 : 300);
-      return;
-    }
-
-    // A per-tutorial equipment preset (if declared) is the tutorial setup's gear: the run uses it,
-    // its restarts keep it, and the player's saved loadout is never written.
-    const presetKey = tutorial?.encounterContext?.equipmentPresetKey;
-    let tutorialLoadout: EncounterLoadout | undefined;
-    if (presetKey) {
-      const variantDesc = encounterRegistry.getDescriptorForKind(target);
-      const presetsKey = resolveEncounterPresetsKey(target, variantDesc?.variants);
-      const preset = EQUIPMENT_PRESETS[presetsKey]?.[presetKey];
-      if (preset) {
-        const presetSupplies = preset.supplies ?? createEmptyCombatSupplies();
-        tutorialLoadout = { equipment: preset.equipment, inventory: preset.inventory, supplies: presetSupplies };
-        // Sync the engine-facing player refs + config so EVERY downstream
-        // branch picks up the preset, not just enterEncounter's. The
-        // enterTutorialMode paths (needsTutorialMode branch + the pending
-        // start effect) reset the engine and re-apply these refs; the final
-        // same-encounter branch reads them on the next reset and pushes the
-        // loadout to the live engine directly (below). enterEncounter
-        // re-applies the override itself, so the switch branch is unaffected
-        // by these redundant writes. Clone the inventory so the engine never
-        // mutates the shared EQUIPMENT_PRESETS constant.
-        setPlayerConfig((prev) => ({ ...prev, equipment: preset.equipment }));
-        playerEquipmentRef.current = preset.equipment;
-        playerInventoryRef.current = cloneInventory(preset.inventory);
-        playerCombatSuppliesRef.current = presetSupplies;
-      }
-    }
-
-    // Encounter-bound tutorial: ensure encounter loaded + Tutorial Mode on.
-    const needsEncounterSwitch = target !== settledEncounterKind;
-    const needsTutorialMode = !tutorialMode || tutorialModeKind !== target;
-    if (needsEncounterSwitch) {
-      enterEncounter(target, undefined, { tutorial: tutorialSetup(target, tutorialLoadout) });
-      setPendingEncounterTutorialStart({ id, target });
-      return;
-    }
-    if (needsTutorialMode) {
-      // Same encounter, but Tutorial Mode is not yet active (or active
-      // for a different encounter kind). enterTutorialMode dispatches
-      // React state plus engine-side pause/infinite-health; the engine
-      // updates synchronously but the React-side adapters (e.g. the
-      // director's enterEncounter tutorialMode closure) need a render to
-      // re-memo. Routing through the pending queue lets the existing
-      // settled-effect fire startTutorial after tutorialMode has flushed,
-      // so director adapters see the correct state from their first call.
-      enterTutorialMode(target, tutorialLoadout);
-      setPendingEncounterTutorialStart({ id, target });
-      return;
-    }
-    // Already in Tutorial Mode for this exact encounter: no encounter
-    // switch and no enterTutorialMode reset happen before the run, so push
-    // the preset loadout to the live engine directly. Without this, picking
-    // a tutorial with a loadout from inside its own encounter's Tutorial
-    // Mode would run the drill with the previously-loaded gear.
-    if (tutorialLoadout) {
-      updateTutorialSetup(target, { loadout: tutorialLoadout });
-      engineRef.current.setEquipment(tutorialLoadout.equipment);
-      engineRef.current.setInventory(playerInventoryRef.current);
-      engineRef.current.setCombatSupplies(tutorialLoadout.supplies);
-      setSimulationState(engineRef.current.getState());
-    }
-    tutorialDirector.startTutorial(id);
+    // A newer launch: older delayed starts lapse. A drill ends first, so the player's run it restores
+    // lands before the tour starts, not over it.
+    cancelPendingTour();
+    endTrainingRef.current();
+    if (!getTutorialById(id)) return;
+    // A tour runs outside Tutorial Mode: its setup and hold end before the lobby is entered.
+    if (tutorialMode) exitTutorialMode();
+    const needsLobby = settledEncounterKind !== 'lobby';
+    if (needsLobby) enterLobby();
+    startTourAfter(needsLobby ? 600 : 300, id, 'lobby');
   };
 
-  // Completion card → next lesson in the same course. Mirrors
-  // handleBackToTraining (tear the finished run down first, staying in Tutorial
-  // Mode) but chains straight into the next drill instead of the picker.
-  const handleStartNextLesson = (id: string) => {
-    tutorialDirector.exitTutorial();
-    startTutorialById(id);
-  };
-
-  // Until a player has opened Training, the desktop menu marks it "Start here". The Mobile menu's
-  // two-column grid has no room for the note.
-  const startHere = !isMobileLayout && !tutorialPickerSeen && !tutorialChromeActive;
+  const startHere = !tutorialPickerSeen && !tutorialChromeActive;
   // The menu's buttons: the desktop top chrome's Menu pane, or the Mobile tool window's Menu tab.
   const navItems = (
     <>
@@ -2703,7 +2595,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               <span className="launcher-menu__note launcher-menu__shortcut">Ctrl+K</span>
             </button>
           )}
-          <div className="tutorials-button-anchor" data-mobile-menu-page="browse">
+          <div className="tutorials-button-anchor" data-mobile-menu-page="main">
             <button
               type="button"
               className={`controls-toggle-open${tutorialChromeActive ? ' controls-toggle-open--tutorial-mode controls-toggle-open--split-left' : ''}${startHere ? ' has-note' : ''}`}
@@ -2714,6 +2606,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                   : 'Training',
               )}
             >
+              {isMobileLayout && <LauncherIcon glyph="training" />}
               <span>Training</span>
               {startHere && <span className="launcher-menu__note">Start here</span>}
             </button>
@@ -2722,12 +2615,13 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                 type="button"
                 className="controls-toggle-open controls-toggle-open--tutorial-exit controls-toggle-open--split-right"
                 onClick={handleTutorialExit}
-                title={navTitle(tutorialMode ? 'Exit Training (restore normal mechanics)' : 'Exit tutorial')}
-                aria-label={tutorialMode ? 'Exit Training' : 'Exit tutorial'}
+                title={navTitle(
+                  tutorialMode || training.active ? 'Exit Training (restore normal mechanics)' : 'Exit tutorial',
+                )}
+                aria-label={tutorialMode || training.active ? 'Exit Training' : 'Exit tutorial'}
               >
-                <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-                  <path d="M3 3 L9 9 M3 9 L9 3" />
-                </svg>
+                {/* The shared close X's glyph (ui/CloseButton), in the menu row's own split cell. */}
+                <LauncherIcon glyph="close" />
               </button>
             )}
           </div>
@@ -2839,17 +2733,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                   setSelectedLobbyEncounter(null);
                 }}
                 // Opened over this very fight (the Loadout launcher, or the picker's Configure on it).
-                // Not in Tutorial Mode: Start leaves the lesson for the saved setup, a new fight.
-                restartsRunningFight={!tutorialMode && !replay.replayMode && runningEncounterKind === setupKind}
+                // Not in Tutorial Mode or a lesson: Start leaves it for the saved setup, a new fight.
+                restartsRunningFight={runningSetupIsPlayers && !replay.replayMode && runningEncounterKind === setupKind}
                 onTutorialMode={(kind) => {
-                  // Same route as the picker's Start Tutorial: load the encounter in a tutorial
-                  // setup, enter Tutorial Mode (paused + infinite health), and open the tutorial
-                  // picker pre-scoped to this encounter's course.
-                  enterEncounter(kind, undefined, { tutorial: tutorialSetup(kind) });
-                  enterTutorialMode(kind);
+                  startTutorialMode(kind);
                   setSelectedLobbyEncounter(null);
-                  setTutorialPickerInitialCourseId(getCourseForEncounterKind(kind)?.id ?? null);
-                  setTutorialPickerOpen(true);
                 }}
                 onClose={() => setSelectedLobbyEncounter(null)}
                 inventory={getEncounterInventory(presetsKey)}
@@ -2906,11 +2794,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             setEncounterPickerOpen(false);
           }}
           onTutorialMode={(kind) => {
-            enterEncounter(kind, undefined, { tutorial: tutorialSetup(kind) });
-            enterTutorialMode(kind);
+            startTutorialMode(kind);
             setEncounterPickerOpen(false);
-            setTutorialPickerInitialCourseId(getCourseForEncounterKind(kind)?.id ?? null);
-            setTutorialPickerOpen(true);
           }}
           currentEncounterKind={settledEncounterKind}
           initialSelection={encounterPickerSelection}
@@ -2950,15 +2835,44 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
           open={tutorialPickerOpen}
           initialCourseId={tutorialPickerInitialCourseId}
           currentSceneKind={settledEncounterKind}
-          encounterRegistry={encounterRegistry}
-          runningTutorialId={
-            tutorialDirector.directorState.tutorial &&
-            ['running', 'awaiting-user', 'paused', 'failed'].includes(tutorialDirector.directorState.phase)
-              ? tutorialDirector.directorState.tutorial.id
+          dock={
+            (
+              trainingMenuForced === null
+                ? !isMobile &&
+                  !isMobileUi({ touchOnly: isTouchOnly, mobileLayout: isMobileLayout }) &&
+                  (clientLayoutMode === 'classic' || clientLayoutMode === 'modern') &&
+                  replayPresentation === null &&
+                  windowSize.width - sidebarInsets.left - sidebarInsets.right - TRAINING_PANEL_WIDTH_PX >=
+                    TRAINING_DOCK_MIN_SCENE_PX
+                : trainingMenuForced === 'panel'
+            )
+              ? { right: sidebarInsets.right }
               : null
           }
+          onDockedChange={setTrainingMenuDocked}
+          fightInProgress={
+            settledEncounterKind !== null &&
+            settledEncounterKind !== 'lobby' &&
+            simulationState.encounterOutcome.phase === 'active' &&
+            !simulationState.failedCondition &&
+            !training.active
+          }
+          previewTechId={training.previewing ? training.runningTechId : null}
+          runningTourId={tutorialDirector.spotlightActive ? tutorialDirector.activeTutorialId : null}
           onClose={closeTutorialPicker}
-          onStart={startTutorialById}
+          onStart={(id) => {
+            if (tutorialDirector.spotlightActive) tutorialDirector.exitTutorial();
+            startTutorialById(id);
+          }}
+          runningTechId={training.previewing ? null : training.runningTechId}
+          onEndPreview={() => {
+            setTrainingMenuPlayingPreview(false);
+            training.endPreview();
+          }}
+          onStartTech={(id, mode) => {
+            setTrainingMenuPlayingPreview(mode === 'preview');
+            training.startTech(id, mode);
+          }}
         />
 
         <KeyboardShortcutsModal
@@ -3088,11 +3002,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               onOpenCacheExplorer: () => setCacheExplorerOpen(true),
               onStartBasicTutorial: () => {
                 setControlsVisible(false);
-                setTimeout(() => tutorialDirector.startTutorial('main'), 350);
+                startTourLater('main');
               },
               onStartAdvancedTutorial: () => {
                 setControlsVisible(false);
-                setTimeout(() => tutorialDirector.startTutorial('advanced'), 350);
+                startTourLater('advanced');
               },
             }}
             touchControls={{
@@ -3138,8 +3052,28 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                         reportMinimapZoom={reportMinimapZoom}
                       >
                         <GridProviders
-                          demoDisplayEvents={demoReviewFrame?.events ?? null}
-                          demoDisplayState={demoReviewFrame?.state ?? null}
+                          trainingSceneFrame={
+                            devWaveCue
+                              ? {
+                                  state: {
+                                    ...simulationState,
+                                    currentTick: devWaveCue.tick,
+                                    playerPosition: [HOME[0], HOME[1]],
+                                  },
+                                  events: undefined,
+                                }
+                              : devHoldCue === 'stack'
+                                ? {
+                                    state: {
+                                      ...simulationState,
+                                      activePrayer: PrayerType.ProtectRange,
+                                      playerNextAttackTick: simulationState.currentTick + 3,
+                                    },
+                                    events: undefined,
+                                  }
+                                : training.presentedFrame
+                          }
+                          tickProgressStore={tickProgressStore}
                           simulation={{
                             activeEncounterKind,
                             activeMechanicsConfig,
@@ -3159,7 +3093,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             handleAttackStyleChange,
                             handleSelectedSpellChange,
                             armedSpell,
-                            setArmedSpell,
+                            setArmedSpell: armSpell,
                             handleActiveGamePanelTabChange: tabStore.set,
                             handleEquipFromInventory,
                             handleEquipmentSlotClick,
@@ -3211,6 +3145,17 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             quickPrayersActive,
                             showLabels: shownOverlays.showTileMarkerLabels,
                             showMarkers: shownOverlays.showTileMarkers,
+                            // Drawn by the scene even with the player's markers off; never editable as theirs.
+                            teachingTileMarkers: devWaveCue?.markers ?? training.placeMarkers,
+                            ghostActor: training.ghostActor,
+                            stepMarks: devStepMarks ?? training.stepMarks,
+                            playerSpeech:
+                              devHoldCue === '1' || devHoldCue === 'stack'
+                                ? GUIDED_PAUSE_SPEECH
+                                : training.playerSpeech,
+                            onWorldToClientChange: training.onWorldToClientChange,
+                            onTooltipProbeChange: training.onTooltipProbeChange,
+                            presentationAttempt,
                             targetTile,
                             tileIndicatorState,
                             tileMarkerLastColor: lastColor,
@@ -3276,7 +3221,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                           }}
                         >
                           <Grid
-                            onRestart={handleReset}
+                            // Practice's "Restart fight": the lobby has no fight to restart, so Practice
+                            // offers none there. Ctrl+R and the Mobile Restart stone are unchanged.
+                            onRestart={sceneState.kind === 'lobby' ? undefined : handleReset}
                             loadout={runningLoadout}
                             exportEncounterGear={exportEncounterGear}
                             onEncounterToolOpenChange={handleEncounterToolOpenChange}
@@ -3382,7 +3329,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                                 : {
                                     menu: {
                                       items: navItems,
-                                      pinned: tutorialChromeActive,
+                                      // A drill has its own controls and needs the floor: only a
+                                      // lesson or tour pins the menu open.
+                                      pinned: tutorialMode || tutorialDirector.spotlightActive,
+                                      keepOpenDuringPlay: training.active || tutorialPickerOpen,
                                       openOnce: firstRunMenuDue,
                                       onOpenedOnce: onFirstRunMenuOpened,
                                     },
@@ -3397,7 +3347,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                                     showFps,
                                     settings: { open: controlsVisible, inset: uiInsets.left },
                                     elevated: tutorialDirector.spotlightActive,
-                                    // effectiveReplay hides Replay in a combat tutorial: the row is decided without it.
+                                    // effectiveReplay hides Replay in Tutorial Mode: the row is decided without it.
                                     replaySuppressed: tutorialMode,
                                   }
                             }
@@ -3437,6 +3387,21 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                     <div ref={setWorkspaceTransportHost} className="workspace-replay-host" />
                   </div>
                 </WorkspaceDockContext.Provider>
+                {/* A preview is shown by the Training chooser beside it; the strip has nothing to add. */}
+                {training.view && training.controls && !training.view.preview && (
+                  <div hidden={tutorialPickerOpen}>
+                    <TrainingStrip
+                      view={training.view}
+                      controls={training.controls}
+                      onLessons={handleOpenTutorialPicker}
+                      offersFor={training.offersFor}
+                      onWatchLesson={(id) => training.startTech(id, 'watch')}
+                      authorTools={trainingAuthorTools}
+                    />
+                  </div>
+                )}
+                {/* Portaled to the body itself, over the game view and HUD. */}
+                {training.view && <TrainingPointer {...training.pointer} uiScale={effectiveUiScale} />}
                 <DeathModal
                   replayPractice={replay.replayPractice}
                   encounterSession={encounterSession}
@@ -3754,7 +3719,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onToggleShowInventoryTags={inventoryTagState.toggleShowTags}
             inventoryTagCount={Object.keys(inventoryTagState.tags).length}
             onClearAllInventoryTags={inventoryTagState.clearAll}
-            availablePresets={getListedPresetsForEncounter(activeEncounterKind)}
+            availablePresets={getPresetsForEncounter(activeEncounterKind)}
             activePresetIds={activePresetIds}
             onTogglePreset={markerEdits.togglePreset}
             onDeactivateAllPresets={() =>
@@ -3777,37 +3742,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
           }}
           onOptOut={handleHintOptOut}
           anchor={hintToastAnchor}
-        />
-
-        <TutorialOverlay
-          state={tutorialDirector.directorState}
-          onNext={tutorialDirector.nextStep}
-          onPrev={tutorialDirector.prevStep}
-          onSkip={tutorialDirector.skipStep}
-          onRetryCheckpoint={tutorialDirector.retryFromCheckpoint}
-          onRetryStep={tutorialDirector.retryStep}
-          onStepDemoBack={tutorialDirector.stepDemoBack}
-          onStepDemoForward={tutorialDirector.stepDemoForward}
-          onSeekDemo={tutorialDirector.seekDemo}
-          onPlayDemo={tutorialDirector.playDemo}
-          onPauseDemo={tutorialDirector.pauseDemo}
-          onPause={tutorialDirector.pauseTutorial}
-          onResume={tutorialDirector.resumeTutorial}
-          onExit={handleTutorialExit}
-          onBackToTraining={handleBackToTraining}
-          onStartNextLesson={handleStartNextLesson}
-          onJumpToStep={tutorialDirector.goToStep}
-          uiScale={effectiveUiScale}
-          sidebarInsets={uiInsets}
-          onWatchAgain={tutorialDirector.watchAgain}
-          onDemoTargetMissing={tutorialDirector.reportDemoTargetMissing}
-          demoPlayback={tutorialDirector.directorState.demoPlayback}
-          demoReview={
-            demoReviewActive && _dp
-              ? { cues: _dp.cues, tickMs: _dp.tickMs, playheadMs: _dp.playheadMs, blockInput: _dp.blockInput }
-              : null
-          }
-          demoPlayheadStore={tutorialDirector.demoPlayheadStore}
         />
       </div>
     </HotkeyCustomizationProvider>

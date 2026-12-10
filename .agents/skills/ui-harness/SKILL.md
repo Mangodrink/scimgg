@@ -1,6 +1,6 @@
 ---
 name: ui-harness
-description: Drive, inspect or screenshot Scim.GG's DOM UI (game panel, launchers and panes, orbs, overlays, sidebars, modals, tutorial overlay) in a browser through the /ui-harness.html dev page instead of the full app.
+description: Drive, inspect or screenshot Scim.GG's DOM UI (game panel, launchers and panes, orbs, overlays, sidebars, modals, app tours) in a browser through the /ui-harness.html dev page instead of the full app.
 ---
 
 # UI harness
@@ -30,7 +30,7 @@ in-world confirmation is still needed (the browser reach limit in
    `/ui-harness.html?tab=prayer&chrome=0` to the URL Vite prints.
 2. Reach the state with URL parameters rather than clicks: `encounter`, `preset`,
    `tab`, `ticks`, and `open` for surfaces such as `?open=settings` or
-   `?open=tutorial:yama-waves`. Use `chrome=0` for screenshots; the harness
+   `?open=tour:plugins`. Use `chrome=0` for screenshots; the harness
    toolbar is not a defect. Leave `autoAdvance` off so screens are reproducible.
 3. Wait for `document.body.dataset.harnessReady === 'true'`, never a fixed sleep.
 4. Await the asynchronous controls (`enterEncounter`, `reset`, `setAutoAdvance`,

@@ -20,11 +20,10 @@ vi.mock('../encounterPickerMeta', () => {
   };
 });
 
-// The tutorial badge + Train action are driven by the tutorial registry. Pin that
-// data here so these assertions describe the RENDERING rule rather than which
-// bosses happen to ship tutorials today.
-vi.mock('../../tutorial/content', () => ({
-  hasTutorialsForEncounter: (kind: string) => kind === 'yama_p3' || kind === 'zuk',
+// The Train action is driven by which encounters have training. Pin that here so these
+// assertions describe the RENDERING rule rather than which bosses happen to ship lessons today.
+vi.mock('../trainingCourses', () => ({
+  hasTrainingForEncounter: (kind: string) => kind === 'yama_p3' || kind === 'zuk',
 }));
 
 function createRegistry() {
@@ -321,9 +320,9 @@ describe('EncounterPicker', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('omits the Start Tutorial action when onTutorialMode is not provided', () => {
+  it('omits the Train action when onTutorialMode is not provided', () => {
     renderPicker();
-    expect(screen.queryByRole('button', { name: /start tutorial/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Train' })).toBeNull();
   });
 
   it('defaults the selection to the encounter the user is currently in', () => {
@@ -386,10 +385,10 @@ describe('EncounterPicker', () => {
     const yama = within(rail()).getByText('Yama').closest('.picker-boss') as HTMLElement;
 
     // A chip beside a boss name reads as "this encounter IS a tutorial". The
-    // Start Tutorial button carries the signal instead.
+    // Train button carries the signal instead.
     expect(yama.querySelector('.picker-badge, .status-badge')).toBeNull();
     expect(detail().querySelector('.picker-hero-title .picker-badge, .picker-hero-title .status-badge')).toBeNull();
-    expect(within(detail()).getByRole('button', { name: /start tutorial/i })).toBeInTheDocument();
+    expect(within(detail()).getByRole('button', { name: 'Train' })).toBeInTheDocument();
   });
 
   it('reserves no badge space for a boss without tutorials', () => {
@@ -402,12 +401,12 @@ describe('EncounterPicker', () => {
     expect(detail().querySelector('.picker-hero-title .picker-badge, .picker-hero-title .status-badge')).toBeNull();
   });
 
-  it('offers the Start Tutorial action only for the boss that has tutorials', () => {
+  it('offers the Train action only for the boss that has tutorials', () => {
     renderPicker({ onTutorialMode: vi.fn() });
-    expect(within(detail()).getByRole('button', { name: /start tutorial/i })).toBeInTheDocument();
+    expect(within(detail()).getByRole('button', { name: 'Train' })).toBeInTheDocument();
 
     fireEvent.click(within(rail()).getByText('Zulrah').closest('.picker-boss') as HTMLElement);
-    expect(within(detail()).queryByRole('button', { name: /start tutorial/i })).toBeNull();
+    expect(within(detail()).queryByRole('button', { name: 'Train' })).toBeNull();
   });
 
   describe('the Inferno', () => {

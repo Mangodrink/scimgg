@@ -64,6 +64,8 @@ type BufferedVoice = {
   readonly channel: AudioChannel;
   readonly volume: number;
   readonly offset: number;
+  /** The client's own interface feedback (`SoundPlayOptions.interfaceSound`), not the fight's. */
+  readonly interfaceSound: boolean;
 };
 
 type ActiveVoice = BufferedVoice & {
@@ -95,6 +97,9 @@ export class AudioEngine {
   private activeSources = new Map<AudioBufferSourceNode, ActiveVoice>();
   private pausedVoices: PausedVoice[] = [];
   private playbackPaused = false;
+  /** The fight's sounds are suspended (see {@link setFightSuspended}); interface sounds are not. */
+  private fightSuspended = false;
+  private suspendedVoices: PausedVoice[] = [];
   private pendingDecodes = new Map<number, Promise<AudioBuffer | null>>();
   private masterVolume = 1.0;
   private sfxVolumeValue = 1.0;
@@ -273,6 +278,8 @@ export class AudioEngine {
 
   play(soundId: number, options?: SoundPlayOptions, trigger?: string): void {
     if (this.disposed || this.playbackPaused) return;
+    // Checked again when a sound still loading arrives: a fight sound landing in a suspension is dropped.
+    if (this.fightSuspended && !options?.interfaceSound) return;
     if (this.masterVolume <= 0) return;
     if (this.focusSuspended) return;
 
@@ -315,7 +322,13 @@ export class AudioEngine {
 
     const context = this.ensureContext();
     this.startVoice(
-      { buffer, channel, volume: clamp(options?.volume ?? 1.0, 0, 1), offset: 0 },
+      {
+        buffer,
+        channel,
+        volume: clamp(options?.volume ?? 1.0, 0, 1),
+        offset: 0,
+        interfaceSound: options?.interfaceSound === true,
+      },
       context.currentTime + Math.max(0, options?.delayMs ?? 0) / 1000,
     );
     this.trimDecodedCache();
@@ -362,6 +375,7 @@ export class AudioEngine {
     const protectedBuffers = new Set<AudioBuffer>();
     for (const voice of this.activeSources.values()) protectedBuffers.add(voice.buffer);
     for (const voice of this.pausedVoices) protectedBuffers.add(voice.buffer);
+    for (const voice of this.suspendedVoices) protectedBuffers.add(voice.buffer);
     for (const [soundId, buffer] of this.bufferCache) {
       if (this.retainedDecodedBytes <= this.decodedCacheBudgetBytes) break;
       // Scheduled sources and paused voices still own their PCM.
@@ -450,17 +464,7 @@ export class AudioEngine {
     if (!this.context) return;
     const now = this.context.currentTime;
     for (const [source, voice] of this.activeSources) {
-      const offset = voice.offset + Math.max(0, now - voice.startTime);
-      if (offset < voice.buffer.duration) {
-        this.pausedVoices.push({
-          buffer: voice.buffer,
-          channel: voice.channel,
-          volume: voice.volume,
-          offset,
-          remainingDelay: Math.max(0, voice.startTime - now),
-        });
-      }
-      this.stopVoice(source, voice);
+      this.holdVoice(source, voice, now, this.pausedVoices);
     }
     this.trimDecodedCache();
   }
@@ -471,10 +475,56 @@ export class AudioEngine {
     if (!this.context) return;
     const now = this.context.currentTime;
     for (const voice of this.pausedVoices) {
-      this.startVoice(voice, now + voice.remainingDelay);
+      // A fight sound the pause held stays held while the fight is suspended.
+      if (this.fightSuspended && !voice.interfaceSound) this.suspendedVoices.push(voice);
+      else this.startVoice(voice, now + voice.remainingDelay);
     }
     this.pausedVoices.length = 0;
     this.trimDecodedCache();
+  }
+
+  /**
+   * Suspends the fight's sounds, or lifts that: the ones playing stop where they are and new ones are
+   * dropped until it is lifted, when the stopped ones play on from where they were. Interface sounds
+   * (`SoundPlayOptions.interfaceSound`) play through it, and the volume settings are never touched.
+   * Independent of {@link pausePlayback}: a sound either holds resumes only once neither does. Lifting
+   * it when it is not in force does nothing; whoever suspends lifts it, as with a pause.
+   */
+  setFightSuspended(suspended: boolean): void {
+    if (this.disposed || this.fightSuspended === suspended) return;
+    this.fightSuspended = suspended;
+    const now = this.context?.currentTime ?? 0;
+    if (suspended) {
+      for (const [source, voice] of this.activeSources) {
+        if (!voice.interfaceSound) this.holdVoice(source, voice, now, this.suspendedVoices);
+      }
+    } else if (this.playbackPaused) {
+      this.pausedVoices.push(...this.suspendedVoices);
+    } else {
+      for (const voice of this.suspendedVoices) this.startVoice(voice, now + voice.remainingDelay);
+    }
+    if (!suspended) this.suspendedVoices.length = 0;
+    this.trimDecodedCache();
+  }
+
+  isFightSuspended(): boolean {
+    return this.fightSuspended;
+  }
+
+  /** Stops a playing voice, keeping what is left of it in `into` to start again later. */
+  private holdVoice(source: AudioBufferSourceNode, voice: ActiveVoice, now: number, into: PausedVoice[]): void {
+    const offset = voice.offset + Math.max(0, now - voice.startTime);
+    if (offset < voice.buffer.duration) {
+      into.push({
+        buffer: voice.buffer,
+        channel: voice.channel,
+        volume: voice.volume,
+        offset,
+        interfaceSound: voice.interfaceSound,
+        remainingDelay: Math.max(0, voice.startTime - now),
+      });
+    }
+    this.stopVoice(source, voice);
   }
 
   setMasterVolume(v: number): void {
@@ -547,21 +597,23 @@ export class AudioEngine {
     return this.areaVolumeValue;
   }
 
-  /** Start over: discard every sound and lift any pause. */
+  /** Start over: discard every sound and lift any pause. A fight suspension is its owner's to lift. */
   stopAll(): void {
     this.discardSounds();
     this.playbackPaused = false;
   }
 
   /**
-   * Stop and forget every sound: playing, held by a pause, or still loading. A pause stays in force,
-   * because the mutes that discard sounds do not own it: whoever paused playback (replay transport,
-   * a live hold) resumes it, and nothing may play under it before then. Replacing the displayed scene
+   * Stop and forget every sound: playing, held by a pause or a fight suspension, or still loading. A
+   * pause stays in force, because the mutes that discard sounds do not own it: whoever paused playback
+   * (replay transport, a live hold) resumes it, and nothing may play under it before then. The same
+   * holds for a fight suspension, which even {@link stopAll} leaves in force. Replacing the displayed scene
    * discards its sounds for the same reason.
    */
   discardSounds(): void {
     this.playGeneration++;
     this.pausedVoices.length = 0;
+    this.suspendedVoices.length = 0;
     for (const [source, voice] of this.activeSources) {
       this.stopVoice(source, voice);
     }

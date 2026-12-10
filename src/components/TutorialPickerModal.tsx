@@ -1,699 +1,606 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { EncounterRegistry } from '../core/encounters/encounterFactory';
-import { useEscapeLayer } from '../hooks/useEscapeLayer';
-import { useIsTouchOnly } from '../hooks/useIsTouchOnly';
-import {
-  getCourseById,
-  getCourseForEncounterKind,
-  getCourseForTutorial,
-  getStartableTutorials,
-  getTrackForTutorial,
-  getTutorialById,
-  getTutorialTargetEncounter,
-  TRAINING_COURSES,
-} from '../tutorial/content';
-import { loadTutorialProgress, resetTutorialProgress } from '../tutorial/persistence';
-import type { TrainingCourse, Tutorial } from '../tutorial/types';
-import './TutorialPickerModal.css';
+import { type CSSProperties, Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { baseEncounterKind } from '../encounters/catalog';
+import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
+import type { TrainingStartMode } from '../hooks/useTraining';
+import { TrainingChevron } from '../training/components/TrainingChevron';
+import type { TechListing } from '../training/sessionView';
+import { getStartableTutorials, TRAINING_COURSES } from '../tutorial/content';
+import { loadTutorialProgress } from '../tutorial/persistence';
+import { type TrainingFight, trainingFights, trainingIndex } from './trainingCourses';
 import { useBackdropDismiss } from './ui/backdropDismiss';
 import { CloseButton } from './ui/CloseButton';
 import { sheet } from './ui/mobileSheet';
 import { OsrsButton } from './ui/OsrsButton';
 import { useCenteredModalSnap } from './ui/useCenteredModalSnap';
+import './TutorialPickerModal.css';
 
-// Course rail and curriculum are driven by the TRAINING_COURSES manifest in
-// src/tutorial/content/courses.ts. Tutorials carry no top-level taxonomy of
-// their own; the course manifest owns ordering + grouping. To shuffle the IA
-// (add a course, move a tutorial between tracks, hide an encounter), edit
-// courses.ts only — no React change required. Work-in-progress tutorials
-// ('wip') are omitted from the picker and its counts; tracks left without a
-// startable lesson are hidden.
+type Start = Exclude<TrainingStartMode, 'solo'>;
+/**
+ * The docked panel's width (TutorialPickerModal.css `.tp-overlay[data-presentation="panel"]`): App
+ * reserves it beside the scene.
+ */
+export const TRAINING_PANEL_WIDTH_PX = 440;
+const starts = [
+  ['guided', 'Guided', 'Play with pauses at each decision.'],
+  ['drill', 'Drill', 'Play at full speed. Repeats automatically.'],
+] as const;
 
-interface ResolvedTutorial {
-  tutorial: Tutorial;
-  totalStepCount: number;
-  desktopOnlyStepCount: number;
-  effectiveStepCount: number;
-  /** Indices into `tutorial.steps` that this device's run shows; saved progress uses the same indices. */
-  countedSteps: ReadonlySet<number>;
-}
-
-function countCompletedSteps(countedSteps: ReadonlySet<number>, completedSteps: readonly number[] = []): number {
-  return new Set(completedSteps.filter((index) => countedSteps.has(index))).size;
-}
-
-function resolveTutorial(tutorial: Tutorial, isTouchOnly: boolean): ResolvedTutorial {
-  let desktopOnlyStepCount = 0;
-  const countedSteps = new Set<number>();
-  tutorial.steps.forEach((step, index) => {
-    // Conditional steps are counted out because the runner usually skips them; counting them
-    // promised a step the tour never showed, and counting them as skipped here one it would.
-    if (step.kind === 'spotlight' && step.conditional) return;
-    const desktopOnly = step.kind === 'spotlight' && !!step.desktopOnly;
-    if (desktopOnly) desktopOnlyStepCount += 1;
-    if (isTouchOnly && desktopOnly) return;
-    countedSteps.add(index);
-  });
-  return {
-    tutorial,
-    totalStepCount: tutorial.steps.length,
-    desktopOnlyStepCount,
-    effectiveStepCount: countedSteps.size,
-    countedSteps,
-  };
-}
-
-function difficultyLabel(difficulty: Tutorial['difficulty']): string | null {
-  if (!difficulty) return null;
-  return difficulty === 'beginner' ? 'Beginner' : difficulty === 'intermediate' ? 'Intermediate' : 'Advanced';
-}
-
-function getEncounterDisplayName(kind: string, registry: EncounterRegistry | undefined): string {
-  const descriptor = registry?.getDescriptorForKind?.(kind) ?? registry?.getDescriptor?.(kind);
-  return descriptor?.displayName ?? kind;
-}
-
-interface CourseProgress {
-  completed: number;
-  total: number;
-}
-
-/** Startable tutorial ids for a course, in display order. */
-function availableTutorialIds(course: TrainingCourse): string[] {
-  return getStartableTutorials(course).map((tutorial) => tutorial.id);
-}
-
-function getCourseProgress(course: TrainingCourse): CourseProgress {
-  const ids = availableTutorialIds(course);
-  let completed = 0;
-  for (const id of ids) {
-    if (loadTutorialProgress(id)?.completed) completed += 1;
-  }
-  return { completed, total: ids.length };
-}
-
-function firstUnfinishedIdInCourse(course: TrainingCourse): string | null {
-  const ids = availableTutorialIds(course);
-  for (const id of ids) {
-    if (!loadTutorialProgress(id)?.completed) return id;
-  }
-  return ids[0] ?? null;
-}
-
-function pickInitialCourseId(initialCourseId: string | null, currentSceneKind: string | null): string | null {
-  if (initialCourseId && getCourseById(initialCourseId)) return initialCourseId;
-  const sceneCourse = getCourseForEncounterKind(currentSceneKind);
-  if (sceneCourse) return sceneCourse.id;
-  const appCourse = TRAINING_COURSES.find((c) => c.surface === 'app');
-  if (appCourse) return appCourse.id;
-  return TRAINING_COURSES[0]?.id ?? null;
-}
+// Short chooser labels and outcomes; the tours themselves own their step copy.
+const tourCopy: Record<string, readonly [string, string]> = {
+  main: ['Getting started', 'Explore the lobby and find your first fight.'],
+  advanced: ['Advanced tools', 'Review replays and customize prayers and spells.'],
+  plugins: ['Plugins', 'See how the Plugins panel works.'],
+};
 
 export interface TutorialPickerModalProps {
   open: boolean;
-  /**
-   * Course to pre-select on open. Used when a contextual entry point (e.g.
-   * Encounter Picker's "Train" button) wants to drop the user into a specific
-   * course. Null/undefined falls back to the auto-select heuristic.
-   */
+  fights?: readonly TrainingFight[];
   initialCourseId?: string | null;
-  /**
-   * The scene the user is currently in (e.g. 'lobby' or 'yama_p3'). Drives the
-   * auto-select fallback and the cross-scene confirm flow on Begin.
-   */
   currentSceneKind?: string | null;
-  /**
-   * Currently-running tutorial id (any non-idle director phase). Used to gate
-   * navigation between tutorials and to mark the running row in the
-   * curriculum with the "running" eyebrow status.
-   */
-  runningTutorialId?: string | null;
-  /** Encounter registry — resolves encounter display names for scene pills. */
-  encounterRegistry?: EncounterRegistry;
+  runningTourId?: string | null;
+  runningTechId?: string | null;
   onClose: () => void;
-  onStart: (tutorialId: string) => void;
+  onStart: (id: string) => void;
+  onStartTech?: (id: string, mode: Start) => void;
+  onEndPreview?: () => void;
+  /**
+   * Where the chooser may dock beside the live scene (a wide Resizable layout): its encounter page
+   * then shows as a panel there, and a lesson's example plays in the scene while it is
+   * selected. Null: always the centred, pausing page.
+   */
+  dock?: { readonly right: number } | null;
+  /** Whether it shows docked now; App reserves the panel's width. Only an intentional preview runs. */
+  onDockedChange?: (docked: boolean) => void;
+  /** A player's own fight runs (no training session): the first preview ends it, so it asks first. */
+  fightInProgress?: boolean;
+  /** The Tech a running preview shows, if one runs. */
+  previewTechId?: string | null;
 }
 
-export function TutorialPickerModal({
-  open,
-  initialCourseId = null,
-  currentSceneKind = null,
-  runningTutorialId = null,
-  encounterRegistry,
-  onClose,
-  onStart,
-}: TutorialPickerModalProps) {
-  const [, forceUpdate] = useReducer((x: number) => x + 1, 0);
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
-  const [selectedTutorialId, setSelectedTutorialId] = useState<string | null>(null);
-  const modalRef = useRef<HTMLDivElement | null>(null);
-  useCenteredModalSnap(modalRef, open);
-  const isTouchOnly = useIsTouchOnly();
-  useEscapeLayer(1300, open, onClose);
-
-  // Re-init on open. Read currentSceneKind via a ref so the effect doesn't
-  // fire when the scene changes mid-picker (which would clobber selection).
-  const currentSceneKindRef = useRef(currentSceneKind);
-  currentSceneKindRef.current = currentSceneKind;
-  useEffect(() => {
-    if (!open) return;
-    const courseId = pickInitialCourseId(initialCourseId, currentSceneKindRef.current);
-    setSelectedCourseId(courseId);
-    if (courseId) {
-      const course = getCourseById(courseId);
-      const tutorialId = course ? firstUnfinishedIdInCourse(course) : null;
-      setSelectedTutorialId(tutorialId);
-    } else {
-      setSelectedTutorialId(null);
-    }
-  }, [open, initialCourseId]);
-
-  const backdropDismiss = useBackdropDismiss(modalRef, onClose);
-
-  if (!open) return null;
-
-  const selectedCourse = selectedCourseId ? (getCourseById(selectedCourseId) ?? null) : null;
-  const activeTutorial = selectedTutorialId ? (getTutorialById(selectedTutorialId) ?? null) : null;
-
-  function selectCourse(courseId: string) {
-    const course = getCourseById(courseId);
-    if (!course) return;
-    setSelectedCourseId(courseId);
-    setSelectedTutorialId(firstUnfinishedIdInCourse(course));
-  }
-
-  function selectTutorial(tutorialId: string) {
-    setSelectedTutorialId(tutorialId);
-    // Keep the course rail in sync if the tutorial belongs to a different course
-    // (defensive — UI shouldn't route here, but the guard is cheap).
-    const owningCourse = getCourseForTutorial(tutorialId);
-    if (owningCourse && owningCourse.id !== selectedCourseId) {
-      setSelectedCourseId(owningCourse.id);
-    }
-  }
-
-  function handleStart(tutorialId: string) {
-    onClose();
-    onStart(tutorialId);
-  }
-
-  function handleReset(tutorialId: string) {
-    resetTutorialProgress(tutorialId);
-    forceUpdate();
-  }
-
+/** The paused planning page is separate from the small rail used while playing. */
+export function TutorialPickerModal(props: TutorialPickerModalProps) {
+  if (!props.open) return null;
+  const fights = props.onStartTech ? (props.fights ?? trainingFights()) : [];
+  const id = props.initialCourseId ?? baseEncounterKind(props.currentSceneKind ?? '');
   return (
-    <div className="tutorial-picker-backdrop" {...sheet.overlay} role="dialog" aria-modal="true" {...backdropDismiss}>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: Delegated button blur prevention preserves game keys under the Keyboard and focus policy. */}
-      <div
-        className="tp-shell centered-modal-snap"
-        {...sheet.card}
-        ref={modalRef}
-        onMouseDown={(event) => {
-          if ((event.target as HTMLElement).closest('button, summary')) event.preventDefault();
-        }}
-      >
-        <header className="tp-header" {...sheet.head}>
-          <h1 className="tp-heading">Training</h1>
-          <CloseButton {...sheet.close} onClick={onClose} aria-label="Close tutorial picker" />
-        </header>
-
-        <div className="tp-body">
-          <CourseRail selectedCourseId={selectedCourseId} onSelectCourse={selectCourse} />
-
-          {selectedCourse ? (
-            <Curriculum
-              course={selectedCourse}
-              selectedCourseId={selectedCourseId}
-              selectedTutorialId={selectedTutorialId}
-              runningTutorialId={runningTutorialId}
-              isTouchOnly={isTouchOnly}
-              onSelectCourse={selectCourse}
-              onSelectTutorial={selectTutorial}
-            />
-          ) : (
-            <EmptyCurriculum />
-          )}
-
-          <article className="tp-detail">
-            {activeTutorial ? (
-              <TutorialDetail
-                tutorial={activeTutorial}
-                course={selectedCourse}
-                isTouchOnly={isTouchOnly}
-                currentSceneKind={currentSceneKind}
-                encounterRegistry={encounterRegistry}
-                runningTutorialId={runningTutorialId}
-                onStart={handleStart}
-                onReset={handleReset}
-                onSelectTutorial={selectTutorial}
-              />
-            ) : (
-              <EmptyDetail />
-            )}
-          </article>
-        </div>
-      </div>
-    </div>
+    <Picker key={props.initialCourseId} {...props} fights={fights} initial={fights.find((f) => f.id === id) ?? null} />
   );
 }
 
-interface CourseRailProps {
-  selectedCourseId: string | null;
-  onSelectCourse: (courseId: string) => void;
-}
-
-function CourseRail({ selectedCourseId, onSelectCourse }: CourseRailProps) {
-  const appCourses = useMemo(() => TRAINING_COURSES.filter((c) => c.surface === 'app'), []);
-  const encounterCourses = useMemo(() => TRAINING_COURSES.filter((c) => c.surface === 'encounter'), []);
-
-  return (
-    <nav className="tp-rail" aria-label="Courses">
-      {appCourses.length > 0 && (
-        <>
-          <div className="tp-rail-section">App</div>
-          <div className="tp-rail-items">
-            {appCourses.map((course) => (
-              <CourseRailItem
-                key={course.id}
-                course={course}
-                active={course.id === selectedCourseId}
-                onSelect={onSelectCourse}
-              />
-            ))}
-          </div>
-        </>
-      )}
-      {encounterCourses.length > 0 && (
-        <>
-          <div className="tp-rail-section">Encounters</div>
-          <div className="tp-rail-items">
-            {encounterCourses.map((course) => (
-              <CourseRailItem
-                key={course.id}
-                course={course}
-                active={course.id === selectedCourseId}
-                onSelect={onSelectCourse}
-              />
-            ))}
-          </div>
-        </>
-      )}
-    </nav>
-  );
-}
-
-interface CourseRailItemProps {
-  course: TrainingCourse;
-  active: boolean;
-  onSelect: (courseId: string) => void;
-}
-
-function CourseRailItem({ course, active, onSelect }: CourseRailItemProps) {
-  const progress = getCourseProgress(course);
-  return (
-    <button
-      type="button"
-      className={`tp-rail-item${active ? ' active' : ''}`}
-      onClick={() => onSelect(course.id)}
-      aria-current={active ? 'true' : undefined}
-    >
-      <span className="tp-rail-name">{course.title}</span>
-      <span className="tp-rail-progress">
-        {progress.completed}/{progress.total}
-      </span>
-    </button>
-  );
-}
-
-interface CurriculumProps {
-  course: TrainingCourse;
-  selectedCourseId: string | null;
-  selectedTutorialId: string | null;
-  runningTutorialId: string | null;
-  isTouchOnly: boolean;
-  onSelectCourse: (courseId: string) => void;
-  onSelectTutorial: (tutorialId: string) => void;
-}
-
-function Curriculum({
-  course,
-  selectedCourseId,
-  selectedTutorialId,
-  runningTutorialId,
-  isTouchOnly,
-  onSelectCourse,
-  onSelectTutorial,
-}: CurriculumProps) {
-  const startable = getStartableTutorials(course);
-  const sections = course.tracks
-    .map((track) => ({ track, lessons: startable.filter((tutorial) => track.tutorialIds.includes(tutorial.id)) }))
-    .filter((section) => section.lessons.length > 0);
-  const showSectionLabels = sections.length > 1;
-  const eyebrow = course.eyebrow ?? (course.surface === 'app' ? 'App' : 'Encounter');
-  const appCourses = TRAINING_COURSES.filter((c) => c.surface === 'app');
-  const encounterCourses = TRAINING_COURSES.filter((c) => c.surface === 'encounter');
-
-  return (
-    <div className="tp-curriculum">
-      {/* Compact course switcher replaces the course column on phones and short landscapes. */}
-      <label className="tp-mobile-course-select">
-        <span className="tp-mobile-course-select-label">Course</span>
-        <select value={selectedCourseId ?? ''} onChange={(e) => onSelectCourse(e.target.value)}>
-          {appCourses.length > 0 && (
-            <optgroup label="App">
-              {appCourses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {encounterCourses.length > 0 && (
-            <optgroup label="Encounters">
-              {encounterCourses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-      </label>
-      <div className="tp-curriculum-header">
-        <div className="tp-curriculum-eyebrow">{eyebrow}</div>
-        <h2 className="tp-curriculum-title">{course.title}</h2>
-      </div>
-      {sections.map(({ track, lessons }) => (
-        <CurriculumSection
-          key={track.id}
-          label={showSectionLabels ? track.label : null}
-          lessons={lessons}
-          selectedTutorialId={selectedTutorialId}
-          runningTutorialId={runningTutorialId}
-          isTouchOnly={isTouchOnly}
-          onSelectTutorial={onSelectTutorial}
-        />
-      ))}
-    </div>
-  );
-}
-
-interface CurriculumSectionProps {
-  label: string | null;
-  lessons: readonly Tutorial[];
-  selectedTutorialId: string | null;
-  runningTutorialId: string | null;
-  isTouchOnly: boolean;
-  onSelectTutorial: (tutorialId: string) => void;
-}
-
-function CurriculumSection({
+function Choice({
   label,
-  lessons,
-  selectedTutorialId,
-  runningTutorialId,
-  isTouchOnly,
-  onSelectTutorial,
-}: CurriculumSectionProps) {
-  return (
-    <section className="tp-section">
-      {label && <div className="tp-section-label">{label}</div>}
-      {lessons.map((tutorial) => (
-        <CurriculumLesson
-          key={tutorial.id}
-          tutorial={tutorial}
-          isTouchOnly={isTouchOnly}
-          active={tutorial.id === selectedTutorialId}
-          running={tutorial.id === runningTutorialId}
-          onSelect={onSelectTutorial}
-        />
-      ))}
-    </section>
-  );
-}
-
-interface CurriculumLessonProps {
-  tutorial: Tutorial;
-  isTouchOnly: boolean;
-  active: boolean;
-  running: boolean;
-  onSelect: (tutorialId: string) => void;
-}
-
-function CurriculumLesson({ tutorial, isTouchOnly, active, running, onSelect }: CurriculumLessonProps) {
-  const resolved = resolveTutorial(tutorial, isTouchOnly);
-  const progress = loadTutorialProgress(tutorial.id);
-  const done = progress?.completed ?? false;
-  const started = (progress?.lastStep ?? -1) >= 0;
-  const status: 'done' | 'progress' | 'pending' = done ? 'done' : started || running ? 'progress' : 'pending';
-
+  detail,
+  onClick,
+  primary = false,
+  id,
+  status,
+  node,
+  topic,
+  watch = false,
+  selected = false,
+}: {
+  label: string;
+  detail?: string | null;
+  onClick: () => void;
+  primary?: boolean;
+  id?: string;
+  status?: string;
+  /** A place on the learning path: its step number, or `end` for the fight the path leads to. */
+  node?: string;
+  topic?: string;
+  watch?: boolean;
+  /** The lesson selected in the docked panel (its example plays, or waits for the leave confirm). */
+  selected?: boolean;
+}) {
   return (
     <button
       type="button"
-      className={`tp-lesson${active ? ' active' : ''}`}
-      onClick={() => onSelect(tutorial.id)}
-      aria-current={active ? 'true' : undefined}
+      tabIndex={-1}
+      className="tp-choice"
+      aria-current={selected || undefined}
+      data-selected={selected || undefined}
+      data-primary={primary || undefined}
+      data-tech-id={id}
+      data-node={node}
+      onClick={onClick}
     >
-      <span className={`tp-lesson-status ${status}`} aria-hidden="true">
-        {status === 'done' && (
-          <svg viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-            <path d="M2 5 L4.5 7.5 L8 3" />
-          </svg>
-        )}
-      </span>
-      <span className="tp-lesson-name">{tutorial.title}</span>
-      {tutorial.estimatedDurationMin != null && (
-        <span className="tp-lesson-duration">
-          {tutorial.estimatedDurationMin} min
-          {isTouchOnly && resolved.desktopOnlyStepCount > 0 ? '*' : ''}
+      {node && (
+        <span className="tp-node" aria-hidden={node === 'end' || undefined}>
+          {node === 'end' ? '' : node}
         </span>
       )}
+      {topic !== undefined && <span className="tp-topic-label">{topic}</span>}
+      <span className="tp-choice-text">
+        <b>{label}</b>
+        {status && <small>{status}</small>}
+        {detail && <span>{detail}</span>}
+      </span>
+      <span className={watch ? 'tp-watch' : 'tp-arrow'} aria-hidden={watch ? undefined : true}>
+        {watch ? 'Watch' : <TrainingChevron />}
+      </span>
     </button>
   );
 }
 
-function EmptyCurriculum() {
+function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (s: string) => void }) {
   return (
-    <div className="tp-curriculum">
-      <div className="tp-curriculum-header">
-        <h2 className="tp-curriculum-title">No course selected</h2>
-      </div>
+    <div className="tp-search">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+        <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" strokeWidth="1.5" />
+        <path d="m10 10 4 4" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+      <input
+        type="text"
+        tabIndex={-1}
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {value && (
+        <button type="button" tabIndex={-1} className="tp-link" aria-label="Clear search" onClick={() => onChange('')}>
+          Clear
+        </button>
+      )}
     </div>
   );
 }
 
-interface TutorialDetailProps {
-  tutorial: Tutorial;
-  course: TrainingCourse | null;
-  isTouchOnly: boolean;
-  currentSceneKind: string | null;
-  encounterRegistry: EncounterRegistry | undefined;
-  runningTutorialId: string | null;
-  onStart: (tutorialId: string) => void;
-  onReset: (tutorialId: string) => void;
-  onSelectTutorial: (tutorialId: string) => void;
+function matches(query: string, ...words: (string | null | undefined)[]) {
+  const text = words.join(' ').toLowerCase();
+  return query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
 }
 
-function TutorialDetail({
-  tutorial,
+type LessonRowOptions = { node?: string; topic?: string; descriptions: boolean };
+
+/** Browse the lesson index without owning or starting a session. Home's stage query follows only if it also names lessons here. */
+function LessonDirectory({
   course,
-  isTouchOnly,
-  currentSceneKind,
-  encounterRegistry,
-  runningTutorialId,
-  onStart,
-  onReset,
-  onSelectTutorial,
-}: TutorialDetailProps) {
-  const resolved = resolveTutorial(tutorial, isTouchOnly);
-  const progress = loadTutorialProgress(tutorial.id);
-  const isCompleted = progress?.completed ?? false;
-  const lastStep = progress?.lastStep ?? -1;
-  const hasStarted = lastStep >= 0;
-  const showDesktopOnlyNote = isTouchOnly && resolved.desktopOnlyStepCount > 0;
-  const isRunning = runningTutorialId === tutorial.id;
-  const startLabel = isRunning ? 'Continue' : isCompleted ? 'Replay' : hasStarted ? 'Resume' : 'Begin';
-
-  const eyebrow = useMemo(() => {
-    if (course) {
-      const track = getTrackForTutorial(course, tutorial.id);
-      if (track) return track.label;
-    }
-    return tutorial.encounterContext ? 'Encounter Tutorial' : 'Walkthrough';
-  }, [course, tutorial]);
-
-  const prerequisites = useMemo(
-    () => (tutorial.prerequisites ?? []).map((id) => getTutorialById(id)).filter((t): t is Tutorial => t !== undefined),
-    [tutorial.prerequisites],
+  index,
+  library,
+  homeQuery,
+  canCompare,
+  row,
+  onBrowse,
+}: {
+  course: TrainingFight;
+  index: ReturnType<typeof trainingIndex>;
+  library: boolean;
+  homeQuery: string;
+  canCompare: boolean;
+  row: (t: TechListing, options: LessonRowOptions) => ReactNode;
+  onBrowse: () => void;
+}) {
+  const matchesLesson = (query: string, t: TechListing) =>
+    matches(query, t.title, t.about ?? t.summary, t.topic, course.topicLines[t.topic ?? '']);
+  const [lessonQuery, setLessonQuery] = useState(() =>
+    library &&
+    homeQuery &&
+    !matches(homeQuery, course.title) &&
+    [...index.path, ...index.fights, ...[...index.topics.values()].flat()].some((t) => matchesLesson(homeQuery, t))
+      ? homeQuery
+      : '',
   );
-
-  // Scene context — drives the optional scene pill + the cross-scene confirm
-  // flow when starting.
-  const targetSceneKind = getTutorialTargetEncounter(tutorial);
-  const targetSceneName =
-    targetSceneKind === 'lobby' ? 'Lobby' : getEncounterDisplayName(targetSceneKind, encounterRegistry);
-  const currentSceneName = currentSceneKind
-    ? currentSceneKind === 'lobby'
-      ? 'Lobby'
-      : getEncounterDisplayName(currentSceneKind, encounterRegistry)
-    : null;
-  const needsSceneSwitch = currentSceneKind !== null && currentSceneKind !== targetSceneKind;
-  const willEndRunningTutorial = runningTutorialId !== null && !isRunning;
-  const needsConfirm = needsSceneSwitch || willEndRunningTutorial;
-
-  const [pendingSceneConfirm, setPendingSceneConfirm] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only reset on tutorial change.
-  useEffect(() => {
-    setPendingSceneConfirm(false);
-  }, [tutorial.id]);
-
-  function handleBeginClick() {
-    if (needsConfirm && !isRunning) {
-      setPendingSceneConfirm(true);
-      return;
-    }
-    onStart(tutorial.id);
+  const [group, setGroup] = useState('all');
+  const [descriptions, setDescriptions] = useState(false);
+  const results = useRef<HTMLDivElement>(null);
+  const groups = [
+    ...(index.path.length || index.fights.length
+      ? [{ id: 'path', name: index.path.length ? 'Step by step' : 'Whole fight' }]
+      : []),
+    ...Array.from(index.topics.keys(), (t) => ({ id: `topic:${t}`, name: t || 'Other lessons' })),
+  ];
+  const showIndex = library && groups.length > 1;
+  function updateSearch(text: string) {
+    setLessonQuery(text);
+    setGroup('all');
+    onBrowse();
+    if (results.current) results.current.scrollTop = 0;
   }
-
-  return (
-    <>
-      <div className="tp-detail-reading">
-        <div className="tp-detail-eyebrow" data-status={isRunning ? 'running' : undefined}>
-          {eyebrow}
-        </div>
-        <h2 className="tp-detail-title">{tutorial.title}</h2>
-
-        <div className="tp-detail-meta">
-          {difficultyLabel(tutorial.difficulty) && (
-            <span className={`tp-pill tp-pill--${tutorial.difficulty}`}>{difficultyLabel(tutorial.difficulty)}</span>
-          )}
-          {tutorial.estimatedDurationMin != null && (
-            <span className="tp-pill">
-              <svg className="tp-pill-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-                <circle cx="6" cy="6" r="4" />
-                <path d="M6 6 L6 3.5 M6 6 L8 6" strokeLinecap="round" />
-              </svg>
-              {tutorial.estimatedDurationMin} min
-            </span>
-          )}
-          {/* `role="group"` so the label survives: a generic span drops aria-label. */}
-          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset's UA box fights the pill layout. */}
-          <span
-            className={`tp-pill${needsSceneSwitch ? ' tp-pill--scene-mismatch' : ''}`}
-            role="group"
-            aria-label={`Scene: ${targetSceneName}`}
+  function chooseGroup(id: string) {
+    setGroup(id);
+    setLessonQuery('');
+    onBrowse();
+    if (results.current) results.current.scrollTop = 0;
+  }
+  const visible = (t: TechListing) => matchesLesson(lessonQuery, t);
+  const path = group === 'all' || group === 'path' ? index.path.filter(visible) : [];
+  const fights = group === 'all' || group === 'path' ? index.fights.filter(visible) : [];
+  const topics = new Map<string, TechListing[]>();
+  for (const [topic, rows] of index.topics) {
+    const found = rows.filter(visible);
+    if (found.length && (group === 'all' || group === `topic:${topic}`)) topics.set(topic, found);
+  }
+  const hasPath = path.length + fights.length > 0;
+  function heading(label: string, first: boolean) {
+    return (
+      <div className="tp-lesson-head">
+        <h2>{label}</h2>
+        {first && canCompare && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="tp-link"
+            aria-expanded={descriptions}
+            onClick={() => setDescriptions(!descriptions)}
           >
-            <svg className="tp-pill-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-              <path d="M6 1.5 C 3.8 1.5 2.4 3 2.4 4.8 C 2.4 7.4 6 10.5 6 10.5 C 6 10.5 9.6 7.4 9.6 4.8 C 9.6 3 8.2 1.5 6 1.5 Z" />
-              <circle cx="6" cy="4.8" r="1.3" />
-            </svg>
-            <span>{targetSceneName}</span>
-          </span>
-        </div>
-
-        {prerequisites.length > 0 && (
-          // biome-ignore lint/a11y/useSemanticElements: a fieldset's UA box fights the chip row layout.
-          <div className="tp-prereqs" role="group" aria-label="Prerequisites">
-            <span className="tp-prereqs-label">Recommended first</span>
-            {prerequisites.map((prereq) => {
-              const prereqDone = loadTutorialProgress(prereq.id)?.completed ?? false;
-              return (
-                <button
-                  key={prereq.id}
-                  type="button"
-                  className={`tp-prereqs-chip${prereqDone ? ' done' : ''}`}
-                  onClick={() => onSelectTutorial(prereq.id)}
-                >
-                  {prereqDone && (
-                    <svg viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-                      <path d="M2 5 L4.5 7.5 L8 3" />
-                    </svg>
-                  )}
-                  <span>{prereq.title}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <p className="tp-detail-desc">{tutorial.description}</p>
-
-        <p className={`tp-progress${isCompleted ? ' completed' : ''}`}>
-          {isCompleted
-            ? `Completed · ${resolved.effectiveStepCount} of ${resolved.effectiveStepCount} steps`
-            : hasStarted
-              ? // Saved steps can include ones this device skips (desktop-only on touch);
-                // count only steps this run shows.
-                `${countCompletedSteps(resolved.countedSteps, progress?.completedSteps)} of ${resolved.effectiveStepCount} steps completed`
-              : `${resolved.effectiveStepCount} steps remaining`}
-        </p>
-
-        {showDesktopOnlyNote && (
-          <p className="tp-mobile-note" title="These steps need a mouse, a keyboard or the desktop layouts.">
-            {resolved.desktopOnlyStepCount} desktop-only step{resolved.desktopOnlyStepCount === 1 ? '' : 's'} skipped
-          </p>
+            {descriptions ? 'Hide descriptions' : 'Show descriptions'}
+          </button>
         )}
       </div>
-
-      {needsConfirm && pendingSceneConfirm && !isRunning ? (
-        <div
-          className="tp-cta-confirm"
-          role="alertdialog"
-          aria-label={needsSceneSwitch ? 'Confirm scene switch' : 'Confirm switching tutorial'}
-        >
-          <p className="tp-cta-confirm-text">
-            {needsSceneSwitch ? (
-              targetSceneKind === 'lobby' ? (
-                <>
-                  Starting will return to the <strong>{targetSceneName}</strong>.
-                </>
-              ) : (
-                <>
-                  Starting will load the <strong>{targetSceneName}</strong> encounter.
-                </>
-              )
-            ) : (
-              <>Starting will end your current tutorial.</>
-            )}
-            {needsSceneSwitch && currentSceneName ? (
-              <>
-                {' '}
-                Currently in <strong>{currentSceneName}</strong>.
-              </>
-            ) : null}
-            {willEndRunningTutorial ? ' Your progress is saved.' : ''}
-          </p>
-          <div className="tp-cta-confirm-actions">
-            <OsrsButton className="tp-start" onClick={() => setPendingSceneConfirm(false)}>
-              Cancel
-            </OsrsButton>
-            <OsrsButton variant="primary" className="tp-start" onClick={() => onStart(tutorial.id)}>
-              Switch &amp; Start
-            </OsrsButton>
+    );
+  }
+  const lessonRows = (
+    <div
+      className="tp-columns"
+      data-paired={(!library && hasPath && topics.size > 0) || undefined}
+      data-compact={!descriptions || undefined}
+    >
+      {hasPath && (
+        <section>
+          {heading(path.length ? 'Learn the fight' : 'Practice the whole fight', true)}
+          <div className="tp-path">
+            {path.map((t) => row(t, { node: String(index.path.indexOf(t) + 1), descriptions }))}
           </div>
-        </div>
-      ) : (
-        <div className="tp-cta">
-          <OsrsButton variant="primary" className="tp-start" onClick={handleBeginClick}>
-            {startLabel}
-          </OsrsButton>
-          {(isCompleted || hasStarted) && !isRunning && (
-            <button type="button" className="tp-reset-link" onClick={() => onReset(tutorial.id)}>
-              Reset progress
-            </button>
+          {fights.length > 0 && (
+            <div className="tp-destination">
+              {fights.map((t) => row(t, { node: path.length ? 'end' : undefined, descriptions }))}
+            </div>
           )}
-        </div>
+        </section>
       )}
-    </>
+      {topics.size > 0 && (
+        <section>
+          {heading('Practice one mechanic', !hasPath)}
+          {[...topics].map(([topic, rows]) => (
+            <section key={topic} className="tp-topic" aria-label={topic || undefined}>
+              {descriptions && topic && (
+                <div className="tp-topic-head">
+                  <h3>{topic}</h3>
+                  {rows.length > 1 && course.topicLines[topic] && <p>{course.topicLines[topic]}</p>}
+                </div>
+              )}
+              {rows.map((t, i) =>
+                row(t, { topic: !descriptions && topic ? (i === 0 ? topic : '') : undefined, descriptions }),
+              )}
+            </section>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+  return library ? (
+    <div className="tp-library" data-index={showIndex || undefined}>
+      {showIndex && (
+        <nav className="tp-library-rail" aria-label="Lesson groups">
+          <button type="button" tabIndex={-1} aria-pressed={group === 'all'} onClick={() => chooseGroup('all')}>
+            All lessons
+          </button>
+          {groups.map((g, i) => (
+            <Fragment key={g.id}>
+              {g.id.startsWith('topic:') && (i === 0 || groups[i - 1].id === 'path') && <h2>Practice one mechanic</h2>}
+              <button type="button" tabIndex={-1} aria-pressed={group === g.id} onClick={() => chooseGroup(g.id)}>
+                {g.name}
+              </button>
+            </Fragment>
+          ))}
+        </nav>
+      )}
+      <div className="tp-library-main">
+        <div className="tp-library-tools">
+          {showIndex && (
+            <select
+              className="tp-compact-groups"
+              aria-label="Lesson group"
+              tabIndex={-1}
+              value={group}
+              onChange={(e) => chooseGroup(e.target.value)}
+            >
+              <option value="all">All lessons</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <SearchField label="Search all lessons" value={lessonQuery} onChange={updateSearch} />
+        </div>
+        <div className="tp-results" ref={results}>
+          {path.length || fights.length || topics.size ? lessonRows : <p className="tp-empty">No lessons found.</p>}
+        </div>
+      </div>
+    </div>
+  ) : (
+    lessonRows
   );
 }
 
-function EmptyDetail() {
+function Picker({
+  initial,
+  fights: fightList,
+  runningTechId,
+  runningTourId = null,
+  onStartTech,
+  onEndPreview,
+  onStart,
+  onClose,
+  dock = null,
+  onDockedChange,
+  fightInProgress = false,
+  previewTechId = null,
+}: TutorialPickerModalProps & { initial: TrainingFight | null; fights: readonly TrainingFight[] }) {
+  const [course, setCourse] = useState(initial);
+  const [mainFinished] = useState(() => loadTutorialProgress('main')?.completed === true);
+  const [fightQuery, setFightQuery] = useState('');
+  const results = useRef<HTMLDivElement>(null);
+  const homePosition = useRef(0);
+  const lessons = useMemo(() => course?.lessons() ?? [], [course]);
+  const index = useMemo(() => trainingIndex(lessons, course?.topicOrder), [lessons, course]);
+  // Six fights fit the short landscape home. At 21 lessons the mixed stress course's first
+  // mechanic no longer fits below its path in the 900px dock; offer the index on every layout.
+  const library = course ? lessons.length > 20 : fightList.length > 6;
+  const [selected, setSelected] = useState(previewTechId);
+  const [armed, setArmed] = useState<string | null>(null);
+  const leaveAgreed = useRef(false);
+  const shell = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const question = useRef<HTMLDivElement>(null);
+  // A modal suspends Driver's spotlight and input; a non-modal dock cannot.
+  const docked = !!(course && dock && !runningTourId);
+  useLayoutEffect(() => onDockedChange?.(docked), [docked, onDockedChange]);
+  useLayoutEffect(() => () => onDockedChange?.(false), [onDockedChange]);
+  const dismiss = useBackdropDismiss(shell, onClose);
+  useCenteredModalSnap(shell, !docked);
+  useEscapeLayer(ESC_PRIORITY.ENCOUNTER_PICKER, true, onClose);
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+    if (results.current) results.current.scrollTop = course ? 0 : homePosition.current;
+  }, [course]);
+  useLayoutEffect(() => {
+    if (armed) question.current?.scrollIntoView({ block: 'nearest' });
+  }, [armed]);
+  function browse(next: TrainingFight | null) {
+    if (!course) homePosition.current = results.current?.scrollTop ?? 0;
+    if (selected) onEndPreview?.();
+    setSelected(null);
+    setArmed(null);
+    leaveAgreed.current = false;
+    setCourse(next);
+  }
+  function launch(id: string, mode: Start) {
+    onStartTech?.(id, mode);
+    onClose();
+  }
+  function choose(id: string, start: () => void, fromPractice = false) {
+    if (!leaveAgreed.current && (fightInProgress || runningTourId || fromPractice)) setArmed(id);
+    else start();
+  }
+  function notice(id: string, action: string, start: () => void) {
+    if (armed !== id) return null;
+    return (
+      <div className="tp-notice" data-leave-fight="" ref={question}>
+        <span>
+          {runningTourId
+            ? 'This ends your current tour.'
+            : runningTechId
+              ? 'This ends your current lesson.'
+              : 'This leaves your current fight.'}
+        </span>
+        <div className="tp-notice-actions">
+          <button
+            type="button"
+            tabIndex={-1}
+            className="tp-link"
+            data-confirm-leave=""
+            onClick={() => {
+              leaveAgreed.current = true;
+              setArmed(null);
+              start();
+            }}
+          >
+            {action}
+          </button>
+          <button type="button" tabIndex={-1} className="tp-link" onClick={() => setArmed(null)}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+  let title = 'Training',
+    subtitle: string | undefined,
+    content: ReactNode,
+    preview: ReactNode = null;
+  if (course) {
+    const { suggested } = index;
+    const shown = docked && armed === null ? lessons.find((t) => t.id === selected) : undefined;
+    const row = (t: TechListing, { node, topic, descriptions }: LessonRowOptions) => {
+      const recommended = t === suggested || lessons.length === 1;
+      const watch = recommended && !armed && !shown;
+      const start = () => {
+        if (docked) {
+          setSelected(t.id);
+          onStartTech?.(t.id, 'preview');
+        } else launch(t.id, 'watch');
+      };
+      return (
+        <Fragment key={t.id}>
+          <Choice
+            id={t.id}
+            node={node}
+            topic={topic}
+            watch={watch}
+            label={t.title}
+            detail={(descriptions || watch || armed === t.id) && t !== shown ? (t.about ?? t.summary) : undefined}
+            primary={recommended}
+            status={runningTechId === t.id ? 'In practice' : undefined}
+            selected={armed === t.id || (docked && selected === t.id)}
+            onClick={() => choose(t.id, start)}
+          />
+          {notice(t.id, docked ? 'Play example' : 'Watch lesson', start)}
+        </Fragment>
+      );
+    };
+    title = `${course.title} training`;
+    subtitle = course.subtitle;
+    content = (
+      <LessonDirectory
+        key={course.id}
+        course={course}
+        index={index}
+        library={library}
+        homeQuery={fightQuery}
+        canCompare={lessons.length > 1 && lessons.some((t) => t.about || t.summary)}
+        onBrowse={() => setArmed(null)}
+        row={row}
+      />
+    );
+    if (shown) {
+      // The lesson playing beside the panel: what it teaches, and the two ways to try it.
+      preview = (
+        <div className="tp-preview" data-preview-tech-id={shown.id}>
+          <p>
+            Watching: <b>{shown.title}</b>
+            {(shown.about ?? shown.summary) && (
+              <span className="tp-preview-outcome">{shown.about ?? shown.summary}</span>
+            )}
+          </p>
+          {starts.map(([mode, label, detail]) => (
+            <div key={mode} className="tp-start" data-start-mode={mode}>
+              <OsrsButton
+                variant={mode === 'guided' ? 'primary' : 'secondary'}
+                describedBy={`tp-preview-detail-${mode}`}
+                onClick={() => launch(shown.id, mode)}
+              >
+                {label}
+              </OsrsButton>
+              <span id={`tp-preview-detail-${mode}`}>{detail}</span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+  } else {
+    const tours = TRAINING_COURSES.filter((c) => c.surface === 'app').flatMap(getStartableTutorials);
+    const found = fightList.filter((f) => matches(fightQuery, f.title, f.subtitle, f.summary, f.keywords));
+    const fightRows = found.map((c) => (
+      <Choice
+        key={c.id}
+        label={[c.title, c.subtitle].filter(Boolean).join(' · ')}
+        detail={c.summary}
+        primary={mainFinished && !runningTourId && fightList.length === 1}
+        onClick={() => browse(c)}
+      />
+    ));
+    content = (
+      <div
+        className={library ? 'tp-library tp-large-home' : 'tp-columns tp-home'}
+        data-paired={fightList.length > 0 || undefined}
+      >
+        <section className={library ? 'tp-simulator' : undefined}>
+          <h2>The simulator</h2>
+          {tours.map((t) => {
+            const [label, detail] = tourCopy[t.id] ?? [t.title, t.description];
+            const start = () => {
+              onClose();
+              onStart(t.id);
+            };
+            return (
+              <Fragment key={t.id}>
+                <Choice
+                  label={label}
+                  detail={detail}
+                  primary={t.id === (runningTourId ?? (mainFinished ? null : 'main'))}
+                  status={runningTourId === t.id ? 'Resume tour' : undefined}
+                  selected={armed === t.id}
+                  onClick={runningTourId === t.id ? onClose : () => choose(t.id, start, !!runningTechId)}
+                />
+                {notice(t.id, 'Start tour', start)}
+              </Fragment>
+            );
+          })}
+        </section>
+        {library ? (
+          <section className="tp-library-main">
+            <div className="tp-library-tools">
+              <h2>Fights</h2>
+              <SearchField
+                label="Search encounters"
+                value={fightQuery}
+                onChange={(q) => {
+                  setFightQuery(q);
+                  if (results.current) results.current.scrollTop = 0;
+                }}
+              />
+            </div>
+            <div className="tp-results tp-fight-results" ref={results}>
+              {found.length ? fightRows : <p>No encounters found.</p>}
+            </div>
+          </section>
+        ) : (
+          fightList.length > 0 && (
+            <section>
+              <h2>Fights</h2>
+              {fightRows}
+            </section>
+          )
+        )}
+      </div>
+    );
+  }
+  const presentation = docked ? 'panel' : 'centered';
   return (
-    <div className="tp-empty">
-      <h2 className="tp-detail-title">No tutorials available</h2>
-      <p className="tp-detail-desc">Tutorials will appear here as encounters are added to the simulator.</p>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the backdrop accepts a completed outside press, not keyboard focus.
+    <div
+      className="tp-overlay"
+      data-presentation={presentation}
+      // Docked, it is the panel's box beside the scene: no scrim, and a press on the fight is the fight's.
+      style={docked ? ({ '--tp-dock-right': `${dock?.right ?? 0}px` } as CSSProperties) : undefined}
+      {...(docked ? {} : { ...sheet.overlay, ...dismiss })}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div
+        className={docked ? 'tp-shell' : 'tp-shell centered-modal-snap'}
+        data-page={course ? 'course' : 'home'}
+        data-presentation={presentation}
+        data-library={library || undefined}
+        data-training-menu=""
+        {...(docked ? {} : sheet.card)}
+        ref={shell}
+        role="dialog"
+        aria-modal={docked ? undefined : 'true'}
+        aria-labelledby="training-page-title"
+        onMouseDown={(e) => {
+          if ((e.target as Element).closest('button')) e.preventDefault();
+        }}
+      >
+        <header className="tp-head" {...sheet.head}>
+          <div className="tp-identity">
+            <h1 id="training-page-title">{title}</h1>
+            {subtitle && <span className="tp-subtitle">{subtitle}</span>}
+          </div>
+          <div className="tp-head-actions">
+            {course && (
+              <>
+                <button className="tp-link tp-home-link" type="button" tabIndex={-1} onClick={() => browse(null)}>
+                  <TrainingChevron back /> All training
+                </button>
+                <span className="tp-head-divider" aria-hidden="true" />
+              </>
+            )}
+            <CloseButton {...sheet.close} tabIndex={-1} aria-label="Close training" onClick={onClose} />
+          </div>
+        </header>
+        <div className="tp-body" {...sheet.body} ref={body}>
+          {content}
+        </div>
+        {preview && <footer className="tp-foot">{preview}</footer>}
+      </div>
     </div>
   );
 }

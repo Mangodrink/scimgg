@@ -56,10 +56,10 @@ room around it at the window's corner, in the margin.
 Actions · Loadout · Modifiers · Replay. Actions appears only where the encounter has commands; Modifiers only
 where it offers run modifiers. Modifiers opens the modifier picker, which restarts the fight with
 the chosen set, and is disabled during playback. Loadout appears in every fight outside Tutorial
-Mode and opens the encounter configurer on the running fight's own kind, for its gear and every
-option Practice does not carry; the configurer's primary action then reads Restart fight
-([encounter-configurer.md](./encounter-configurer.md#opened-over-a-fight)). Tutorial Mode has none:
-the lesson's gear and options are its own, not the saved setup the configurer edits. During
+Mode and a lesson, and opens the encounter configurer on the running fight's own kind, for its gear
+and every option Practice does not carry; the configurer's primary action then reads Restart fight
+([encounter-configurer.md](./encounter-configurer.md#opened-over-a-fight)). Tutorial Mode and a
+lesson have none: their options or gear are not the saved setup the configurer edits. During
 playback it stays in the row, disabled, with the hover reason "Loadout is off while you watch a
 replay." The two sit together because each opens a chooser that restarts the fight; neither opens a
 pane or closes one. Replay appears only once there is a recording.
@@ -126,7 +126,7 @@ window stays labeled down to a fit of about 1.12×. A fight adds Loadout (75px l
 launchers stay labeled in Modern 765, while a row that also carries Modifiers or Edit layout (the
 Colosseum, 450px labeled; the Inferno, 458px) is past half of that scene and takes its icons below a
 window of about 910 to 925px. The form is decided on every launcher the encounter can
-show, with Replay counted wherever it can appear (not in a combat tutorial, which hides it) and
+show, with Replay counted wherever it can appear (not in Tutorial Mode, which hides it) and
 before there is a recording, so the recording that arrives a tick into each fight (and goes on
 reset) only adds Replay at the end in the form already chosen. Overlays never
 decide it: the boss bar, infoboxes and the rest place themselves around the row. The room ends at the
@@ -260,10 +260,14 @@ strip lines up with, not a click concern. Free keeps rows of up to six too.
 - Desktop Practice has Setup and Stats tabs and remembers the last one. Setup keeps Fight Setup
   (HP slider, then "Jump to phase" outlined buttons with hover explanations) immediately available.
   One remembered Options disclosure contains Mechanics, Practice aids and any actions in the same
-  opaque scrolling body. Section navigation appears when Options is expanded and the body overflows,
-  measured without the nav. A chosen section stays selected through its own scroll; a manual scroll
-  follows the position again. Mobile Practice has no Stats: the tool window's Practice tab is the
-  setup alone. Narrow widths wrap labels and choice groups; type never shrinks.
+  opaque scrolling body. Closed, a muted summary beside it names only what it holds ("Mechanics &
+  aids", or "Practice aids" in a fight with no mechanic switches); open, the headings under it say
+  so and the summary is hidden. Section navigation appears when Options is expanded and the body
+  overflows, measured without the nav. A chosen section stays selected through its own scroll; a
+  manual scroll follows the position again. Mobile Practice has no Stats: the tool window's Practice
+  tab is the setup alone. Narrow widths wrap labels and choice groups; type never shrinks. The
+  lobby has no fight, so Practice offers no Restart fight there, on desktop or Mobile; Ctrl+R and
+  the Mobile Restart stone are unchanged.
 - Stats shows the player's and the target's HP with bars, tick, DPS and max hit. DPS has a "DPS"
   label with Actual and Expected indented beneath, values in one right-aligned column. "None" and
   "No damage yet" stand in place of invented numbers. Target names come from monster metadata

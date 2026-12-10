@@ -1,7 +1,9 @@
 import { type Config, type DriveStep, driver, type PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
+import '../../components/ui/CloseButton.css';
 import '../tutorial.css';
 
+import { closeGlyphMarkup } from '../../components/ui/closeGlyph';
 import type { SpotlightStep, TutorialAction } from '../types';
 import { mountStepNav } from './stepNavPanel';
 
@@ -15,13 +17,14 @@ const DRIVER_CONFIG: Partial<Config> = {
   stageRadius: 0,
   disableActiveInteraction: false,
   allowClose: true,
-  overlayClickBehavior: () => {}, // X button exits, but clicking dimmed overlay does not
+  overlayClickBehavior: () => {}, // the close X exits, but clicking the dimmed overlay does not
   allowKeyboardControl: false, // prevent arrow-key bypass of action gates
   popoverClass: 'osrs-tutorial-popover',
   popoverOffset: 12,
-  nextBtnText: 'Next →',
-  prevBtnText: '← Back',
-  doneBtnText: 'Got it!',
+  // No arrows: the pixel fonts have none, so "→" and "←" came from whatever fallback font was at hand.
+  nextBtnText: 'Next',
+  prevBtnText: 'Back',
+  doneBtnText: 'Done',
 };
 
 type DriverInstance = ReturnType<typeof driver>;
@@ -108,6 +111,17 @@ export function filterSpotlightSteps(
   return { filteredSteps, filteredToOriginal, originalToFiltered };
 }
 
+/**
+ * Driver draws its close as a "×" in whatever font is at hand. Every popover render gives it the
+ * app's one close X instead (components/ui/CloseButton): the class, for the size rules, and the glyph.
+ */
+function dressCloseButton(popover: PopoverDOM): void {
+  const button = popover.closeButton;
+  button.classList.add('close-button');
+  button.setAttribute('aria-label', 'Close tour');
+  button.innerHTML = closeGlyphMarkup();
+}
+
 function resolveDriveStepElement(element: DriveStep['element'] | undefined): Element | null {
   if (!element) return null;
   if (typeof element === 'string') return document.querySelector(element);
@@ -159,8 +173,12 @@ function buildActionHooks(
     completed = true;
     completedSteps.add(stepIndex);
 
-    if (indicatorEl) indicatorEl.className = 'tutorial-action-indicator completed';
-    if (indicatorTextEl) indicatorTextEl.innerHTML = action.completedText;
+    if (indicatorEl) {
+      // No line to show for a finished gate: the strip goes with it.
+      if (action.completedText) indicatorEl.className = 'tutorial-action-indicator completed';
+      else indicatorEl.remove();
+    }
+    if (indicatorTextEl && action.completedText) indicatorTextEl.innerHTML = action.completedText;
     if (nextBtnEl) nextBtnEl.classList.remove('driver-popover-btn-disabled');
     if (skipBtnEl) {
       skipBtnEl.remove();
@@ -241,12 +259,15 @@ function buildActionHooks(
         nextBtnEl.classList.add('driver-popover-btn-disabled');
       }
 
+      // A gate already passed that has no completed line shows no strip at all.
+      if (alreadyDone && !action.completedText) return;
+
       indicatorEl = document.createElement('div');
       indicatorEl.className = alreadyDone ? 'tutorial-action-indicator completed' : 'tutorial-action-indicator waiting';
 
       indicatorTextEl = document.createElement('span');
       indicatorTextEl.className = 'tutorial-action-indicator-text';
-      indicatorTextEl.innerHTML = alreadyDone ? action.completedText : `▸ ${action.waitingText}`;
+      indicatorTextEl.innerHTML = alreadyDone ? (action.completedText ?? '') : action.waitingText;
       indicatorEl.append(indicatorTextEl);
 
       // Skip is present from the first render: gating it behind failed Next
@@ -256,7 +277,6 @@ function buildActionHooks(
         skipBtnEl.type = 'button';
         skipBtnEl.className = 'tutorial-skip-action';
         skipBtnEl.textContent = 'Skip';
-        skipBtnEl.title = 'Skip this step and continue';
         skipBtnEl.onclick = () => markComplete();
         indicatorEl.append(skipBtnEl);
       }
@@ -400,6 +420,11 @@ export class SpotlightRunner {
   private suspension: { readonly tookDriverActive: boolean } | null = null;
   /** A step change asked for while the tour was aside, run when it comes back (`whenShown`). */
   private heldMove: (() => void) | null = null;
+  /**
+   * Whether the step on screen ends the tour when a layer opens over it (`endsWhenLayerOpens`), and
+   * was shown with none open: a layer that was already up is not the player acting on the step.
+   */
+  private endsOnLayer = false;
 
   constructor(callbacks: SpotlightRunnerCallbacks = {}) {
     this.callbacks = callbacks;
@@ -539,6 +564,7 @@ export class SpotlightRunner {
     };
     const moveNext = (): void => whenShown(() => stepBy(1));
     const renderStepNav = (popover: PopoverDOM): void => {
+      dressCloseButton(popover);
       this.disposeStepNav?.();
       const activeIndex = this.driverRef.current?.getActiveIndex() ?? 0;
       this.disposeStepNav = mountStepNav(popover, {
@@ -582,6 +608,7 @@ export class SpotlightRunner {
           currentStep = stepIndex;
           visitedSteps.add(stepIndex);
 
+          this.endsOnLayer = sourceStepAt(stepIndex)?.endsWhenLayerOpens === true && !userLayerOpen();
           const element = this.driverRef.current?.getActiveElement() ?? null;
           // Driver has scrolled by now; it does not notice a nested container scrolling, so refresh.
           if (element && revealTargetTop(element)) this.driverRef.current?.refresh();
@@ -619,7 +646,7 @@ export class SpotlightRunner {
         // auto-expanded plugin row) are undone when the tour is closed
         // mid-step. No-op if navigation already exited it.
         // Capture BEFORE exitEnteredStep, which clears enteredStep — reading it
-        // afterwards makes the action teardown a silent no-op on every close.
+        // afterward makes the action teardown a silent no-op on every close.
         const closingStep = enteredStep;
         exitEnteredStep();
         if (closingStep !== null) actionCleanups.get(closingStep)?.();
@@ -715,6 +742,11 @@ export class SpotlightRunner {
     const open = this.driverRef.current !== null && userLayerOpen();
     if (open === (this.suspension !== null)) return;
     const body = document.body.classList;
+    if (open && this.endsOnLayer) {
+      // The player did what the step asked: the tour is over, not aside.
+      this.driverRef.current?.destroy();
+      return;
+    }
     if (open) {
       // Driver's `.driver-active *` rule is what makes everything outside the spotlight inert.
       this.suspension = { tookDriverActive: body.contains('driver-active') };
@@ -794,6 +826,7 @@ export class SpotlightRunner {
     this.layerObserver?.disconnect();
     this.layerObserver = null;
     this.heldMove = null;
+    this.endsOnLayer = false;
     this.endSuspension(false);
     if (this.windowResizeHandler) window.removeEventListener('resize', this.windowResizeHandler);
     if (this.panelMoveHandler) window.removeEventListener('tutorial:panel-moved', this.panelMoveHandler);

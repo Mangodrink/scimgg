@@ -3,8 +3,8 @@ import type { GameEvent } from '../../core/events/types';
 export type TickAdvanceListener = (tick: number, events: GameEvent[]) => void;
 
 /**
- * Module-level pub/sub that keeps the engine and the tutorial director
- * decoupled: the sim wiring publishes after each `advanceTick()`.
+ * Module-level pub/sub that keeps the engine and its tick listeners (training, audio, the
+ * viewport) decoupled: the sim wiring publishes after each `advanceTick()`.
  */
 class TickBus {
   private listeners = new Set<TickAdvanceListener>();

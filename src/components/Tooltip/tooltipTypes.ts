@@ -14,6 +14,22 @@ export interface TooltipContent {
 export type TooltipInput = TooltipContent | null;
 
 /**
+ * The tooltip the player's own mouse would raise resting at a client point, read without moving it:
+ * no event is dispatched and no hover state changes. Null where it would raise none.
+ */
+export type TooltipAt = (clientX: number, clientY: number) => TooltipContent | null;
+
+/**
+ * Reads the game's tooltips for a presenter that shows hover text without a mouse (the training
+ * pointer): what a mouse would raise at a point, and whether one is on screen now.
+ */
+export interface TooltipProbe {
+  readonly textAt: TooltipAt;
+  /** Whether the game's own tooltip is on screen now: the player's hover, a tap, an attached readout. */
+  readonly showing: () => boolean;
+}
+
+/**
  * API context — stable references only, so the value NEVER changes after
  * mount. All non-overlay consumers subscribe to this (InventoryContent,
  * EquipmentContent, etc.) and are never re-rendered by tooltip or scale
@@ -68,7 +84,20 @@ export interface TooltipAPIContextType {
     onMouseMove: (e?: React.MouseEvent) => void;
     onPointerDown?: (e?: React.PointerEvent) => void;
     onPointerUp?: (e?: React.PointerEvent) => void;
+    /**
+     * Registers the bound element's content for {@link tooltipAt}. An element with a `ref` of its
+     * own must call this from it: a `ref` written after the spread replaces it.
+     */
+    ref?: (element: HTMLElement | null) => void;
   };
+  /**
+   * The tooltip a bound control at a client point would show, the topmost element there deciding,
+   * read-only, for a presenter that shows hover text without a mouse (the training pointer). Null
+   * over anything unbound, including the world view.
+   */
+  tooltipAt: TooltipAt;
+  /** Whether the tooltip is on screen now, whatever raised it. */
+  tooltipShowing: () => boolean;
   /** @internal Overlay plumbing — only TooltipOverlay should call this. */
   registerTooltipEl: (el: HTMLDivElement | null) => void;
 }
@@ -115,3 +144,12 @@ export const TOOLTIP_COLORS = {
   prayer: '#f5c080', // same as item
   ui: '#f5c080', // same as item
 } as const;
+
+/**
+ * The scale a tooltip card is drawn at for a UI scale: tooltips grow at 40% of the rate the
+ * interface does, so they stay readable without ballooning. One rule for the game's own tooltip and
+ * for anything that shows a tooltip card beside it.
+ */
+export function tooltipCardScale(uiScale: number): number {
+  return 1 + (uiScale - 1) * 0.4;
+}

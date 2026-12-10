@@ -83,28 +83,28 @@ describe('saveTutorialProgress completed stickiness', () => {
   });
 
   it('keeps completed=true when a replay saves completed=false', () => {
-    saveTutorialProgress('yama-basics', { lastStep: 9, completed: true, completedSteps: [0, 1, 2] });
+    saveTutorialProgress('advanced', { lastStep: 9, completed: true, completedSteps: [0, 1, 2] });
 
     // Replaying from step 0 persists in-progress saves with completed: false.
-    saveTutorialProgress('yama-basics', { lastStep: 0, completed: false, completedSteps: [0] });
+    saveTutorialProgress('advanced', { lastStep: 0, completed: false, completedSteps: [0] });
 
-    const progress = loadTutorialProgress('yama-basics');
+    const progress = loadTutorialProgress('advanced');
     expect(progress?.completed).toBe(true);
     expect(progress?.lastStep).toBe(0);
     expect(progress?.completedSteps).toEqual([0]);
   });
 
   it('does not invent completion for never-completed tutorials', () => {
-    saveTutorialProgress('yama-waves', { lastStep: 2, completed: false });
-    expect(loadTutorialProgress('yama-waves')?.completed).toBe(false);
+    saveTutorialProgress('plugins', { lastStep: 2, completed: false });
+    expect(loadTutorialProgress('plugins')?.completed).toBe(false);
   });
 
   it('resetTutorialProgress clears stickiness (explicit restart)', () => {
-    saveTutorialProgress('yama-basics', { lastStep: 9, completed: true });
-    resetTutorialProgress('yama-basics');
-    saveTutorialProgress('yama-basics', { lastStep: 1, completed: false });
+    saveTutorialProgress('advanced', { lastStep: 9, completed: true });
+    resetTutorialProgress('advanced');
+    saveTutorialProgress('advanced', { lastStep: 1, completed: false });
 
-    expect(loadTutorialProgress('yama-basics')?.completed).toBe(false);
+    expect(loadTutorialProgress('advanced')?.completed).toBe(false);
   });
 });
 
@@ -155,15 +155,67 @@ describe('spotlight progress saved under other content', () => {
     expect(loadTutorialProgress('plugins')).toBeNull();
   });
 
+  // The signatures the three tours had before their steps were rewritten: a player may have a place
+  // stored under each. A place in other steps starts the tour again; a finished tour stays finished.
+  it.each([
+    ['main', 'vt2sbw', 11],
+    ['advanced', '19j7fiv', 6],
+    ['plugins', '1pr2ftd', 20],
+  ])("starts %s over from a place saved in the tour's earlier steps", (id, signature, lastStep) => {
+    const completedSteps = Array.from({ length: lastStep + 1 }, (_, index) => index);
+    writeProgress({ [id]: { lastStep, completed: false, completedSteps, contentSignature: signature } });
+
+    expect(loadTutorialProgress(id)).toBeNull();
+  });
+
+  it.each([
+    ['main', 'vt2sbw'],
+    ['advanced', '19j7fiv'],
+    ['plugins', '1pr2ftd'],
+  ])("keeps %s finished when it was finished under the tour's earlier steps", (id, signature) => {
+    writeProgress({
+      [id]: { lastStep: 3, completed: true, completedSteps: [0, 1, 2, 3], contentSignature: signature },
+    });
+
+    expect(loadTutorialProgress(id)).toEqual({ lastStep: -1, completed: true, completedSteps: [] });
+    // A later save from a replay does not undo it.
+    saveTutorialProgress(id, { lastStep: 0, completed: false, completedSteps: [0] });
+    expect(loadTutorialProgress(id)).toMatchObject({ completed: true });
+  });
+
   it('round-trips progress saved under the current content', () => {
     saveTutorialProgress('main', { lastStep: 5, completed: false, completedSteps: [0, 5] });
 
     expect(loadTutorialProgress('main')).toMatchObject({ lastStep: 5, completed: false, completedSteps: [0, 5] });
   });
+});
 
-  it('leaves combat tutorials alone: they have no signature', () => {
-    writeProgress({ 'yama-basics': { lastStep: 4, completed: false, completedSteps: [0, 1] } });
+// The released build's Yama walkthrough, since retired: a player may have its progress stored.
+describe('progress for a tutorial that no longer exists', () => {
+  beforeEach(() => {
+    localStorage.removeItem(TUTORIAL_PROGRESS_KEY);
+  });
 
-    expect(loadTutorialProgress('yama-basics')).toEqual({ lastStep: 4, completed: false, completedSteps: [0, 1] });
+  it('loads as nothing in progress, finished or not, beside the rest of the store', () => {
+    writeProgress({
+      'yama-basics': { lastStep: 7, completed: false, completedSteps: [0, 1, 2, 3, 4, 5, 6, 7] },
+      'retired-before-step-lists': { lastStep: 3, completed: true },
+      _pickerSeen: true,
+      _firstRunMenuShown: true,
+    });
+    saveTutorialProgress('main', { lastStep: 5, completed: false, completedSteps: [0, 5] });
+
+    expect(loadTutorialProgress('yama-basics')).toBeNull();
+    expect(loadTutorialProgress('retired-before-step-lists')).toBeNull();
+    // The store's own flags are not tutorials either.
+    expect(loadTutorialProgress('_pickerSeen')).toBeNull();
+    expect(hasOpenedTutorialPicker()).toBe(true);
+    expect(loadTutorialProgress('main')).toMatchObject({ lastStep: 5, completedSteps: [0, 5] });
+    // Read only: the stored entry is left as it was.
+    expect(readProgress()?.['yama-basics']).toEqual({
+      lastStep: 7,
+      completed: false,
+      completedSteps: [0, 1, 2, 3, 4, 5, 6, 7],
+    });
   });
 });

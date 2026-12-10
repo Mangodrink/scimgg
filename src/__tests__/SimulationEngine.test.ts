@@ -35,11 +35,7 @@ import { VENOM_THRESHOLD } from '../core/poison';
 import { SimulationEngine } from '../core/SimulationEngine';
 import type { WorldState } from '../core/WorldState';
 import { RUNE } from '../data/spellRunes';
-import {
-  YAMA_SET_OPENING_MAGIC_COMMAND,
-  YAMA_SET_OPENING_RANGE_COMMAND,
-  YAMA_SPAWN_FIREBALL_COMMAND,
-} from '../encounters/yamaP3/commands';
+import { YAMA_SPAWN_FIREBALL_COMMAND } from '../encounters/yamaP3/commands';
 import {
   DEFAULT_YAMA_ATTACK_PATTERN,
   getFireballBurstCycleTicks,
@@ -51,6 +47,7 @@ import { getYamaState } from '../npcs/yama/yama';
 import { ObjType } from '../rs/config/objtype/ObjType';
 import { lobbySnapshot } from '../test/helpers/encounterSnapshot';
 import { enqueueEnginePendingHit } from '../test/helpers/pendingHits';
+import { withYamaOpening } from '../test/helpers/yamaOpening';
 import { getWeaponCategory } from '../types/attackStyles';
 import type { CombatSupplies } from '../types/encounterLoadout';
 import { createEmptyCombatSupplies } from '../types/encounterLoadout';
@@ -2391,7 +2388,7 @@ describe('SimulationEngine', () => {
       const position: Coordinate = style === 'melee' ? [31, 33] : [31, 37];
       const random = vi.fn(() => 0.999);
       const simulation = new SimulationEngine({
-        encounter: new YamaEncounter(undefined, 1),
+        encounter: withYamaOpening(new YamaEncounter(undefined, 1), style === 'range' ? 'range' : 'magic'),
         startPos: position,
         combatRandom: random,
       });
@@ -2402,9 +2399,6 @@ describe('SimulationEngine', () => {
         waves: false,
         voidFlares: false,
       });
-      simulation.executeEncounterCommand(
-        style === 'range' ? YAMA_SET_OPENING_RANGE_COMMAND : YAMA_SET_OPENING_MAGIC_COMMAND,
-      );
       simulation.setInventory([{ id: 13441 }]);
       const world = simulation['worldState'];
       const player = world.getPlayer();
@@ -2677,8 +2671,10 @@ describe('SimulationEngine', () => {
       // NPC rolls can remain 0; pin [0,40] away from the 1/41 zero-roll flake.
       const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
       try {
-        const testEngine = new SimulationEngine({ encounter: new YamaEncounter(), startPos: [34, 26] as Coordinate });
-        testEngine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
+        const testEngine = new SimulationEngine({
+          encounter: withYamaOpening(new YamaEncounter(), 'magic'),
+          startPos: [34, 26] as Coordinate,
+        });
         testEngine.setMechanicsConfig({
           yamaMageRange: true,
           waves: false,
@@ -2703,8 +2699,10 @@ describe('SimulationEngine', () => {
       // Same [0,40] first-hit roll: wrong-prayer damage should be tested without RNG flake.
       const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
       try {
-        const testEngine = new SimulationEngine({ encounter: new YamaEncounter(), startPos: [34, 26] as Coordinate });
-        testEngine.executeEncounterCommand(YAMA_SET_OPENING_RANGE_COMMAND);
+        const testEngine = new SimulationEngine({
+          encounter: withYamaOpening(new YamaEncounter(), 'range'),
+          startPos: [34, 26] as Coordinate,
+        });
         testEngine.setMechanicsConfig({
           yamaMageRange: true,
           waves: false,
@@ -2811,8 +2809,10 @@ describe('SimulationEngine', () => {
     });
 
     it('cycles attack timing correctly across multiple cycles', () => {
-      const testEngine = new SimulationEngine({ encounter: new YamaEncounter(), startPos: [34, 26] as Coordinate });
-      testEngine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND);
+      const testEngine = new SimulationEngine({
+        encounter: withYamaOpening(new YamaEncounter(), 'magic'),
+        startPos: [34, 26] as Coordinate,
+      });
       testEngine.setMechanicsConfig({
         yamaMageRange: true,
         waves: false,

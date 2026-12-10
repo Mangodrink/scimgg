@@ -63,13 +63,6 @@ export interface TilePackPreset {
    * is remembered — see `presetOverrides` in `presetState`.
    */
   defaultActive?: boolean;
-  /**
-   * Kept out of the Plugins pack list because a tutorial owns it, not the
-   * player. It must stay in `getPresetsForEncounter`, which is what resolves
-   * `activePresetIds` into markers — filtering it there instead would let a
-   * tutorial's `activate-tile-preset` succeed while its tiles never render.
-   */
-  hidden?: boolean;
 }
 
 /**

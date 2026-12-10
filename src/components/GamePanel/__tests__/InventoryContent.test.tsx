@@ -61,6 +61,9 @@ describe('InventoryContent', () => {
     // Then: the icon is drawn over it, not offset into the pitch gutter beside it.
     expect(sprite.x + (sprite.w - 36) / 2).toBe(Number.parseFloat(button.style.left));
     expect(sprite.y + (sprite.h - 32) / 2).toBe(Number.parseFloat(button.style.top));
+    // Each slot's button names its index, for targeting (training's pointer).
+    expect(button.getAttribute('data-inventory-slot')).toBe('6');
+    expect(document.querySelectorAll('[data-inventory-slot]')).toHaveLength(28);
   });
 
   describe('stack mark', () => {

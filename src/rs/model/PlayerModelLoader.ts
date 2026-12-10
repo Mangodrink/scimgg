@@ -86,6 +86,16 @@ export const DEFAULT_MALE_APPEARANCE: PlayerAppearance = {
   skinColor: 0,
 };
 
+/**
+ * A cached part as one body's own: the vertices and face alphas a pose writes are copied, the
+ * colors and textures the loader never changes after caching stay shared. A sole part is the body
+ * itself (no merge copies it), so sharing its alphas would let one posed body fade another, or the
+ * cache.
+ */
+function ownedPart(cached: ModelData): ModelData {
+  return ModelData.copyFrom(cached, false, false, true, true, !cached.faceAlphas);
+}
+
 export class PlayerModelLoader {
   private static readonly MODEL_CACHE_LIMIT = 128;
   private objTypeLoader: ObjTypeLoader;
@@ -300,7 +310,7 @@ export class PlayerModelLoader {
     if (cached !== undefined) {
       this.modelCache.delete(cacheKey);
       this.modelCache.set(cacheKey, cached);
-      return ModelData.copyFrom(cached, false, false, true, true);
+      return ownedPart(cached);
     }
 
     let model = this.modelLoader.getModel(modelId);
@@ -327,7 +337,7 @@ export class PlayerModelLoader {
       this.evictOldestCacheEntries();
     }
 
-    return model ? ModelData.copyFrom(model, false, false, true, true) : undefined;
+    return model ? ownedPart(model) : undefined;
   }
 
   private loadKitModels(kitId: number): ModelData[] {
@@ -345,7 +355,7 @@ export class PlayerModelLoader {
       if (cached !== undefined) {
         this.modelCache.delete(cacheKey);
         this.modelCache.set(cacheKey, cached);
-        models.push(ModelData.copyFrom(cached, false, false, true, true));
+        models.push(ownedPart(cached));
         continue;
       }
 
@@ -374,7 +384,7 @@ export class PlayerModelLoader {
       }
 
       if (model) {
-        models.push(ModelData.copyFrom(model, false, false, true, true));
+        models.push(ownedPart(model));
       }
     }
 

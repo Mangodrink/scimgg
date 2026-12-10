@@ -693,12 +693,21 @@ describe('ReplayCursorLayer', () => {
     expect(layerRule).toContain('overflow: hidden');
   });
 
-  it('scales the replay cursor to 63.75 percent of the normal pointer size (75% of the demo cursor)', () => {
+  it("scales the replay cursor to 63.75 percent of the normal pointer size (75% of the arrow's own)", () => {
     const replayArrowRule =
       replayCursorLayerCss.match(/\.replay-cursor \.demo-cursor-arrow\s*\{(?<body>[^}]*)\}/)?.groups?.body ?? '';
 
     expect(replayArrowRule).toContain('--demo-cursor-scale: 0.6375;');
     expect(replayArrowRule).not.toContain('scale(0.72)');
+  });
+
+  it('shows the native blocked cursor over gameplay while it gates input', () => {
+    const blockedRule =
+      replayCursorLayerCss.match(/body\[data-tutorial-watch-input-gated=['"]true['"]\][^{]+\{(?<body>[^}]*)\}/)?.groups
+        ?.body ?? '';
+
+    expect(blockedRule).toMatch(/cursor:\s*not-allowed\s*;/);
+    expect(blockedRule).not.toContain('url(');
   });
 
   it('dispatches a passive mousemove to the gameplay element under the replay cursor', () => {

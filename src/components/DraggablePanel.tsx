@@ -1027,6 +1027,9 @@ export const DraggablePanel: React.FC<DraggablePanelProps> = ({
         overflow: physicalSize ? 'hidden' : 'visible',
         pointerEvents: 'none',
       }}
+      // Marks the painted box of every HUD panel, wherever it is docked or dragged, for chrome that
+      // must keep clear of them.
+      data-hud-panel=""
       data-tutorial={dataTutorial}
       data-tutorial-input-surface={inputSurface}
       // What the player cannot do to this panel, so a tour skips the step that asks them to.

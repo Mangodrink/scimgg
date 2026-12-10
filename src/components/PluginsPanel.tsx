@@ -1,6 +1,7 @@
 import type React from 'react';
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import { ENCOUNTER_PLUGINS, encounterPluginSectionName, isEncounterPluginShown } from '../data/encounterPlugins';
+import { PLUGIN_DESCRIPTIONS, type PluginKey } from '../data/pluginDescriptions';
 import { PLUGIN_KEYBINDS } from '../data/pluginKeybinds';
 import { ANTI_DRAG_DEFAULTS } from '../hooks/useAntiDrag';
 import { BOSS_HEALTH_BAR_DEFAULTS } from '../hooks/useBossHealthBarSettings';
@@ -107,14 +108,14 @@ import { sheet } from './ui/mobileSheet';
  * Emitted after plugins panel slide transition ends.
  *
  * Source: PluginsPanel overlay onTransitionEnd
- * Listeners: tutorial advanced plugin-panel flow steps in tutorial/advancedSteps.ts
+ * Listeners: the Plugins tour's open and close steps (tutorial/content/plugins.ts)
  */
 const TUTORIAL_PLUGINS_OPENED_EVENT = 'tutorial:plugins-opened';
 const TUTORIAL_PLUGINS_CLOSED_EVENT = 'tutorial:plugins-closed';
 /**
- * Dispatched by the Plugins tutorial (src/tutorial/content/plugins.ts) as the
- * tour reaches / leaves a plugin's step, so the panel auto-expands the row's
- * settings while it is spotlighted. detail: { pluginKey, expanded }.
+ * Dispatched by the Plugins tour (src/tutorial/content/plugins.ts) as it reaches and leaves the
+ * step that shows one row opened, so the panel opens that row while it is spotlighted.
+ * detail: { pluginKey, expanded }.
  */
 const TUTORIAL_PLUGIN_SETTINGS_EVENT = 'tutorial:plugin-settings';
 
@@ -393,15 +394,15 @@ interface PluginsPanelProps {
 interface PluginToggleProps {
   label: string;
   /**
-   * The row's settings-search key: its anchor is `plugins.<pluginKey>`, and a reveal of it or of
-   * one of its options expands the row under the same key.
+   * The row's key: its description (data/pluginDescriptions.ts) and its settings-search anchor,
+   * `plugins.<pluginKey>`. A reveal of the row or of one of its options expands it under the same key.
    */
-  pluginKey: string;
+  pluginKey: PluginKey;
   isOn?: boolean;
   onToggle?: () => void;
-  hasSettings?: boolean;
+  /** Every row opens: its body starts with what the plugin does, then its options if it has any. */
   expanded?: boolean;
-  onToggleExpand?: () => void;
+  onToggleExpand: () => void;
   /** Leaves the row readable and expandable, but refuses the toggle. */
   toggleDisabled?: boolean;
   /**
@@ -410,8 +411,8 @@ interface PluginToggleProps {
    */
   absentOptions?: readonly string[];
   /**
-   * Where an encounter plugin acts ("Inferno, Colosseum"), shown under its name. A description,
-   * not part of the name: the tour and tests find a row by its exact label.
+   * Where an encounter plugin acts ("Inferno, Colosseum"), shown under its name. Not part of the
+   * name: the tour and tests find a row by its exact label.
    */
   scope?: string;
 }
@@ -421,7 +422,6 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
   pluginKey,
   isOn,
   onToggle,
-  hasSettings,
   expanded,
   onToggleExpand,
   toggleDisabled,
@@ -443,31 +443,28 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
         <button
           type="button"
           className={scope ? 'plugin-title-btn plugin-title-btn--scoped' : 'plugin-title-btn'}
-          onClick={hasSettings ? onToggleExpand : toggleDisabled ? undefined : onToggle}
+          onClick={onToggleExpand}
+          aria-expanded={!!expanded}
           aria-label={scope ? label : undefined}
           aria-describedby={scope ? scopeId : undefined}
         >
-          {hasSettings ? (
-            <svg
-              className="plugin-caret"
-              width="10"
-              height="10"
-              viewBox="0 0 10 10"
-              fill="none"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path
-                d="M3 1.5L7 5L3 8.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          ) : (
-            <span className="plugin-caret" style={{ visibility: 'hidden' }}></span>
-          )}
+          <svg
+            className="plugin-caret"
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            fill="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M3 1.5L7 5L3 8.5"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
           {scope ? (
             <span className="plugin-title-text">
               <span className="plugin-name">{label}</span>
@@ -489,11 +486,16 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
           />
         )}
       </div>
-      {hasSettings && expanded && (
-        // Full strength while off (dimming would also cost the text its LCD antialiasing): the
-        // options stay readable and editable, and the note says when they take effect.
+      {expanded && (
+        // What the plugin does leads, in one sentence (data/pluginDescriptions.ts): shown here and
+        // not in the closed list, which stays a list of names. Full strength while off (dimming
+        // would also cost the text its LCD antialiasing): the options stay readable and editable,
+        // and the note, only where there are options to change, says when they take effect.
         <div className="plugin-body">
-          {onToggle && isOn === false && <p className="plugin-off-note">Plugin is off. Changes apply when enabled.</p>}
+          <p className="plugin-description">{PLUGIN_DESCRIPTIONS[pluginKey]}</p>
+          {children && onToggle && isOn === false && (
+            <p className="plugin-off-note">Plugin is off. Changes apply when enabled.</p>
+          )}
           {children}
         </div>
       )}
@@ -1101,8 +1103,8 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
     }));
   };
 
-  // Let the Plugins tutorial open/close a row's settings as its step is
-  // spotlighted, so users see (and can tweak) the settings being described.
+  // Let the Plugins tour open and close the row it shows as its step is spotlighted, so the player
+  // sees an open row (its description and options) without finding the arrow first.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<PluginSettingsEventDetail>).detail;
@@ -1182,7 +1184,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 scope={ENCOUNTER_PLUGINS.colosseumAdditions.label}
                 isOn={colosseumAdditionsEnabled}
                 onToggle={onColosseumAdditionsToggle}
-                hasSettings={true}
                 expanded={expandedPlugins.colosseumAdditions}
                 onToggleExpand={() => toggleExpand('colosseumAdditions')}
               >
@@ -1201,7 +1202,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 scope={ENCOUNTER_PLUGINS.infernoAdditions.label}
                 isOn={infernoAdditionsEnabled}
                 onToggle={onInfernoAdditionsToggle}
-                hasSettings={true}
                 expanded={expandedPlugins.infernoAdditions}
                 onToggleExpand={() => toggleExpand('infernoAdditions')}
               >
@@ -1220,7 +1220,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 scope={ENCOUNTER_PLUGINS.tzhaarHpTracker.label}
                 isOn={tzhaarHpTrackerEnabled}
                 onToggle={onTzhaarHpTrackerToggle}
-                hasSettings={true}
                 expanded={expandedPlugins.tzhaarHpTracker}
                 onToggleExpand={() => toggleExpand('tzhaarHpTracker')}
               >
@@ -1362,7 +1361,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 isOn={setTimer.enabled}
                 onToggle={setTimer.onToggle}
                 toggleDisabled={setTimer.readOnly}
-                hasSettings
                 expanded={expandedPlugins.setTimer}
                 onToggleExpand={() => toggleExpand('setTimer')}
               >
@@ -1379,7 +1377,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 scope={ENCOUNTER_PLUGINS.vardorvisAdditions.label}
                 isOn={vardorvisAdditionsEnabled}
                 onToggle={onVardorvisAdditionsToggle}
-                hasSettings={true}
                 expanded={expandedPlugins.vardorvisAdditions}
                 onToggleExpand={() => toggleExpand('vardorvisAdditions')}
               >
@@ -1393,7 +1390,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="antiDrag"
               isOn={antiDragEnabled}
               onToggle={onAntiDragToggle}
-              hasSettings={true}
               expanded={expandedPlugins.antiDrag}
               onToggleExpand={() => toggleExpand('antiDrag')}
             >
@@ -1454,7 +1450,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="attackTimerMetronome"
               isOn={attackTimerMetronomeEnabled}
               onToggle={onAttackTimerMetronomeToggle}
-              hasSettings={true}
               expanded={expandedPlugins.attackTimerMetronome}
               onToggleExpand={() => toggleExpand('attackTimerMetronome')}
             >
@@ -1513,7 +1508,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="bossHealthBar"
               isOn={bossHealthBarEnabled}
               onToggle={onBossHealthBarToggle}
-              hasSettings={true}
               expanded={expandedPlugins.bossHealthBar}
               onToggleExpand={() => toggleExpand('bossHealthBar')}
             >
@@ -1565,7 +1559,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="camera"
               isOn={cameraPluginEnabled}
               onToggle={onCameraPluginToggle}
-              hasSettings={true}
               expanded={expandedPlugins.camera}
               onToggleExpand={() => toggleExpand('camera')}
             >
@@ -1736,7 +1729,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="compactOrbs"
               isOn={compactOrbsEnabled}
               onToggle={onCompactOrbsToggle}
-              hasSettings={true}
               expanded={expandedPlugins.compactOrbs}
               onToggleExpand={() => toggleExpand('compactOrbs')}
               toggleDisabled={pinnedLayout}
@@ -1825,7 +1817,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="customMenuSwaps"
               isOn={customMenuSwapsEnabled}
               onToggle={onCustomMenuSwapsToggle}
-              hasSettings={true}
               expanded={expandedPlugins.customMenuSwaps}
               onToggleExpand={() => toggleExpand('customMenuSwaps')}
             >
@@ -1860,7 +1851,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="dpsOverlay"
               isOn={showDetailedDps}
               onToggle={onShowDetailedDpsToggle}
-              hasSettings={true}
               expanded={expandedPlugins.dpsOverlay}
               onToggleExpand={() => toggleExpand('dpsOverlay')}
             >
@@ -1884,7 +1874,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="entityHider"
               isOn={entityHiderEnabled}
               onToggle={onEntityHiderToggle}
-              hasSettings={true}
               expanded={expandedPlugins.entityHider}
               onToggleExpand={() => toggleExpand('entityHider')}
             >
@@ -1911,7 +1900,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="instantInventory"
               isOn={instantInventoryEnabled}
               onToggle={onInstantInventoryToggle}
-              hasSettings={true}
               expanded={expandedPlugins.instantInventory}
               onToggleExpand={() => toggleExpand('instantInventory')}
             >
@@ -1935,7 +1923,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="inventoryTags"
               isOn={showInventoryTags}
               onToggle={onToggleShowInventoryTags}
-              hasSettings={true}
               expanded={expandedPlugins.inventoryTags}
               onToggleExpand={() => toggleExpand('inventoryTags')}
             >
@@ -1971,7 +1958,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               absentOptions={availableLinePresets.length > 0 ? undefined : [pluginSearchId('lineMarkers', 'Presets')]}
               isOn={showLineMarkers}
               onToggle={onToggleShowLineMarkers}
-              hasSettings={true}
               expanded={expandedPlugins.lineMarkers}
               onToggleExpand={() => toggleExpand('lineMarkers')}
               toggleDisabled={markersReadOnly}
@@ -2164,7 +2150,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="npcHighlights"
               isOn={showNpcHighlights}
               onToggle={onToggleShowNpcHighlights}
-              hasSettings={true}
               expanded={expandedPlugins.npcHighlights}
               onToggleExpand={() => toggleExpand('npcHighlights')}
             >
@@ -2261,7 +2246,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="prayer"
               isOn={prayerEnabled}
               onToggle={onPrayerToggle}
-              hasSettings={true}
               expanded={expandedPlugins.prayer}
               onToggleExpand={() => toggleExpand('prayer')}
             >
@@ -2299,6 +2283,8 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="prayerFlickHelper"
               isOn={prayerFlickEnabled}
               onToggle={onPrayerFlickToggle}
+              expanded={expandedPlugins.prayerFlickHelper}
+              onToggleExpand={() => toggleExpand('prayerFlickHelper')}
             />
 
             <PluginRow
@@ -2306,7 +2292,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="statusBars"
               isOn={statusBarsEnabled}
               onToggle={onStatusBarsToggle}
-              hasSettings={true}
               expanded={expandedPlugins.statusBars}
               onToggleExpand={() => toggleExpand('statusBars')}
             >
@@ -2330,7 +2315,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="stretchedMode"
               isOn={stretchedModePluginEnabled}
               onToggle={onStretchedModePluginToggle}
-              hasSettings={true}
               expanded={expandedPlugins.stretchedMode}
               onToggleExpand={() => toggleExpand('stretchedMode')}
             >
@@ -2412,7 +2396,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="tickAudioMetronome"
               isOn={tickAudioMetronomeEnabled}
               onToggle={onTickAudioMetronomeToggle}
-              hasSettings={true}
               expanded={expandedPlugins.tickAudioMetronome}
               onToggleExpand={() => toggleExpand('tickAudioMetronome')}
             >
@@ -2459,7 +2442,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="tickCounter"
               isOn={showTickCounter}
               onToggle={onShowTickCounterToggle}
-              hasSettings={true}
               expanded={expandedPlugins.tickCounter}
               onToggleExpand={() => toggleExpand('tickCounter')}
             >
@@ -2559,7 +2541,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="tileGrid"
               isOn={tileGridEnabled}
               onToggle={onTileGridToggle}
-              hasSettings={true}
               expanded={expandedPlugins.tileGrid}
               onToggleExpand={() => toggleExpand('tileGrid')}
             >
@@ -2637,7 +2618,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="tileIndicators"
               isOn={tileIndicatorsEnabled}
               onToggle={onTileIndicatorsToggle}
-              hasSettings={true}
               expanded={expandedPlugins.tileIndicators}
               onToggleExpand={() => toggleExpand('tileIndicators')}
             >
@@ -2733,7 +2713,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               absentOptions={availablePresets.length > 0 ? undefined : [pluginSearchId('tileMarkers', 'Presets')]}
               isOn={showTileMarkers}
               onToggle={onToggleShowTileMarkers}
-              hasSettings={true}
               expanded={expandedPlugins.tileMarkers}
               onToggleExpand={() => toggleExpand('tileMarkers')}
               toggleDisabled={markersReadOnly}
@@ -2941,7 +2920,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               pluginKey="xpDrops"
               isOn={xpDropsEnabled}
               onToggle={onXpDropsToggle}
-              hasSettings={true}
               expanded={expandedPlugins.xpDrops}
               onToggleExpand={() => toggleExpand('xpDrops')}
             >
@@ -3012,7 +2990,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Debug Overlays"
               pluginKey="debugOverlays"
-              hasSettings={true}
               expanded={expandedPlugins.debugOverlays}
               onToggleExpand={() => toggleExpand('debugOverlays')}
             >

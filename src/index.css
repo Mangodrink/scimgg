@@ -81,6 +81,11 @@
      12% gold over the elevated bg reads as a clearly active surface
      without competing with full-saturation accents. */
   --primary-dim: color-mix(in srgb, var(--color-secondary) 12%, var(--color-bg-elevated));
+  /* The frame of a Scim-owned card: its cap (header) and foot sit on the darkest ground so the
+     content between them comes forward, and one lit edge runs along the top of the card. Art that
+     dissolves into a header (the configurer portrait, the picker hero) reads the cap color too. */
+  --chrome-cap-bg: var(--color-surface);
+  --chrome-cap-edge: var(--color-primary-structure);
   /* Opaque: composited layers (draggable panels use translate3d, overlays use
      position:fixed) can only keep subpixel/bilevel text AA when the layer's
      background is fully opaque — a 0.96-alpha fill forced every panel's text
@@ -123,7 +128,7 @@
   --shadow-glow: 0 0 10px rgba(207, 138, 62, 0.12);
 
   /* Crest text family — the full-screen hero moments (EncounterTitleCard,
-     DeathModal, VictoryModal, tutorial step intro, fight-start countdown).
+     DeathModal, VictoryModal, fight-start countdown).
 
      The pixel faces have a native 16px em, so crest type is only ever set at
      16px and INTEGER multiples of it (16 / 32 / 48), with integer tracking and
@@ -145,14 +150,10 @@
   --crest-shadow-md: 2px 2px 0 var(--crest-ink);
   --crest-shadow-lg: 3px 3px 0 var(--crest-ink);
   /* Omnidirectional 1px rim. ONLY for crest text floating over the live arena
-     (EncounterTitleCard, tutorial step intro, fight-start countdown), which has no backdrop of its own
+     (EncounterTitleCard, fight-start countdown), which has no backdrop of its own
      to sit on. Crests that bring their own dimmed overlay (death, victory) take
      the hard offset alone — a rim there reads as a half-drawn outline. */
   --crest-rim: 1px 0 0 var(--crest-ink), -1px 0 0 var(--crest-ink), 0 1px 0 var(--crest-ink), 0 -1px 0 var(--crest-ink);
-  /* Shared by the two crests that float over the arena; they must resolve to the
-     same offset or the arrival title and the step-intro cue land in different
-     places on the same screen. */
-  --crest-floating-top: clamp(54px, 15vh, 176px);
 
   /* Shared modal chrome — keeps every centered modal (encounter picker,
      encounter config, training, etc.) one visual family. Composed from the

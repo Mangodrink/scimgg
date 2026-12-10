@@ -6,7 +6,7 @@ import { type Coordinate, PrayerType } from '../../types/simulation';
 import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
 import type { ActorId } from '../actors/types';
-import type { EncounterContext, EncounterNpcInteraction } from '../encounters/types';
+import type { EncounterContext, EncounterEngineRules, EncounterNpcInteraction } from '../encounters/types';
 import { SimulationEngine } from '../SimulationEngine';
 
 const START: Coordinate = [31, 25];
@@ -29,6 +29,8 @@ class BindingEncounter extends LobbyEncounter {
   readonly locks = new Map<number, number>();
   readonly teleports = new Map<number, Coordinate>();
   readonly interactions: { tick: number; targetId: ActorId }[] = [];
+  /** The ticks the player is stunned on (`playerStunned`). */
+  readonly stunned = new Set<number>();
 
   constructor(private readonly npcs: NpcActor[] = []) {
     super();
@@ -36,6 +38,10 @@ class BindingEncounter extends LobbyEncounter {
 
   override getIntroConfig(): null {
     return null;
+  }
+
+  getEngineRules(): EncounterEngineRules {
+    return { playerStunned: (ctx) => this.stunned.has(ctx.tick) };
   }
 
   override createNpcs(): NpcActor[] {
@@ -336,5 +342,56 @@ describe('player movement bind', () => {
     // The rebuilt engine is still bound, exactly as the live one.
     expect(movingTicks(live, 5)).toEqual([5]);
     expect(movingTicks(rebuilt, 5)).toEqual([5]);
+  });
+});
+
+describe('whether a walk clicked now is held on the next tick', () => {
+  /**
+   * From the first tick to `toTick`: what `isWalkHeldNextTick` says after each tick, and whether the
+   * player then moved on the next one, clicking a far tile afresh every tick.
+   */
+  function heldAndMoved(engine: SimulationEngine, toTick: number) {
+    const said: number[] = [];
+    const stood: number[] = [];
+    while (engine.currentTick < toTick) {
+      const tick = engine.currentTick;
+      const held = engine.isWalkHeldNextTick();
+      if (held) said.push(tick);
+      const before = position(engine);
+      engine.advanceTick(TARGET);
+      const after = position(engine);
+      if (after[0] === before[0] && after[1] === before[1]) stood.push(tick + 1);
+      // Held means the next tick does not move the player.
+      if (held) expect(stood, `after tick ${tick}`).toContain(tick + 1);
+    }
+    return { said, stood };
+  }
+
+  it('is held through a movement bind, from the tick after it is laid', () => {
+    const { engine, encounter } = makeEngine();
+    encounter.binds.push({ tick: 2, unbindTick: 5 });
+    // Laid during tick 2 itself, which nothing on tick 1 foresees.
+    expect(heldAndMoved(engine, 6)).toEqual({ said: [2, 3], stood: [2, 3, 4] });
+  });
+
+  it('is held through an action lock', () => {
+    const { engine, encounter } = makeEngine();
+    encounter.locks.set(2, 5);
+    expect(heldAndMoved(engine, 6)).toEqual({ said: [2, 3], stood: [2, 3, 4] });
+  });
+
+  it('is held exactly on the ticks a stun covers', () => {
+    const { engine, encounter } = makeEngine();
+    encounter.stunned.add(3).add(4);
+    expect(heldAndMoved(engine, 6)).toEqual({ said: [2, 3], stood: [3, 4] });
+  });
+
+  it('reads nothing into the engine: asking changes no state', () => {
+    const { engine, encounter } = makeEngine();
+    encounter.binds.push({ tick: 1, unbindTick: 3 });
+    engine.advanceTick(TARGET);
+    const before = engine.getState();
+    expect(engine.isWalkHeldNextTick()).toBe(true);
+    expect(diffResumableState(before, engine.getState())).toEqual([]);
   });
 });

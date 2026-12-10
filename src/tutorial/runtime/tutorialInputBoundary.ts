@@ -1,7 +1,7 @@
 /**
  * Single source of truth for the tutorial "watch" input boundary.
  *
- * During a watch/demo, we block input that would drive the SIMULATION (clicking
+ * While the replay cursor gates input, we block input that would drive the SIMULATION (clicking
  * the world to move, toggling prayers/inventory, the minimap, the Practice and Actions panes) but
  * leave all non-gameplay chrome interactive (tutorial controls, Settings,
  * Plugins, top bar). Rather than an allowlist of chrome (which rots every time a
@@ -10,8 +10,8 @@
  *   <canvas data-tutorial-input-surface="gameplay" />
  *
  * This is kept deliberately separate from the `data-tutorial` targeting markers
- * (which name WHAT the demo cursor points at) so "is this a cursor target" and
- * "should the user's input be blocked here" never get coupled.
+ * (which name WHAT a tour or training's pointer points at) so "is this a cursor
+ * target" and "should the user's input be blocked here" never get coupled.
  */
 import { isSyntheticInput } from '../../input/inputProvenance';
 
@@ -21,7 +21,7 @@ export const GAMEPLAY_INPUT_SURFACE_VALUE = 'gameplay';
 
 const GAMEPLAY_SELECTOR = `[${GAMEPLAY_INPUT_SURFACE_ATTR}="${GAMEPLAY_INPUT_SURFACE_VALUE}"]`;
 
-/** Body flag CSS reads to scope the blocked cursor while a watch demo gates input. */
+/** Body flag CSS reads to scope the blocked cursor while input is gated (ReplayCursorLayer.css). */
 export const WATCH_INPUT_GATED_ATTR = 'data-tutorial-watch-input-gated';
 
 type WatchInputGateOwner = symbol;

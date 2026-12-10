@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HUD_TOOL_GAP } from '../util/viewportLayout';
+import { CloseButton } from './ui/CloseButton';
 import './ZoomHintToast.css';
 
 const AUTO_DISMISS_MS = 7_000;
@@ -144,9 +145,7 @@ function SingleToast({ item, onDismiss, onOptOut }: SingleToastProps) {
             Don&apos;t show again
           </button>
         </div>
-        <button type="button" className="zoom-hint-toast__close" onClick={handleDismiss} aria-label="Dismiss tip">
-          ×
-        </button>
+        <CloseButton className="zoom-hint-toast__close" onClick={handleDismiss} aria-label="Dismiss tip" />
       </div>
     </div>
   );

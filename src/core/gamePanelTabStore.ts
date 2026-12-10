@@ -16,8 +16,14 @@ import type { GamePanelTab } from '../hooks/keybindStore';
  *
  * Same rationale and shape as {@link ReplayFrameStore}.
  */
+/** A request to show a tab with its side panel open; a new object for every request. */
+export interface GamePanelShowRequest {
+  readonly tab: GamePanelTab;
+}
+
 export class GamePanelTabStore {
   private tab: GamePanelTab;
+  private showRequest: GamePanelShowRequest | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(initial: GamePanelTab = 'inventory') {
@@ -30,6 +36,19 @@ export class GamePanelTabStore {
   set = (tab: GamePanelTab): void => {
     if (tab === this.tab) return;
     this.tab = tab;
+    for (const listener of this.listeners) listener();
+  };
+
+  /** The latest {@link show} request, or null before the first. */
+  getShowRequest = (): GamePanelShowRequest | null => this.showRequest;
+
+  /**
+   * Selects `tab` and asks for the side panel to be shown, as its keybind does: unlike {@link set},
+   * it also opens a closed Modern or Mobile panel when `tab` is already the active one.
+   */
+  show = (tab: GamePanelTab): void => {
+    this.tab = tab;
+    this.showRequest = { tab };
     for (const listener of this.listeners) listener();
   };
 

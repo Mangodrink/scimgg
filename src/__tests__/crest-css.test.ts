@@ -6,14 +6,13 @@ const CREST_STYLESHEETS = [
   '../components/EncounterTitleCard.css',
   '../components/DeathModal.css',
   '../components/VictoryModal.css',
-  '../tutorial/components/TutorialOverlay.css',
   '../components/CountdownBeats.css',
   '../components/FightStartCountdown.css',
 ] as const;
 
 /** Selectors carrying crest text. Non-crest rules in the same files are ignored. */
 const CREST_SELECTOR =
-  /\.encounter-title-card|\.death-modal-(eyebrow|heading|reason)|\.victory-modal-(eyebrow|heading|narrative)|\.tutorial-step-intro|\.countdown-beats|\.fight-start-countdown/;
+  /\.encounter-title-card|\.death-modal-(eyebrow|heading|reason)|\.victory-modal-(eyebrow|heading|narrative)|\.countdown-beats|\.fight-start-countdown/;
 
 /** The bitmap faces have unitsPerEm=16, so only these sizes rasterize evenly. */
 const ON_GRID_SIZES = new Set([16, 32, 48]);

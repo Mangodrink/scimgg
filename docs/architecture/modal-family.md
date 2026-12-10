@@ -10,15 +10,13 @@ The desktop card is bounded to 860 by 560px and to the viewport. Identity and co
 
 ## Training
 
-`TutorialPickerModal` uses three desktop columns: courses, curriculum and lesson detail. The 880 by 480px desktop window has integer-width course and curriculum columns (176px and 264px), keeping the detail scroller's text aligned to an opaque compositor backing. Each pane scrolls independently and Begin/Resume/Replay remains outside the detail scroller.
+`TutorialPickerModal` is the paused chooser, not the in-fight training rail. Training home and the fight lesson chooser share a header and opaque scrolling body. The simulator tours sit beside the fights on home; the learning path sits beside focused lessons on a fight page when space allows. Sections stack at narrower widths; a single section does not reserve an empty column. The header keeps close and, on a fight page, All training. The Training chooser, Results and Visual aids use the shared pixel X; closing a rail page does not exit Training. A centered chooser dismisses on Escape or a completed primary-button outside press, never on a right press. The dock leaves the fight uncovered. Starts, confirmations, thresholds and preview lifetime belong to the Training architecture, not to the modal family: see [Finding a lesson](./training.md#finding-a-lesson).
 
-At widths up to 600px, curriculum and lesson share a vertically stacked window capped at 640px: curriculum receives two fifths of the body and lesson three fifths. The selected lesson and Begin remain available without a separate detail-navigation step. A labeled course select replaces the course rail on phones and when height is at most 540px. Short landscape keeps curriculum and lesson side by side, with a 280px curriculum column.
-
-Work-in-progress (`availability: 'wip'`) lessons are omitted from the curriculum and from course progress counts, and a track left with no startable lesson is hidden. Section labels appear only when more than one track is shown. Progress counts, device-specific step counts, prerequisites and scene-switch confirmation have their own owners and semantics.
+Short catalogs keep the direct, two-column chooser. A longer directory uses the frame beside the working body: tours or lesson groups stay reachable while the list scrolls beneath the search field. On a narrow fight page or in the dock, a compact group selector replaces the lesson index. The header, dismissal rules and in-scene preview are unchanged.
 
 ## Reference dialogs
 
-- `KeyboardShortcutsModal`: two desktop reference columns become one on phones, with fixed header and scrollable content. Editing delegates to the game-panel keybindings editor.
+- `KeyboardShortcutsModal`: two desktop reference columns become one on narrow phones, with fixed header and scrollable content. The header link delegates editing to the game-panel keybindings editor and wraps below the title when space is tight.
 - `CreditsModal`: the composition is centered; only the names scroll, leaving close and third-party licenses reachable.
 
 The cache load is not a dialog. `LoadingScreen` covers the app with the stage name, a progress bar, the stage detail and rotating tips; on failure it shows the error message and Retry. The cacheless harness does not mount it, so rendered verification requires a manual cache-loading session.

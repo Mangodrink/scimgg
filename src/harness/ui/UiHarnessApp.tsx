@@ -10,7 +10,11 @@ import { GAME_PANEL_TABS, type HarnessOptions, opensTerminalFixture, surfaceRequ
 import { parseSurfaceList } from './harnessSurfaces';
 import { RenderStatusPreview } from './RenderStatusPreview';
 import { ReplayChaptersPreview } from './ReplayChaptersPreview';
+import { StepMarksPreview } from './StepMarksPreview';
 import { StranglePreview } from './StranglePreview';
+import { TrainingCatalogPreview } from './TrainingCatalogPreview';
+import { TrainingPointerPreview } from './TrainingPointerPreview';
+import { TrainingStripPreview } from './TrainingStripPreview';
 import './uiHarness.css';
 
 declare global {
@@ -223,6 +227,24 @@ export function UiHarnessApp({ options }: { options: HarnessOptions }) {
       )}
       {options.strangle && status.startsWith('ready') && (
         <StranglePreview spores={options.strangle} models={options.strangleModels} />
+      )}
+      {options.trainingStrip && status.startsWith('ready') && (
+        <TrainingStripPreview fixture={options.trainingStrip} ticks={options.trainingStripTicks} />
+      )}
+      {options.trainingCatalog && status.startsWith('ready') && (
+        <TrainingCatalogPreview count={options.trainingCatalog} page={options.trainingCatalogPage} />
+      )}
+      {options.stepMarks && status.startsWith('ready') && (
+        <StepMarksPreview moment={options.stepMarks} isometric={options.stepMarksIso} side={options.stepMarksStep} />
+      )}
+      {options.trainingPointer && status.startsWith('ready') && (
+        <TrainingPointerPreview
+          uiScale={options.trainingPointerScale}
+          scenario={options.trainingPointer}
+          openPanel={(panel) => controlsRef.current?.showGamePanelTab(panel)}
+          hoverTextAt={(point) => controlsRef.current?.hoverTextAt(point) ?? null}
+          gameTooltipShowing={() => controlsRef.current?.gameTooltipShowing() === true}
+        />
       )}
     </>
   );

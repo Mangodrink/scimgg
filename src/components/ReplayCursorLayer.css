@@ -1,3 +1,10 @@
+/* Cursor affordance only: while the replay cursor gates input, the gameplay surfaces refuse it in
+   JS at document capture (tutorialInputBoundary.ts), which is what keeps chrome interactive. */
+body[data-tutorial-watch-input-gated="true"] [data-tutorial-input-surface="gameplay"],
+body[data-tutorial-watch-input-gated="true"] [data-tutorial-input-surface="gameplay"] * {
+  cursor: not-allowed;
+}
+
 .replay-cursor-layer {
   /* Absolute, not fixed: the layer lives inside the rebuilt frame and inherits
      whatever uniform scale that frame is displayed at. */
@@ -19,8 +26,8 @@
 }
 
 .replay-cursor .demo-cursor-arrow {
-  /* 0.6375 = 0.85 x 0.75: still 75% of the demo cursor, both trimmed 15% now the
-     shadow adds the clarity. */
+  /* 0.6375 = 0.85 x 0.75: 75% of the pointer's own scale (PointerCursor.css), both trimmed 15%
+     now the shadow adds the clarity. */
   --demo-cursor-scale: 0.6375;
 }
 

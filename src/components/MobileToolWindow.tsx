@@ -204,7 +204,7 @@ export const MobileToolWindow: React.FC<MobileToolWindowProps> = (props) => {
         />
       </div>
     ) : (
-      <p className="osm-tools__note">{hasRecording ? 'Opening replay…' : 'No fight recorded yet.'}</p>
+      <p className="osm-tools__note">{hasRecording ? 'Opening replay' : 'No fight recorded yet.'}</p>
     );
   const menuPane = (
     <div className={`osm-tools__menu${showBrowse ? ' osm-tools__menu--browse' : ''}`}>

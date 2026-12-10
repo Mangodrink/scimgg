@@ -117,7 +117,7 @@ export function FixedLayoutScaleField({
               {fixedScaleLabel(scale)}
             </option>
           ))}
-          <option value="custom">Custom…</option>
+          <option value="custom">Custom</option>
         </select>
       </SettingRow>
       {selectValue === 'custom' && (

@@ -10,26 +10,17 @@ describe('the narrow window', () => {
   });
 
   it('is the same line in every stylesheet that switches the chrome', () => {
-    // CSS cannot import the constant, so the media queries that switch the nav, sidebars
-    // and tutorial must spell the same number. EncounterTitleCard follows its scene's
+    // CSS cannot import the constant, so the media queries that switch the nav and sidebars
+    // must spell the same number. EncounterTitleCard follows its scene's
     // container size instead; EncounterTitleCard.test.ts guards those separate boundaries.
     const src = join(__dirname, '..', '..');
-    for (const file of [
-      'App.css',
-      'components/SettingsSidebar.css',
-      'components/PluginsPanel.css',
-      'tutorial/components/TutorialOverlay.css',
-    ]) {
+    for (const file of ['App.css', 'components/SettingsSidebar.css', 'components/PluginsPanel.css']) {
       const css = readFileSync(join(src, file), 'utf8');
       const widths = [...css.matchAll(/@media[^{]*\((max|min)-width:\s*(\d+)px\)/g)].map(([, kind, px]) =>
         kind === 'max' ? Number(px) : Number(px) - 1,
       );
       expect(widths.length, file).toBeGreaterThan(0);
-      // TutorialOverlay also has a 420px phone-portrait rule for its own card.
-      expect(
-        widths.filter((width) => width !== 420),
-        file,
-      ).toEqual(widths.filter((width) => width !== 420).map(() => NARROW_WINDOW_WIDTH));
+      expect(widths, file).toEqual(widths.map(() => NARROW_WINDOW_WIDTH));
     }
   });
 });

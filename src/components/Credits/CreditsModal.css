@@ -23,7 +23,9 @@
      its own close button. The 720px ceiling stops a long list from stretching a 358px-wide
      card into a ribbon on a tall display; past it the names scroll instead. */
   max-height: min(720px, 100%);
-  padding: 26px 28px 24px;
+  --credits-pad-top: 26px;
+  --credits-pad-x: 28px;
+  padding: var(--credits-pad-top) var(--credits-pad-x) 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -62,17 +64,22 @@
   }
 }
 
-/* No header row to sit in: the X takes the card's corner, at the inset a header gives it. */
+/* The X sits in the header band the title paints, centered on its height. */
 .credits-modal-close {
   position: absolute;
-  top: 12px;
+  top: 4px;
   right: 12px;
   min-width: 44px;
   min-height: 44px;
 }
 
+/* The card's cap: the title's band reaches the card's edges across the card's own padding. */
 .credits-modal-title {
-  margin: 0 0 4px;
+  align-self: stretch;
+  margin: calc(-1 * var(--credits-pad-top)) calc(-1 * var(--credits-pad-x)) 12px;
+  padding: 16px 60px;
+  background: var(--chrome-cap-bg);
+  border-bottom: 1px solid var(--color-border);
   font-size: 16px;
   line-height: 20px;
   font-weight: normal;
@@ -86,11 +93,8 @@
 .credits-modal-names {
   position: relative;
   width: 100%;
-  margin-top: 16px;
   min-height: 0;
   display: flex;
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
   /* Both fade rules below clamp against this, so a list that overflows by less than one fade
      height still resolves to a fully opaque edge instead of freezing part-way. */
   --credits-fade-size: 24px;
@@ -224,9 +228,12 @@
   border-bottom-color: currentColor;
 }
 
+/* The card's foot: the frame's ground across the card's own padding, ruled off from the names. */
 .credits-modal-licenses {
-  margin-top: 14px;
-  width: 100%;
+  align-self: stretch;
+  margin: 0 calc(-1 * var(--credits-pad-x));
+  background: var(--chrome-cap-bg);
+  border-top: 1px solid var(--color-border);
   flex-shrink: 0;
   font-size: 16px;
   line-height: 20px;
@@ -252,7 +259,9 @@
 @media (max-width: 720px) {
   .credits-modal-card {
     width: min(350px, 92vw);
-    padding: 24px 24px 20px;
+    --credits-pad-top: 24px;
+    --credits-pad-x: 24px;
+    padding: var(--credits-pad-top) var(--credits-pad-x) 0;
   }
   .credits-modal-name a {
     min-height: 44px;

@@ -49,6 +49,20 @@ describe('UiHarnessApp boot surfaces (?open=)', () => {
   const ENCOUNTER: Partial<Record<HarnessSurface, string>> = { modifiers: 'sol_heredit' };
 
   it.each([
+    ['centred:confirm', '[data-training-menu][aria-modal="true"] [data-confirm-leave]'],
+    ['panel:confirm', '[data-presentation=panel] [data-confirm-leave]'],
+    ['panel:preview', '[data-preview-tech-id=yama-mage-prayers]'],
+  ])(
+    'opens the training:%s chooser state',
+    async (route, selector) => {
+      await boot([`training:${route}:yama-mage-prayers`]);
+      expect(status(), status()).not.toMatch(/failed/);
+      expect(document.querySelector(selector)).not.toBeNull();
+    },
+    20000,
+  );
+
+  it.each([
     'death',
     'victory',
   ] as const)('opens the %s dialog through the same terminal fixture as ?outcome=', async (surface) => {
@@ -106,7 +120,7 @@ describe('UiHarnessApp boot surfaces (?open=)', () => {
     expect(status()).toMatch(message);
   }, 30000);
 
-  it('opens a combination in order, and a named lesson', async () => {
+  it('opens a combination in order', async () => {
     await boot(['settings', 'plugins']);
     expect(status(), status()).not.toMatch(/failed/);
     expect(document.body.dataset.harnessReady).toBe('true');
@@ -115,10 +129,6 @@ describe('UiHarnessApp boot surfaces (?open=)', () => {
     }
     expect(glContexts).toEqual([]);
     expect(requests).toEqual([]);
-    const controls = window.uiHarness;
-    if (!controls) throw new TypeError('Missing UI harness');
-    await controls.open('tutorial:yama-waves');
-    expect(document.querySelector('.tutorial-overlay')?.textContent).toMatch(/wave/i);
   }, 30000);
 
   it('shows the WebGL2 gate alone, ready without a control API', async () => {
@@ -176,7 +186,7 @@ describe('UiHarnessApp boot surfaces (?open=)', () => {
     { open: ['mobile', 'menu'], message: /cannot be open together/ },
     { open: ['settings', 'settings'], message: /listed twice/ },
     { open: ['settings:x'], message: /takes no argument/ },
-    { open: ['tutorial:main'], message: /'main' is not a lesson/ },
+    { open: ['tour:nope'], message: /'nope' is not a tour\. Known: main, advanced, plugins/ },
     { open: ['modifiers'], message: /no run modifiers\. Encounters with them: sol_heredit/ },
     // Quick search closes the modals it would sit over, so the list cannot all be up at once.
     { open: ['shortcuts', 'quick-search'], message: /'shortcuts' closed while the rest/ },

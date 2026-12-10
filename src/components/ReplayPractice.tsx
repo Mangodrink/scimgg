@@ -78,7 +78,7 @@ export function PracticeRetryBar({
           className={`replay-practice__hint${!controls.busy && controls.error ? ' practice-retry-bar__error' : ''}`}
           role="status"
         >
-          {controls.busy ? 'Restoring tick…' : (controls.error ?? controls.message ?? controls.retryUnavailableReason)}
+          {controls.busy ? 'Restoring tick' : (controls.error ?? controls.message ?? controls.retryUnavailableReason)}
         </p>
       )}
     </fieldset>
@@ -154,7 +154,7 @@ export function OutcomePracticeActions({
           className={`outcome-practice-actions__status${!controls?.busy && controls?.error ? ' outcome-practice-actions__error' : ''}`}
           role="status"
         >
-          {controls?.busy ? 'Restoring tick…' : (controls?.error ?? controls?.message ?? reason)}
+          {controls?.busy ? 'Restoring tick' : (controls?.error ?? controls?.message ?? reason)}
         </p>
       )}
       {(active || session || onReturnToLobby) && (

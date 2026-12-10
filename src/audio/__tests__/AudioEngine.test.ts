@@ -790,6 +790,81 @@ describe('AudioEngine', () => {
       expect(sources[2].start).toHaveBeenCalledOnce();
     });
 
+    describe('fight suspension', () => {
+      it('holds the fight sounds where they are and plays interface sounds through it', () => {
+        engine.play(100, { volume: 0.4 }, 'fight:hit');
+        engine.play(100, { interfaceSound: true }, 'interface:press');
+        mockContext.currentTime = 11.5;
+
+        engine.setFightSuspended(true);
+        expect(engine.isFightSuspended()).toBe(true);
+        expect(sources[0].stop).toHaveBeenCalledOnce();
+        expect(sources[1].stop).not.toHaveBeenCalled();
+        // New fight sounds are dropped; the learner's own clicks still sound.
+        engine.play(100, undefined, 'fight:late');
+        engine.play(100, { interfaceSound: true }, 'interface:answer');
+        expect(sources).toHaveLength(3);
+        expect(engine.getRecentSoundEvents().map((event) => event.trigger)).toEqual([
+          'interface:answer',
+          'interface:press',
+          'fight:hit',
+        ]);
+        // The master, effect and area volumes are the player's: untouched.
+        expect([engine.getMasterVolume(), engine.getSfxVolume(), engine.getAreaVolume()]).toEqual([1, 1, 1]);
+
+        mockContext.currentTime = 40;
+        engine.setFightSuspended(false);
+        expect(sources[3].start).toHaveBeenCalledExactlyOnceWith(40, 1.5);
+        expect(gains.at(-1)?.gain.value).toBe(0.4);
+        engine.play(100, undefined, 'fight:after');
+        expect(sources).toHaveLength(5);
+      });
+
+      it('ignores an unmatched lift, and a repeated suspension holds a voice once', () => {
+        engine.setFightSuspended(false);
+        engine.play(100);
+        expect(sources).toHaveLength(1);
+
+        mockContext.currentTime = 11;
+        engine.setFightSuspended(true);
+        engine.setFightSuspended(true);
+        engine.setFightSuspended(false);
+        engine.setFightSuspended(false);
+
+        expect(sources).toHaveLength(2);
+        expect(sources[1].start).toHaveBeenCalledExactlyOnceWith(11, 1);
+      });
+
+      it('resumes a voice only once neither a pause nor the suspension holds it', () => {
+        engine.play(100);
+        mockContext.currentTime = 11;
+        engine.pausePlayback();
+        engine.setFightSuspended(true);
+        engine.resumePlayback();
+        expect(sources).toHaveLength(1);
+
+        engine.pausePlayback();
+        engine.setFightSuspended(false);
+        expect(sources).toHaveLength(1);
+        mockContext.currentTime = 20;
+        engine.resumePlayback();
+        expect(sources).toHaveLength(2);
+        expect(sources[1].start).toHaveBeenCalledExactlyOnceWith(20, 1);
+      });
+
+      it('is left in force by stopAll, which forgets the held sounds', () => {
+        engine.play(100);
+        engine.setFightSuspended(true);
+        engine.stopAll();
+        engine.play(100);
+        expect(sources).toHaveLength(1);
+        engine.setFightSuspended(false);
+        expect(sources).toHaveLength(1);
+        engine.play(100);
+        expect(sources).toHaveLength(2);
+      });
+    });
+
     it('never resurrects paused voices or creates a context after disposal', async () => {
       engine.play(100);
       engine.pausePlayback();

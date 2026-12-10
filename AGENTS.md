@@ -2,7 +2,7 @@
 
 Project guidance for anyone working on Scim.GG, a browser-based OSRS combat simulator, or a fork of it. These rules do not depend on a particular assistant, model, or tool. Read the relevant sections of [the detailed reference](./docs/agent-reference.md) when working in the areas below, and [CONTRIBUTING.md](./CONTRIBUTING.md) for the evidence standard every mechanic must meet.
 
-Task guides: [add a plugin](.agents/skills/add-plugin/SKILL.md), [author a combat tutorial](.agents/skills/combat-tutorial/SKILL.md), [reach a UI state](.agents/skills/ui-harness/SKILL.md), [review a visual change](.agents/skills/visual-qa/SKILL.md), [verify LCD text](.agents/skills/subpixel-aa/SKILL.md), and [diagnose a WebGL fault](.agents/skills/webgl-debug/SKILL.md). Start with the guide for the task; for mechanic claims, the evidence and source rules in `CONTRIBUTING.md` still apply.
+Task guides: [add a plugin](.agents/skills/add-plugin/SKILL.md), [add a training Tech](.agents/skills/training-tech/SKILL.md), [reach a UI state](.agents/skills/ui-harness/SKILL.md), [review a visual change](.agents/skills/visual-qa/SKILL.md), [verify LCD text](.agents/skills/subpixel-aa/SKILL.md), and [diagnose a WebGL fault](.agents/skills/webgl-debug/SKILL.md). Start with the guide for the task; for mechanic claims, the evidence and source rules in `CONTRIBUTING.md` still apply.
 
 ## Working Practices
 
@@ -61,3 +61,7 @@ Simulation, world, and visual coordinates are identical. **Never flip or negate 
 ## Loadout Presets
 
 Before adding or changing a loadout preset in [`src/data/playerPresets.ts`](./src/data/playerPresets.ts), read [Loadout presets](./docs/design/loadout-presets.md). It covers which presets to offer, sourcing, inventory layout (swap clusters, zig-zag order, utilities bottom-right) and ironman item rules.
+
+## Training
+
+Before adding or changing a training lesson, lesson text or a training surface, read [Training guidelines](./docs/design/training-guidelines.md): what makes a lesson worth shipping, the words to use, and how coaching, judging and on-screen text must behave. [`docs/architecture/training.md`](./docs/architecture/training.md) describes how training works.

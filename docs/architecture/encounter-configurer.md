@@ -17,7 +17,8 @@ tier changes. Off removes a modifier from the overview; all-off shows an explici
 `EncounterSetupSelection` renders metadata-backed variants and modifier tiers. Contract terms,
 reward, availability and Beta status are authored metadata. `StartingHitpointsField` is
 conditional on a variant declaring starting HP, and uses Bloodied's own defaults and clamps.
-Only Yama base offers Practice As and the tutorial. Forfeit offers Infinite Stamina. Sol defaults
+Only Yama base offers Practice As. Train (Tutorial Mode) is offered for a kind that has a training
+Tech of its own (`hasTrainingForEncounter`). Forfeit offers Infinite Stamina. Sol defaults
 to Blasphemy III. Zuk is wave 69 of the `inferno` encounter; the `zuk` alias kind
 enters that wave.
 
@@ -77,9 +78,9 @@ back into Start Encounter. Close keeps every edit, as always: the open panel hol
 covering modal (`modalCoversFight`), the fight resumes as it was on Close, and Practice's Restart
 fight, Ctrl+R and the death and victory restarts then play the saved changes.
 
-Tutorial Mode offers no Loadout: its gear and options are the lesson's, never saved, while this
-panel edits the saved setup, and its Start would leave the lesson. Opened there from the picker it
-keeps Start Encounter. Replays disable Loadout; there is no fight of the viewer's to change.
+Tutorial Mode and a lesson offer no Loadout: Tutorial Mode's options are its own and never saved,
+and a lesson fights in its Tech's gear, while this panel edits the saved setup, and its Start would
+leave either. Opened there from the picker it keeps Start Encounter. Replays disable Loadout; there is no fight of the viewer's to change.
 
 ## Setup persistence
 
@@ -140,12 +141,11 @@ keeps Start Encounter. Replays disable Loadout; there is no fight of the viewer'
   is also the Inferno's default start, which Reset to defaults returns to; the statue still writes
   it, so a saved other wave gives way. The Colosseum's former `/sol-heredit` link
   (`resolveLegacySlugEntry`) saves `colosseumStartWave: '12'` over its saved setup the same way.
-- **Tutorials** run in a tutorial setup that is never saved: the encounter's defaults, the account
-  unlocks, the lesson's mechanics (`TutorialDirector` `setMechanics`, checkpoints) and forced
-  Infinite Health, played in the lesson's preset gear when it declares one. Practice edits and
-  autocast picks during a lesson stay in it; Restart keeps it. Leaving Tutorial Mode (Exit, an
-  ordinary Enter or Start, the lobby) returns the scene to the saved setup, so nothing is written
-  on entry or restored on exit.
+- **Tutorial Mode** (Train) runs in a tutorial setup that is never saved: the encounter's defaults,
+  the account unlocks and forced Infinite Health, played in the saved loadout. Practice edits during
+  it stay in the setup; Restart keeps it. Leaving Tutorial Mode (Exit, an ordinary Enter or Start,
+  the lobby) returns the scene to the saved setup, so nothing is written on entry or restored on
+  exit.
 - **The engine** is built from the resolved setup synchronously, and the mechanics sync in
   `useSimulationWiring` follows the active scene's setup (`activeMechanicsConfig`), so a plain
   Restart replays it. Retry, Lock layout and the reroll keep their one-attempt `runMechanics`;
@@ -190,7 +190,7 @@ per-item interaction targets. The full editor reserves tier-description height f
 does not reserve an inactive overview's height once a tier is selected.
 The footer says Close in setup and dismisses the configurer without rollback. The compact loadout
 editor names its task in the subhead and has one Return to setup action in its footer, alongside direct
-Start. Start Tutorial stays on setup rather than competing with editing. The header close mark always dismisses the whole
+Start. Train stays on setup rather than competing with editing. The header close mark always dismisses the whole
 configurer. None of these navigation actions unmounts the loadout owner within the open panel.
 
 In the compact editor, equipment and inventory columns wrap at their combined intrinsic minimum

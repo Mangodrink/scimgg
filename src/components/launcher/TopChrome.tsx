@@ -34,11 +34,12 @@ import { useVisibleInPractice } from '../MechanicsSettings';
 import { PracticeSessionBar } from '../PracticeSessionBar';
 import { PracticeRetryBar } from '../ReplayPractice';
 import { usePassiveSnapTarget } from '../snap';
+import { CloseButton } from '../ui/CloseButton';
 import { useHoverCard } from '../ui/HoverCard';
 import { useLayoutMeasure } from '../useLayoutMeasure';
 import { EncounterWorkbench } from './EncounterWorkbench';
 import { type LauncherGlyph, LauncherIcon } from './launcherIcons';
-import { CloseGlyph, PracticePane, type PracticeTab } from './PracticePane';
+import { PracticePane, type PracticeTab } from './PracticePane';
 import { useEncounterTool } from './useEncounterTool';
 import './TopChrome.css';
 
@@ -98,6 +99,8 @@ export interface TopChromeProps {
     readonly items: React.ReactNode;
     /** A tutorial points at these buttons: the menu stays shown while no other pane is open. */
     readonly pinned: boolean;
+    /** The player's open menu survives world gestures during training; never opens it for them. */
+    readonly keepOpenDuringPlay?: boolean;
     /**
      * A new player's first lobby visit: the menu opens by itself, once, and `onOpenedOnce` records
      * that it has. It closes like any menu (an item, a click outside, its launcher).
@@ -122,7 +125,7 @@ export interface TopChromeProps {
    * The running fight's gear and options: a launcher that opens App's encounter configurer on the
    * fight's own kind (`open` while it is up), whose primary action restarts the fight. Absent or null
    * where there is no fight to configure (the lobby) or the fight's setup is not the player's
-   * (Tutorial Mode).
+   * (Tutorial Mode, or a lesson while training holds the run).
    */
   readonly loadout?: { readonly open: boolean; readonly onOpen: () => void } | null;
   readonly showFps: boolean;
@@ -151,7 +154,7 @@ export interface TopChromeProps {
     readonly notice: string | null;
   } | null;
   /**
-   * Replay never appears here, whatever `replay` says: a combat tutorial hides it (App's
+   * Replay never appears here, whatever `replay` says: Tutorial Mode hides it (App's
    * `effectiveReplay`), so the row's form does not count it as one still to come.
    */
   readonly replaySuppressed?: boolean;
@@ -612,7 +615,7 @@ export const TopChrome: React.FC<TopChromeProps> = (props) => {
   // (`pane` null) is the tour's, not the player's, so Escape leaves it.
   useEscapeLayer(ESC_PRIORITY.LAUNCHER_MENU, pane === 'menu', close);
   useEffect(() => {
-    if (pane !== 'menu') return;
+    if (pane !== 'menu' || menu.keepOpenDuringPlay) return;
     const onPointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       if (paneRef.current?.contains(event.target) || menuButtonRef.current?.contains(event.target)) return;
@@ -620,7 +623,7 @@ export const TopChrome: React.FC<TopChromeProps> = (props) => {
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [pane]);
+  }, [pane, menu.keepOpenDuringPlay]);
 
   // Choosing a menu item closes the menu. React's bubbling click, so the item's own click (a React
   // handler on the item) has run first; a native listener on the body would run before it.
@@ -822,9 +825,7 @@ export const TopChrome: React.FC<TopChromeProps> = (props) => {
   const titleRow = titled && (
     <div className="launcher-pane__title">
       <span>{paneTitle}</span>
-      <button type="button" className="launcher-pane__close" aria-label={`Close ${paneTitle}`} onClick={close}>
-        <CloseGlyph />
-      </button>
+      <CloseButton className="launcher-pane__close" aria-label={`Close ${paneTitle}`} onClick={close} />
     </div>
   );
 

@@ -15,7 +15,7 @@
     "build": "tsx scripts/check-licenses.ts && tsx scripts/setup.ts --check && vite build && tsx scripts/check-trimmed-cache.ts && tsx scripts/check-font-urls.ts",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:unit": "vitest run src/core/combat src/data src/types src/util src/encounters src/render/core src/render/projections src/tutorial/content --exclude '**/*.integration.test.ts' --exclude 'src/data/__tests__/specialAttacks.test.ts'",
+    "test:unit": "vitest run src/core/combat src/data src/types src/util src/encounters src/render/core src/render/projections src/tutorial/content src/training --exclude '**/*.integration.test.ts' --exclude 'src/data/__tests__/specialAttacks.test.ts'",
     "test:integration": "vitest run src/__tests__/debugSpawnButtons.integration.test.ts src/__tests__/perfectDodge.integration.test.ts src/data/__tests__/specialAttacks.test.ts",
     "typecheck": "tsc -b",
     "test:watch": "vitest",

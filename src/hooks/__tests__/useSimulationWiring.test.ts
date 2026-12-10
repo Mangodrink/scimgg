@@ -642,6 +642,40 @@ describe('useSimulationWiring interface click input', () => {
     expect(clickFrames[0]?.actions).toContainEqual({ type: 'interfaceClick', interfaceId: 'test', component: 2 });
   });
 
+  // `sendPlayerAction` is the route the spell's button takes: input lag, refusal and the replay alike.
+  it.each([0, 200])('sends a player action exactly as its UI control does, with %i ms lag', (inputLagMs) => {
+    params = { ...params, inputLagMs };
+    const delivered = (send: (wiring: ReturnType<typeof useSimulationWiring>) => void) => {
+      nowMs = 0;
+      frames.clear();
+      const { result, engine } = mount();
+      for (let tick = 1; tick <= 3; tick++) advanceFrame(tick * 600);
+      const applied: number[] = [];
+      const apply = engine.applyAction.bind(engine);
+      vi.spyOn(engine, 'applyAction').mockImplementation((action) => {
+        if (action.type === 'castMarkOfDarkness') applied.push(engine.currentTick);
+        apply(action);
+      });
+      // 100 ms before the next tick: 200 ms of lag slips to the one after.
+      advanceFrame(3 * 600 + 500);
+      act(() => send(result.current));
+      const before = [...applied];
+      for (let tick = 4; tick <= 6; tick++) advanceFrame(tick * 600);
+      const recorded = result.current.replay
+        .exportReplayData()
+        .frames.flatMap((frame) =>
+          frame.actions.some((action) => action.type === 'castMarkOfDarkness') ? [frame.state.currentTick] : [],
+        );
+      cleanup();
+      return { before, applied, recorded };
+    };
+    const ui = delivered((wiring) => wiring.handleMarkOfDarknessCast());
+    expect(ui.applied).toHaveLength(1);
+    expect(ui.recorded).toHaveLength(1);
+    expect(ui.before).toEqual(inputLagMs === 0 ? ui.applied : []);
+    expect(delivered((wiring) => wiring.sendPlayerAction({ type: 'castMarkOfDarkness' }))).toEqual(ui);
+  });
+
   it('neither records nor queues a click the encounter rejects', () => {
     const { result, engine, encounter } = mount();
     for (let tick = 1; tick <= 2; tick++) advanceFrame(tick * 600);
@@ -3313,8 +3347,6 @@ describe('useSimulationWiring start-of-fight countdown', () => {
       }),
     );
     expect(result.current.fightStartCountdown).toBeNull();
-    act(() => result.current.handleTutorialReset('external-owned'));
-    expect(result.current.fightStartCountdown).toBeNull();
   });
 
   it.each<{
@@ -4782,23 +4814,6 @@ describe('useSimulationWiring', () => {
     renderHook(() => useSimulationWiring(params));
 
     expect(setSceneState).toHaveBeenCalledWith({ kind: 'encounter', encounterKind: 'lobby' });
-  });
-
-  it('applies tutorial ownership to the live Lobby engine through reset', () => {
-    const params = createParams();
-    const { result } = renderHook(() => useSimulationWiring(params));
-
-    expect(result.current.engine.getRunConfig().encounter.kind).toBe(new LobbyEncounter().kind);
-    act(() => result.current.handleIntroComplete());
-    expect(result.current.simulationState.introActive).toBe(false);
-
-    act(() => result.current.handleTutorialReset('external-owned'));
-
-    expect(result.current.engine.getRunConfig()).toMatchObject({
-      completionOwnership: 'external-owned',
-      encounter: { kind: 'lobby' },
-    });
-    expect(result.current.targetTile).toEqual([31, 25]);
   });
 });
 

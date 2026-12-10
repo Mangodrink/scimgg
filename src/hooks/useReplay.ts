@@ -1,4 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { CHAT_LOG_LIMIT } from '../components/chatLog';
 import type { MechanicsConfig } from '../components/MechanicsSettings';
 import type { ReplayExportAction } from '../components/ReplayControls';
 import type { GameEvent } from '../core/events/types';
@@ -7,6 +8,7 @@ import {
   type ReplayClickType,
   type ReplayCursorTrack,
   type ReplayDisplayFrame,
+  type ReplayFrame,
   type ReplayFrameTiming,
   type ReplayModifierSample,
   type ReplayOpeningPosition,
@@ -228,7 +230,16 @@ export interface UseReplayReturn {
   /** Bounded clip-preview range while it owns playback; null when no preview is active. */
   clipPreview: ReplayClipRange | null;
 
-  startRun: (runConfig: EngineRunConfig, initialState: SimulationState, uiState?: ReplayUiState) => void;
+  /**
+   * Start recording a new run. A `training` run keeps the display history the live HUD reads (chat,
+   * XP drops, prayer), but is never a replay: it cannot be viewed, exported or taken over.
+   */
+  startRun: (
+    runConfig: EngineRunConfig,
+    initialState: SimulationState,
+    uiState?: ReplayUiState,
+    purpose?: RunPurpose,
+  ) => void;
   /**
    * The unadvanced fresh run now starts at `opening` (countdown positioning finished): rebases the
    * recording onto it and restarts ancillary capture from now. False when the recording is no longer
@@ -316,9 +327,23 @@ export interface UseReplayReturn {
   };
 
   resetReplay: () => void;
-  /** A detached copy of the whole recording. */
+  /** A detached copy of the whole recording. Throws for a training run, which has no exportable replay. */
   exportReplayData: () => ReplayRecorderData;
+  /** The newest recorded frame, its damage log rebuilt, without copying the frame; null before any. */
+  captureDisplayFrame: () => ReplayFrame | null;
 }
+
+/** Why the run is recorded: an ordinary fight, or a training drill (display history only). */
+export type RunPurpose = 'normal' | 'training';
+
+const TRAINING_REPLAY_REASON = 'Replay practice is unavailable during training.';
+
+/**
+ * The display history a training run keeps: the HUD's chat, XP drops and prayer flicks read the
+ * newest frames (Review keeps its own). Trimmed back to this once it doubles, so the HUD's indexes
+ * restart only now and then. There is no limit on how long a learner trains.
+ */
+export const TRAINING_DISPLAY_FRAMES = 200;
 
 const NO_LATE_TICKS: readonly ReplayLateTick[] = [];
 const PRACTICE_CLIP_EDIT_REASON = 'Finish or cancel clip editing before using replay practice.';
@@ -351,6 +376,9 @@ export function useReplay({
   const recorderRef = useRef(new ReplayRecorder({}, animationFrames.clock, { idleClock: 'held' }));
   const externalReplayLoadedRef = useRef(false);
   const recordingGenerationRef = useRef(0);
+  const [runPurpose, setRunPurpose] = useState<RunPurpose>('normal');
+  const runPurposeRef = useRef<RunPurpose>('normal');
+  // A training run records its frames only: no cursor, camera, menu, modifier or layout track.
   const [practiceStart, setPracticeStart] = useState<RestoreBoundary | null>(null);
   const practiceStartRef = useRef<RestoreBoundary | null>(null);
   const [restoredPresentation, setRestoredPresentation] = useState<RestoredPresentation | null>(null);
@@ -545,7 +573,14 @@ export function useReplay({
   );
 
   const startRun = useCallback(
-    (runConfig: EngineRunConfig, initialState: SimulationState, uiState?: ReplayUiState) => {
+    (
+      runConfig: EngineRunConfig,
+      initialState: SimulationState,
+      uiState?: ReplayUiState,
+      purpose: RunPurpose = 'normal',
+    ) => {
+      runPurposeRef.current = purpose;
+      setRunPurpose(purpose);
       clearPractice();
       setTrimRange(null);
       const initialUiState = uiState ?? getReplayUiStateRef.current();
@@ -555,15 +590,18 @@ export function useReplay({
       recorderRef.current.startRun(runConfig, getOverlaysRef.current?.() ?? undefined);
       replayFrameStoreRef.current.setHistory(undefined);
       externalReplayLoadedRef.current = false;
+      const tracks = purpose !== 'training';
       recorderRef.current.recordFrame(initialState.currentTick, initialState.playerPosition, initialState, [], {
         uiState: initialUiState,
         ...(dpsProjection === undefined ? {} : { dpsProjection }),
-        ...(initialViewportState ? { viewportState: initialViewportState } : {}),
+        ...(tracks && initialViewportState ? { viewportState: initialViewportState } : {}),
         recordedAtMs: runStartMs,
       });
-      recordLivePresentationBaseline(runStartMs);
-      if (initialViewportState) {
-        recorderRef.current.recordViewportSample(speedMultiplier, runStartMs, initialViewportState);
+      if (tracks) {
+        recordLivePresentationBaseline(runStartMs);
+        if (initialViewportState) {
+          recorderRef.current.recordViewportSample(speedMultiplier, runStartMs, initialViewportState);
+        }
       }
       setCursorTrackVersion((version) => version + 1);
       setReplayPlayheadMs(0);
@@ -605,7 +643,10 @@ export function useReplay({
         (typeof uiStateOrOptionsOrRecordedAtMs === 'object' && 'activeGamePanelTab' in uiStateOrOptionsOrRecordedAtMs
           ? uiStateOrOptionsOrRecordedAtMs
           : getReplayUiStateRef.current());
-      const viewportState = explicitOptions?.viewportState ?? getReplayViewportStateRef.current?.();
+      const viewportState =
+        runPurposeRef.current !== 'training'
+          ? (explicitOptions?.viewportState ?? getReplayViewportStateRef.current?.())
+          : undefined;
       const dpsProjection =
         explicitOptions?.dpsProjection === undefined
           ? getReplayDpsProjectionRef.current?.()
@@ -620,6 +661,11 @@ export function useReplay({
         ...(frameRecordedAtMs === undefined ? {} : { recordedAtMs: frameRecordedAtMs }),
         ...(explicitOptions?.liveTick === undefined ? {} : { liveTick: explicitOptions.liveTick }),
       });
+      const recorder = recorderRef.current;
+      if (runPurposeRef.current === 'training' && recorder.getFrameCount() > TRAINING_DISPLAY_FRAMES * 2) {
+        // The chat log shows its last lines whether or not their frames are still kept.
+        recorder.retainNewestFrames(TRAINING_DISPLAY_FRAMES, CHAT_LOG_LIMIT);
+      }
     },
     [],
   );
@@ -637,16 +683,16 @@ export function useReplay({
   }, []);
 
   const recordAction = useCallback((action: EngineAction) => {
-    // Suppress replay recording for tutorial synthetic input (the demo cursor
-    // drives real handlers; the engine effect still runs, but the action must
-    // not be recorded as a user input). Single chokepoint for every caller.
+    // Suppress replay recording for synthetic input (inputProvenance: it drives
+    // real handlers; the engine effect still runs, but the action must not be
+    // recorded as a user input). Single chokepoint for every caller.
     if (isSyntheticInput()) return;
     recorderRef.current.recordAction(action);
   }, []);
 
   const recordCursorClick = useCallback(
     (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number, viewportState?: ReplayViewportState) => {
-      if (replayModeRef.current) return;
+      if (replayModeRef.current || runPurposeRef.current === 'training') return;
       if (!recorderRef.current.hasRecording()) return;
       if (isSyntheticInput()) return;
       const frameRect = getGameFrameRect();
@@ -672,7 +718,7 @@ export function useReplay({
 
   const recordViewportSample = useCallback(
     (nowMs = performance.now(), viewportState?: ReplayViewportState) => {
-      if (replayModeRef.current) return;
+      if (replayModeRef.current || runPurposeRef.current === 'training') return;
       if (!recorderRef.current.hasRecording()) return;
       if (recorderRef.current.getCapture().viewportSamples.stoppedAtMs !== null) return;
       const resolvedViewportState = viewportState ?? getReplayViewportStateRef.current?.();
@@ -684,7 +730,7 @@ export function useReplay({
 
   const recordPresentationState = useCallback(
     (state: ReplayPresentationState, nowMs = performance.now()) => {
-      if (replayModeRef.current) return;
+      if (replayModeRef.current || runPurposeRef.current === 'training') return;
       if (!recorderRef.current.hasRecording()) return;
       recorderRef.current.recordPresentationState(speedMultiplier, nowMs, state);
     },
@@ -703,7 +749,8 @@ export function useReplay({
   useEffect(
     () =>
       subscribeLiveReplayMenuState((state) => {
-        if (replayModeRef.current || !recorderRef.current.hasRecording()) return;
+        if (replayModeRef.current || runPurposeRef.current === 'training' || !recorderRef.current.hasRecording())
+          return;
         recorderRef.current.recordMenuState(speedMultiplier, performance.now(), state);
       }),
     [speedMultiplier],
@@ -719,7 +766,7 @@ export function useReplay({
     // one instant — a shift-click otherwise records the button against the modifier
     // mask from before Shift landed.
     const record = () => {
-      if (replayModeRef.current || !recorderRef.current.hasRecording()) return;
+      if (replayModeRef.current || runPurposeRef.current === 'training' || !recorderRef.current.hasRecording()) return;
       recorderRef.current.recordModifierSample(
         speedMultiplier,
         performance.now(),
@@ -737,7 +784,7 @@ export function useReplay({
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
-      if (replayMode || !recorderRef.current.hasRecording()) return;
+      if (replayMode || runPurposeRef.current === 'training' || !recorderRef.current.hasRecording()) return;
       recorderRef.current.notePointerIsTouch(isTouchPointer(event));
       if (recorderRef.current.getCapture().cursorSamples.stoppedAtMs !== null) return;
       const frameRect = getGameFrameRect();
@@ -767,6 +814,8 @@ export function useReplay({
     });
     // Noted on every press, before anything it triggers reports a click of its own.
     const handlePointerDown = (event: PointerEvent) => {
+      // A training run records no input track: no press, touch or click of any kind.
+      if (runPurposeRef.current === 'training') return;
       if (!replayMode) recorderRef.current.notePointerIsTouch(isTouchPointer(event));
       uiClickRecorded = false;
       recordUiPointerDown(event);
@@ -920,7 +969,7 @@ export function useReplay({
   const handleEnterReplay = useCallback(() => {
     if (practiceBusyRef.current) return;
     if (replayFrameStoreRef.current.getRenderFailure()) return;
-    if (!recorderRef.current.hasRecording()) return;
+    if (!recorderRef.current.hasRecording() || runPurposeRef.current === 'training') return;
     setReplayPlaying(false);
     onEnterReplay?.();
     replayModeRef.current = true;
@@ -1248,6 +1297,7 @@ export function useReplay({
 
   const recordingUnavailableReason = useCallback((): string | null => {
     const recorder = recorderRef.current;
+    if (runPurposeRef.current === 'training') return TRAINING_REPLAY_REASON;
     if (trimRangeRef.current !== null) return PRACTICE_CLIP_EDIT_REASON;
     if (practiceHeld?.current || engineRef.current.isTutorialPaused())
       return 'Replay practice is unavailable during tutorials.';
@@ -1281,7 +1331,7 @@ export function useReplay({
       setPracticeBusy(true);
       setPracticeError(null);
       setTakeOverError(null);
-      setPracticeMessage('Restoring tick…');
+      setPracticeMessage('Restoring tick');
       // Stop transport immediately, before yielding, so the requested boundary stays on screen.
       setReplayPlaying(false);
       setReplayPlayheadMsState(replayPlayheadMsRef.current);
@@ -1434,7 +1484,14 @@ export function useReplay({
     setReplayFrameIndex(0);
     setReplayPlayheadMs(0);
   }, [setReplayPlayheadMs, setReplayPlaying, setClipPreview, clearPractice, setTrimRange]);
-  const exportReplayData = useCallback(() => recorderRef.current.exportData(), []);
+  const exportReplayData = useCallback(() => {
+    if (runPurposeRef.current === 'training') throw new Error('A training run has no exportable replay.');
+    return recorderRef.current.exportData();
+  }, []);
+  const captureDisplayFrame = useCallback((): ReplayFrame | null => {
+    const recorder = recorderRef.current;
+    return recorder.getFrame(recorder.getFrameCount() - 1) ?? null;
+  }, []);
 
   const loadExternalReplay = useCallback(
     (data: ReplayRecorderData) => {
@@ -1444,6 +1501,8 @@ export function useReplay({
       setClipPreview(null);
       recorderRef.current.load(data);
       externalReplayLoadedRef.current = true;
+      runPurposeRef.current = 'normal';
+      setRunPurpose('normal');
       onEnterReplay?.();
       setReplayMode(true);
       replayModeRef.current = true;
@@ -1536,7 +1595,8 @@ export function useReplay({
     () => (replayMode ? displayFrames.map((frame) => frame.state.currentTick) : NO_FRAME_TICKS),
     [replayMode, displayFrames, totalFrames],
   );
-  const hasRecording = recorderRef.current.hasRecording();
+  // A training run records display history only: there is nothing to open as a replay.
+  const hasRecording = recorderRef.current.hasRecording() && runPurpose !== 'training';
   const frameTimeline = recorderRef.current.getDisplayFrames();
   // Walks every track of a whole recording, so only the replay bar's recording is measured, once.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the recorder grows its frame array in place, so the count marks a change.
@@ -1680,5 +1740,6 @@ export function useReplay({
 
     resetReplay,
     exportReplayData,
+    captureDisplayFrame,
   };
 }

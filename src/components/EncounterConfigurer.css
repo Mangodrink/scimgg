@@ -55,13 +55,13 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(to bottom, transparent 72%, var(--color-bg-elevated) 100%);
+  background: linear-gradient(to bottom, transparent 72%, var(--chrome-cap-bg) 100%);
 }
 .configurer-portrait[data-portrait="thumb"]::after {
   width: 56px;
   height: 56px;
   margin: auto;
-  background: radial-gradient(circle farthest-side at 50% 46%, transparent 58%, var(--color-bg-elevated) 100%);
+  background: radial-gradient(circle farthest-side at 50% 46%, transparent 58%, var(--chrome-cap-bg) 100%);
 }
 .configurer-portrait[data-portrait="thumb"] img {
   position: absolute;
@@ -618,7 +618,7 @@
   font-family: "RuneScape Bold 12", sans-serif;
   font-weight: normal;
 }
-/* Back and Start Tutorial anchor the footer's left; the summary and the one action that commits
+/* Back and Train anchor the footer's left; the summary and the one action that commits
    keep the right, so the summary reads against the button it describes. The free space falls
    after whichever of the two left-hand actions is last, so they stay a pair. */
 .encounter-panel-footer .encounter-tutorial-btn,
@@ -961,7 +961,7 @@
   display: none;
 }
 /* The tutorial chip takes no accent fill or edge, which would put the header's loudest
-   element on a fact the footer's own Start Tutorial button already states. It is also the
+   element on a fact the footer's own Train button already states. It is also the
    longest string in the title row, so a framed box would make it outweigh the name. Quiet
    annotation instead; the accent in this card belongs to the choices. */
 .encounter-panel-card .encounter-badge--tutorial {
@@ -1156,7 +1156,7 @@
     display: none;
   }
   /* The compact footer is one row by MobileSheet's own rule: a landscape phone has no rows to
-     spend on a stack of full-width bars. So the weight does the separating. Start Tutorial
+     spend on a stack of full-width bars. So the weight does the separating. Train
      drops its frame here and joins Back as a quiet text action, leaving the primary's warm
      fill and brass edge as the only filled control on the row. */
   .encounter-panel-footer .encounter-tutorial-btn,

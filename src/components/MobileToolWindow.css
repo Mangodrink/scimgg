@@ -50,7 +50,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.8fr);
   flex: 0 0 44px;
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
 }
 .osm-tools__tab {
   display: flex;
@@ -63,7 +63,7 @@
   border: 0;
   border-block: 1px solid var(--color-border);
   border-right: 1px solid var(--color-border);
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   color: var(--color-text-body);
   font:
     16px / 20px "RuneScape Plain 12",
@@ -85,7 +85,7 @@
 }
 .osm-tools__tab:disabled,
 .osm-tools__tab:disabled:hover {
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   color: var(--color-text-dim);
   box-shadow: none;
   cursor: default;
@@ -108,7 +108,7 @@
   margin-top: 8px;
 }
 .osm-tools__dock {
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   border-radius: 2px;
   /* Clip on the text-free wrapper. Clipping the button's own inset selection
      highlight suppresses LCD text in Blink, even with an opaque background. */
@@ -124,7 +124,7 @@
   padding: 0;
   border: 1px solid var(--color-primary-structure);
   border-radius: 2px;
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   color: var(--color-text-body);
   font:
     16px / 20px "RuneScape Plain 11",
@@ -161,7 +161,7 @@
   display: flex;
   flex: none;
   min-height: 40px;
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   border-bottom: 1px solid var(--color-border);
 }
 .osm-tools__practice-back {
@@ -173,7 +173,7 @@
   flex: 1;
   padding: 0 8px;
   border: 0;
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   color: var(--color-heading);
   font:
     16px / 20px "RuneScape Plain 12",
@@ -471,10 +471,36 @@
   justify-content: center;
   margin: 0;
 }
+/* A row's help is one column at the rows' end, the page header's 32px help cell, so the marks line
+   up down the page and a switch keeps the rest of its row as its own target. Sized to its label
+   beside a 44px mark, "Show Glyphs at Start" broke over three lines, and a picker's label as wide
+   as the row pushed its mark onto a line of its own. The mark's tap target reaches past the cell
+   (InfoHint.css). A row's note ("From wave 12") goes under the pair. */
 .osm-tools__practice-content .mechanics-choice-label {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
+  gap: 0;
+}
+.osm-tools__practice-content .mechanics-choice-label > .mechanics-row-note {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.osm-tools__practice-content .setting-row > .mechanics-toggle-info {
+  flex: 1 1 auto;
+  gap: 0;
+}
+.osm-tools__practice-content .mechanics-toggle-info > .osrs-checkbox {
+  flex: 1 1 calc(100% - 32px);
+  width: auto;
+  min-width: 0;
+}
+.osm-tools__practice-content :is(.mechanics-toggle-info, .mechanics-choice-label) > .info-hint {
+  flex: none;
+  align-self: stretch;
+  width: 32px;
+  min-width: 32px;
+  min-height: 40px;
 }
 .osm-tools__practice-content.osm-tools__practice-content--single-choice .mechanics-choice-label {
   display: none;
@@ -556,7 +582,7 @@
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  /* The destinations, then Browse across the middle row, then the community links (.osm-tools__links). */
+  /* Two destination rows, followed by the community links. */
   grid-template-rows: repeat(3, minmax(44px, 1fr));
   gap: 4px;
   padding: 4px;
@@ -607,7 +633,7 @@
 .osm-tools__browse {
   order: 3;
 }
-.osm-tools__menu:not(.osm-tools__menu--browse) > .osm-tools__browse {
+.osm-tools__menu:not(.osm-tools__menu--browse):not(:has([data-mobile-menu-page="main"])) > .osm-tools__browse {
   grid-column: 1 / -1;
 }
 .osm-tools__browse svg {
@@ -633,6 +659,17 @@
   width: 16px;
   height: 16px;
   color: var(--color-secondary);
+}
+/* Keep the newcomer note in the existing tile: glyph and title on one line, note on the next. */
+.osm-tools .osm-tools__menu .tutorials-button-anchor .controls-toggle-open.has-note {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: center;
+  justify-content: center;
+  gap: 0 3px;
+}
+.osm-tools__menu .tutorials-button-anchor .launcher-menu__note {
+  grid-column: 1 / -1;
 }
 /* The community links: a full-width row after the destinations. */
 .osm-tools__links {
@@ -688,13 +725,15 @@
   border-right: 1px solid var(--color-secondary);
   transform: rotate(45deg);
 }
-.osm-tools__menu--browse .tutorials-button-anchor {
+.osm-tools__menu:not(.osm-tools__menu--browse) .tutorials-button-anchor {
+  display: flex;
+  order: 2;
   min-width: 0;
 }
-.osm-tools__menu--browse .tutorials-button-anchor > button:first-child {
+.osm-tools__menu .tutorials-button-anchor > button:first-child {
   flex: 1;
 }
-.osm-tools .osm-tools__menu--browse .controls-toggle-open--split-right {
+.osm-tools .osm-tools__menu .controls-toggle-open--split-right {
   width: 44px;
   padding: 8px;
   color: var(--color-error);

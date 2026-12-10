@@ -11,12 +11,13 @@ import { ReplayPresentationProvider } from '../contexts/ReplayPresentationContex
 import { setArenaConfig } from '../core/constants';
 import { ReplayRecorder } from '../core/ReplayRecorder';
 import type { ReplayPresentationState } from '../core/replayPresentation';
-import { SimulationEngine } from '../core/SimulationEngine';
+import type { SimulationEngine } from '../core/SimulationEngine';
 import { EQUIPMENT_PRESETS } from '../data/playerPresets';
 import type { DevHarnessSource } from '../harness/devHarnessTypes';
 import { AUTO_SETTLE_MS } from '../hooks/useAutoOverlayScale';
 import type { UIPosition } from '../hooks/usePersistedSettings';
 import type { RenderStatus } from '../render/core/renderer';
+import type { StepMarksInput } from '../render/ghost/stepMarksInput';
 import { ReplayPresentationStateSchema } from '../replay/format/presentationFormat';
 import * as replayCapture from '../replay/replayCapture';
 import { TUTORIAL_PROGRESS_KEY } from '../tutorial/persistence';
@@ -102,7 +103,10 @@ vi.mock('../hooks/useCacheBootstrap', () => ({
   }),
 }));
 
-type GridTopChrome = Pick<TopChromeProps, 'menu' | 'settings' | 'plugins' | 'showFps' | 'elevated'>;
+type GridTopChrome = Pick<
+  TopChromeProps,
+  'menu' | 'settings' | 'plugins' | 'showFps' | 'elevated' | 'replaySuppressed'
+>;
 
 const arenaProps = vi.hoisted(() => ({
   current: null as {
@@ -116,12 +120,19 @@ const arenaProps = vi.hoisted(() => ({
     exitReplay?: () => void;
     enterReplay?: () => void;
     takeOver?: () => void | Promise<void>;
+    /** What Home Teleport and "Return to lobby" call (Grid's `onReturnToLobby`). */
+    returnToLobby?: () => void;
     onUiScaleChange?: (scale: number) => void;
     uiScale?: number;
     renderStatus?: RenderStatus;
     onRenderStatusChange?: (status: RenderStatus) => void;
     graphicsHeld?: boolean;
     graphicsHeldActivity?: 'fight' | 'replay' | null;
+    topChrome?: GridTopChrome;
+    onRestart?: () => void;
+    viewportInsets?: { left: number; right: number; top: number; bottom: number };
+    stepMarks?: StepMarksInput | null;
+    engine?: SimulationEngine | null;
     loadout?: TopChromeProps['loadout'];
   } | null,
 }));
@@ -141,6 +152,7 @@ vi.mock('../components/Grid', async () => {
       chromeScale?: number;
       zukSetTimerPosition?: UIPosition | null;
       topChrome?: GridTopChrome;
+      onRestart?: () => void;
       replayPractice?: ReplayPracticeControls;
       renderStatus?: RenderStatus;
       onRenderStatusChange?: (status: RenderStatus) => void;
@@ -158,8 +170,12 @@ vi.mock('../components/Grid', async () => {
         exitReplay: simulation?.replayControls?.onExitReplay,
         enterReplay: simulation?.replayControls?.onEnterReplay,
         takeOver: simulation?.replayControls?.onTakeOver,
+        returnToLobby: simulation?.onReturnToLobby,
         onUiScaleChange: settings?.onUiScaleChange,
         uiScale: settings?.uiScale,
+        viewportInsets: settings?.viewportInsets,
+        stepMarks: simulation?.stepMarks,
+        engine: simulation?.engine,
       };
       useEffect(() => props.onSceneReady?.(), [props.onSceneReady]);
       // What App hands the desktop top chrome (launcher/TopChrome.tsx, tested on its own): the menu's
@@ -408,51 +424,6 @@ describe('App', () => {
       expect(editor.isConnected).toBe(true);
     });
   });
-
-  // Keyboard and focus policy: a menu button that kept focus would take Space or Enter from the game.
-  // Explicit timeout: this renders the whole App, boots a real SimulationEngine and
-  // drives a tutorial reset. ~0.8s on a fast machine but ~10s on a slower one where
-  // every worker contends for 2 cores - well past the 5s vitest default.
-  it('applies tutorial preset supplies after resetting the current encounter', async () => {
-    // Yama is already loaded with supplies that differ from the Basics preset.
-    cacheBootstrapTestState.isFullyLoaded = true;
-    window.history.replaceState(null, '', '/yama');
-    const activeEngine: { current: SimulationEngine | null } = { current: null };
-    const originalGetState = SimulationEngine.prototype.getState;
-    const getStateSpy = vi.spyOn(SimulationEngine.prototype, 'getState').mockImplementation(function (
-      this: SimulationEngine,
-    ) {
-      activeEngine.current = this;
-      return originalGetState.call(this);
-    });
-    render(<App />);
-    const trainingButton = await screen.findByTitle('Training');
-    await waitFor(() => expect(activeEngine.current?.getRunConfig().encounter.kind).toBe('yama_p3'));
-    const engine = activeEngine.current;
-    if (engine === null) throw new Error('Expected the active simulation engine');
-    engine.setCombatSupplies({
-      equippedAmmo: { id: 9242 },
-      quiverAmmo: null,
-      runePouch: null,
-      blowpipe: null,
-      selectedSpell: null,
-      spellbook: 'arceuus' as const,
-    });
-
-    // The same-encounter Basics tutorial enters Tutorial Mode and resets.
-    fireEvent.click(trainingButton);
-    fireEvent.click(screen.getByRole('button', { name: /Yama/ }));
-    expect(screen.getByRole('heading', { level: 2, name: 'Basics' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Begin' }));
-
-    // The preset's pouch supplies replace the stale ammo preserved by reset().
-    await waitFor(() =>
-      expect(activeEngine.current?.getCombatSupplies()).toEqual(EQUIPMENT_PRESETS.yama_p3['max-mage'].supplies),
-    );
-    getStateSpy.mockRestore();
-    cacheBootstrapTestState.isFullyLoaded = false;
-    window.history.replaceState(null, '', '/');
-  }, 30000);
 });
 
 describe('App tutorial setup isolation', () => {
@@ -464,7 +435,7 @@ describe('App tutorial setup isolation', () => {
     setArenaConfig({ bounds: null, walkableTiles: null, collisionMap: null }, true);
   });
 
-  it('runs a lesson in its own options and gear, saving none of it, and returns to the saved ones on exit', async () => {
+  it("runs Train's Tutorial Mode in its own options, saving none of it, and returns to the saved ones on exit", async () => {
     cacheBootstrapTestState.isFullyLoaded = true;
     window.history.replaceState(null, '', '/yama');
     const savedMechanics = { yama_p3: { infiniteSpecialAttack: true } };
@@ -484,22 +455,530 @@ describe('App tutorial setup isolation', () => {
     const settingsBefore = localStorage.getItem('osrs-yama-settings');
     const gearBefore = JSON.stringify(loadSetting('osrs-encounter-equipment'));
 
-    act(() => harness().ui.startTutorial('yama-basics'));
+    act(() => harness().ui.openEncounterPicker());
+    fireEvent.click(screen.getByRole('button', { name: 'Train' }));
     await waitFor(() => expect(harness().engine.getState().mechanicsConfig.infiniteHealth).toBe(true));
-    await waitFor(() =>
-      expect(harness().engine.playerEquipment).toEqual(EQUIPMENT_PRESETS.yama_p3['max-mage'].equipment),
-    );
-    // The lesson plays the defaults, not the saved Infinite Special Attack.
+    // Tutorial Mode plays the defaults, not the saved Infinite Special Attack, in the player's own gear.
     expect(harness().engine.getState().mechanicsConfig.infiniteSpecialAttack).toBe(false);
+    expect(harness().engine.playerEquipment).toEqual(savedGear);
     expect(localStorage.getItem('osrs-yama-settings')).toBe(settingsBefore);
     expect(JSON.stringify(loadSetting('osrs-encounter-equipment'))).toBe(gearBefore);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
     fireEvent.click(screen.getByRole('button', { name: 'Exit Training' }));
     await waitFor(() => expect(harness().engine.getState().mechanicsConfig.infiniteHealth).toBe(false));
     expect(harness().engine.getState().mechanicsConfig.infiniteSpecialAttack).toBe(true);
     expect(harness().engine.playerEquipment).toEqual(savedGear);
     expect(localStorage.getItem('osrs-yama-settings')).toBe(settingsBefore);
     expect(JSON.stringify(loadSetting('osrs-encounter-equipment'))).toBe(gearBefore);
+  }, 30000);
+
+  // Train is still offered while Tutorial Mode is on, and each press starts a run of its own.
+  it.each<[string, (harness: () => DevHarnessSource) => void]>([
+    [
+      'the encounter picker',
+      (harness) => {
+        act(() => harness().ui.openEncounterPicker());
+        fireEvent.click(screen.getByRole('button', { name: 'Train' }));
+      },
+    ],
+    [
+      "the encounter's setup card",
+      (harness) => {
+        act(() => harness().ui.openEncounterPicker());
+        // The base fight's row: the first of the picker's Configure buttons, one per contract.
+        fireEvent.click(screen.getAllByRole('button', { name: 'Configure' })[0]);
+        // The picker has closed, so this Train is the card's own (EncounterPanel).
+        const train = screen.getByRole('button', { name: 'Train' });
+        expect(train).toHaveClass('encounter-tutorial-btn');
+        fireEvent.click(train);
+      },
+    ],
+  ])(
+    'starts a Train pressed again from %s as a first Train starts: held, on the defaults, saving nothing',
+    async (_from, trainAgain) => {
+      cacheBootstrapTestState.isFullyLoaded = true;
+      window.history.replaceState(null, '', '/yama');
+      const savedMechanics = { yama_p3: { infiniteSpecialAttack: true } };
+      localStorage.setItem('osrs-yama-settings', JSON.stringify({ mechanicsConfigPerEncounter: savedMechanics }));
+      const savedGear = { weapon: EQUIPMENT_PRESETS.yama_p3['max-mage'].equipment.weapon };
+      saveSetting('osrs-encounter-equipment', {
+        yama_p3: {
+          equipment: savedGear,
+          inventory: EQUIPMENT_PRESETS.yama_p3['max-mage'].inventory,
+          supplies: EQUIPMENT_PRESETS.yama_p3['max-mage'].supplies,
+        },
+      });
+      const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+      render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+      const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+      await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+      const settingsBefore = localStorage.getItem('osrs-yama-settings');
+      const gearBefore = JSON.stringify(loadSetting('osrs-encounter-equipment'));
+      /** The run on screen and the chrome around it, as one value to compare. */
+      const run = () => ({
+        held: harness().engine.isTutorialPaused(),
+        tick: harness().engine.currentTick,
+        mechanics: harness().engine.getState().mechanicsConfig,
+        equipment: harness().engine.playerEquipment,
+        completionOwnership: harness().engine.getRunConfig().completionOwnership,
+        chooserOpen: document.querySelector('[data-training-menu]') !== null,
+        exitTraining: screen.queryByRole('button', { name: 'Exit Training' }) !== null,
+        menuPinned: arenaProps.current?.topChrome?.menu.pinned,
+      });
+
+      act(() => harness().ui.openEncounterPicker());
+      fireEvent.click(screen.getByRole('button', { name: 'Train' }));
+      await waitFor(() => expect(harness().engine.getState().mechanicsConfig.infiniteHealth).toBe(true));
+      const firstEngine = harness().engine;
+      const first = run();
+      expect(first).toMatchObject({
+        held: true,
+        mechanics: { infiniteHealth: true, infiniteSpecialAttack: false },
+        equipment: savedGear,
+        completionOwnership: 'external-owned',
+        chooserOpen: true,
+        exitTraining: true,
+        menuPinned: true,
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+
+      trainAgain(harness);
+      await waitFor(() => expect(harness().engine).not.toBe(firstEngine));
+      await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+
+      expect(run()).toEqual(first);
+      expect(localStorage.getItem('osrs-yama-settings')).toBe(settingsBefore);
+      expect(JSON.stringify(loadSetting('osrs-encounter-equipment'))).toBe(gearBefore);
+    },
+    30000,
+  );
+});
+
+// Train's free practice belongs to the scene it was started in: any way out of that scene ends it,
+// not only its own Exit.
+describe('App free practice ends with the scene it was started in', () => {
+  afterEach(() => {
+    cacheBootstrapTestState.isFullyLoaded = false;
+    window.history.replaceState(null, '', '/');
+    setArenaConfig({ bounds: null, walkableTiles: null, collisionMap: null }, true);
+  });
+
+  /** Yama by its address, Train from the encounter picker, then (unless kept) the chooser closed. */
+  async function trainYama({ keepChooser = false } = {}) {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/yama');
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+    const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+    await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+    act(() => harness().ui.openEncounterPicker());
+    fireEvent.click(screen.getByRole('button', { name: 'Train' }));
+    await waitFor(() => expect(harness().engine.getRunConfig().completionOwnership).toBe('external-owned'));
+    if (!keepChooser) fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+    expect(screen.getByRole('button', { name: 'Exit Training' })).toBeDefined();
+    expect(arenaProps.current?.topChrome?.menu.pinned).toBe(true);
+    expect(arenaProps.current?.topChrome?.replaySuppressed).toBe(true);
+    // Its gear and options are free practice's, not the saved setup the configurer edits.
+    expect(arenaProps.current?.loadout).toBeNull();
+    expect(harness().engine.isTutorialPaused()).toBe(true);
+    return harness;
+  }
+
+  /** The scene now on screen is nobody's but the player's: the chrome, and the engine that replaced the practice run. */
+  function expectOrdinaryScene(harness: () => DevHarnessSource, practiceEngine: SimulationEngine) {
+    expect(harness().engine).not.toBe(practiceEngine);
+    // One comparison, so a failure names every part of the scene still owned by training.
+    expect({
+      exitTraining: screen.queryByRole('button', { name: 'Exit Training' }) !== null,
+      menuPinned: arenaProps.current?.topChrome?.menu.pinned,
+      replaySuppressed: arenaProps.current?.topChrome?.replaySuppressed,
+      completionOwnership: harness().engine.getRunConfig().completionOwnership,
+      held: harness().engine.isTutorialPaused(),
+    }).toEqual({
+      exitTraining: false,
+      menuPinned: false,
+      replaySuppressed: false,
+      completionOwnership: 'encounter-owned',
+      held: false,
+    });
+  }
+
+  it('ends on Home Teleport to the lobby', async () => {
+    const harness = await trainYama();
+    const practiceEngine = harness().engine;
+
+    // Home Teleport and "Return to lobby": the fade to black, then the lobby.
+    act(() => arenaProps.current?.returnToLobby?.());
+    fireEvent.transitionEnd(document.querySelector('.exit-fade-overlay') ?? expect.fail('Missing the exit fade'));
+    await waitFor(() => expect(harness().sceneKind).toBe('lobby'));
+
+    expectOrdinaryScene(harness, practiceEngine);
+  }, 30000);
+
+  it("ends on the browser's Back to the lobby", async () => {
+    const harness = await trainYama();
+    const practiceEngine = harness().engine;
+
+    act(() => {
+      window.history.replaceState(null, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(harness().sceneKind).toBe('lobby'));
+
+    expectOrdinaryScene(harness, practiceEngine);
+  }, 30000);
+
+  it('ends when the address routes into a different fight, which is then an ordinary fight', async () => {
+    const harness = await trainYama();
+    const practiceEngine = harness().engine;
+
+    act(() => {
+      window.history.replaceState(null, '', '/colosseum/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+    expect(harness().encounterKind).toBe('sol_heredit');
+
+    expectOrdinaryScene(harness, practiceEngine);
+    // Its own saved options, not free practice's forced Infinite Health.
+    expect(harness().engine.getState().mechanicsConfig.infiniteHealth).toBe(false);
+  }, 30000);
+
+  // The one way out that keeps the engine: a lesson from the chooser takes the run in the handler
+  // that ends free practice, so free practice must be off that engine before the lesson reads it.
+  it('hands its engine to a lesson started from its chooser, whose exit leaves an ordinary fight', async () => {
+    const harness = await trainYama({ keepChooser: true });
+    const practiceEngine = harness().engine;
+
+    await startDrillFromPicker('yama-crash-read');
+    await waitFor(() => expect(document.querySelector('.training-strip')).toHaveAttribute('data-mode', 'solo'));
+    expect(harness().engine).toBe(practiceEngine);
+    // The drill's own chrome and hold now, not free practice's.
+    expect(arenaProps.current?.topChrome?.menu.pinned).toBe(false);
+    expect(arenaProps.current?.topChrome?.replaySuppressed).toBe(false);
+    // The drill fights in the lesson's gear, not the saved setup Loadout edits, and its Restart
+    // fight would leave the lesson: no Loadout while training holds the run.
+    expect(arenaProps.current?.loadout).toBeNull();
+    // Configured from the picker instead, its Start is a new fight, not this one restarted.
+    act(() => harness().ui.openEncounterPicker());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Configure' })[0]);
+    expect(screen.queryByRole('button', { name: 'Restart fight' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start Encounter' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Close encounter panel' }));
+    expect(harness().engine).toBe(practiceEngine);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Training' }));
+    await waitFor(() => expect(document.querySelector('.training-strip')).toBeNull());
+    expect({
+      exitTraining: screen.queryByRole('button', { name: 'Exit Training' }) !== null,
+      menuPinned: arenaProps.current?.topChrome?.menu.pinned,
+      replaySuppressed: arenaProps.current?.topChrome?.replaySuppressed,
+      loadout: arenaProps.current?.loadout?.open,
+      completionOwnership: harness().engine.getRunConfig().completionOwnership,
+      held: harness().engine.isTutorialPaused(),
+      infiniteHealth: harness().engine.getState().mechanicsConfig.infiniteHealth,
+    }).toEqual({
+      exitTraining: false,
+      menuPinned: false,
+      replaySuppressed: false,
+      loadout: false,
+      completionOwnership: 'encounter-owned',
+      held: false,
+      infiniteHealth: false,
+    });
+  }, 30000);
+});
+
+/** A Tech's row on the open Training picker's current page, by its id: copy changes do not move it. */
+function techRow(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-tech-id="${id}"]`);
+}
+
+/** The centred chooser opens Watch. The rail switches that same lesson to Drill. */
+async function startDrillFromPicker(id: string): Promise<void> {
+  fireEvent.click(techRow(id) ?? expect.fail(`No lesson row for '${id}'`));
+  const confirm = screen.queryByRole('button', { name: 'Watch lesson' });
+  if (confirm) fireEvent.click(confirm);
+  expect(document.querySelector('[data-training-menu]')).toBeNull();
+  await waitFor(() => expect(document.querySelector('.training-strip')).toHaveAttribute('data-mode', 'watch'));
+  const drill = screen.getByRole('button', { name: 'Drill' });
+  await waitFor(() => expect(drill).toBeEnabled());
+  fireEvent.click(drill);
+}
+
+describe('App from a drill into a lesson', () => {
+  afterEach(() => {
+    cacheBootstrapTestState.isFullyLoaded = false;
+    deleteSetting('osrs-encounter-equipment');
+    window.history.replaceState(null, '', '/');
+    setArenaConfig({ bounds: null, walkableTiles: null, collisionMap: null }, true);
+  });
+
+  it("previews a lesson beside the docked panel only once leaving the fight is agreed, and closing restores the player's run", async () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/yama');
+    setWindowSize(1600, 900);
+    const melee = EQUIPMENT_PRESETS.yama_p3.melee;
+    saveSetting('osrs-encounter-equipment', {
+      yama_p3: { equipment: melee.equipment, inventory: melee.inventory, supplies: melee.supplies },
+    });
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    try {
+      render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+      const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+      await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+      const fight = harness().engine;
+      const lessonGear = EQUIPMENT_PRESETS.yama_p3['learner-mage'].equipment;
+
+      act(() => harness().ui.openTutorialPicker());
+      expect(document.querySelector('[data-training-menu]')).toHaveAttribute('data-presentation', 'panel');
+      fireEvent.click(techRow('yama-mage-prayers') ?? expect.fail('No lesson row'));
+      // Nothing is torn down before the player agrees.
+      expect(screen.getByText('This leaves your current fight.', { exact: false })).toBeDefined();
+      expect(harness().engine).toBe(fight);
+      expect(harness().engine.playerEquipment).toEqual(melee.equipment);
+      fireEvent.click(screen.getByRole('button', { name: 'Play example' }));
+      await waitFor(() => expect(harness().engine.playerEquipment).toEqual(lessonGear));
+      // The example plays in the scene with the panel still open, and no cue strip over it.
+      expect(document.querySelector('[data-preview-tech-id="yama-mage-prayers"]')).not.toBeNull();
+      expect(document.querySelector('.training-strip')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+      await waitFor(() => expect(harness().engine.playerEquipment).toEqual(melee.equipment));
+      expect(document.querySelector('[data-training-menu]')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Exit Training' })).toBeNull();
+
+      // Reopened over a preview, a start replaces it and stays once the panel closes.
+      act(() => harness().ui.openTutorialPicker());
+      fireEvent.click(techRow('yama-mage-prayers') ?? expect.fail('No lesson row'));
+      fireEvent.click(screen.getByRole('button', { name: 'Play example' }));
+      await waitFor(() => expect(document.querySelector('[data-preview-tech-id]')).not.toBeNull());
+      fireEvent.click(screen.getByRole('button', { name: /^Drill/ }));
+      expect(document.querySelector('[data-training-menu]')).toBeNull();
+      await waitFor(() => expect(document.querySelector('.training-strip')).not.toBeNull());
+      expect(harness().engine.playerEquipment).toEqual(lessonGear);
+      fireEvent.click(screen.getByRole('button', { name: 'Lessons' }));
+      expect(techRow('yama-mage-prayers')).toHaveTextContent('In practice');
+      fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Exit training' }));
+      await waitFor(() => expect(document.querySelector('.training-strip')).toBeNull());
+      expect(harness().engine.playerEquipment).toEqual(melee.equipment);
+    } finally {
+      restoreWindowSize();
+    }
+  }, 30000);
+
+  it('pins the menu open in Tutorial Mode or a tour, never for a drill', async () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/yama');
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+    const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+    await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+    const pinned = () => arenaProps.current?.topChrome?.menu.pinned;
+    const exitTraining = () => screen.queryByRole('button', { name: 'Exit Training' });
+    expect(pinned()).toBe(false);
+
+    // A drill has its own controls and needs the floor: started and ended, the menu is never pinned.
+    act(() => harness().ui.openTutorialPicker('centred'));
+    await startDrillFromPicker('yama-crash-read');
+    await waitFor(() => expect(exitTraining()).not.toBeNull());
+    expect(pinned()).toBe(false);
+    fireEvent.click(exitTraining()!);
+    await waitFor(() => expect(exitTraining()).toBeNull());
+    expect(pinned()).toBe(false);
+
+    // Tutorial Mode (Train) keeps Training's Exit on screen: pinned while it runs, and not after.
+    act(() => harness().ui.openEncounterPicker());
+    fireEvent.click(screen.getByRole('button', { name: 'Train' }));
+    await waitFor(() => expect(pinned()).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+    expect(pinned()).toBe(true);
+    fireEvent.click(exitTraining()!);
+    await waitFor(() => expect(pinned()).toBe(false));
+  }, 30000);
+
+  it('starts Getting started directly from home and suspends that tour, without ending it, while browsing', async () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+    const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+    await waitFor(() => expect(harness().sceneKind).toBe('lobby'));
+    expect(arenaProps.current?.topChrome?.menu.pinned).toBe(false);
+    act(() => harness().ui.openTutorialPicker());
+    fireEvent.click(screen.getByRole('button', { name: /^Getting started/ }));
+    expect(document.querySelector('[data-training-menu]')).toBeNull();
+    await waitFor(() => expect(arenaProps.current?.topChrome?.menu.pinned).toBe(true));
+    const step = document.querySelector('.driver-popover-title')?.textContent;
+    act(() => harness().ui.openTutorialPicker('panel'));
+    fireEvent.click(screen.getByRole('button', { name: /^Yama/ }));
+    expect(document.querySelector('[data-training-menu]')).toHaveAttribute('aria-modal', 'true');
+    fireEvent.click(techRow('yama-mage-prayers') ?? expect.fail('Missing lesson'));
+    expect(screen.getByText('This ends your current tour.')).toBeVisible();
+    await waitFor(() => expect(document.body).toHaveClass('tutorial-suspended'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+    await waitFor(() => expect(document.body).not.toHaveClass('tutorial-suspended'));
+    expect(document.querySelector('.driver-popover-title')?.textContent).toBe(step);
+    expect(arenaProps.current?.topChrome?.menu.pinned).toBe(true);
+    const popover = document.querySelector('.driver-popover') ?? expect.fail('Missing tour');
+    act(() => harness().ui.openTutorialPicker());
+    fireEvent.click(screen.getByRole('button', { name: /^Getting started Resume tour/ }));
+    expect(document.querySelector('[data-training-menu]')).toBeNull();
+    await waitFor(() => expect(document.body).not.toHaveClass('tutorial-suspended'));
+    expect(document.querySelector('.driver-popover')).toBe(popover);
+  }, 30000);
+
+  it('lets no delayed tutorial start from before a drill end that drill', async () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+    const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+    await waitFor(() => expect(harness().sceneKind).toBe('lobby'));
+
+    // The lobby tour, started a beat late; then a drill, chosen before that beat.
+    act(() => harness().ui.startTutorial('main'));
+    act(() => harness().ui.openTutorialPicker('centred'));
+    fireEvent.click(screen.getByRole('button', { name: /Yama/ }));
+    await startDrillFromPicker('yama-crash-read');
+    await waitFor(() => expect(harness().engine.currentTick).toBe(50));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+    // The explicit Drill press started the run; the old tour did not take it over.
+    expect(document.querySelector('.training-strip')?.getAttribute('data-mode')).toBe('solo');
+    expect(harness().engine.currentTick).toBeGreaterThanOrEqual(50);
+    expect(harness().engine.isTutorialPaused()).toBe(false);
+  }, 30000);
+});
+
+// A tour starts a beat after it is asked for. That beat belongs to the app and the scene it was asked in.
+describe('App delayed tour starts', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    cacheBootstrapTestState.isFullyLoaded = false;
+    localStorage.removeItem(TUTORIAL_PROGRESS_KEY);
+    window.history.replaceState(null, '', '/');
+    setArenaConfig({ bounds: null, walkableTiles: null, collisionMap: null }, true);
+  });
+
+  async function renderAt(address: string, sceneKind: DevHarnessSource['sceneKind']) {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', address);
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    const app = render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+    const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+    await waitFor(() => expect(harness().sceneKind).toBe(sceneKind));
+    // From here on, so the beat is stepped past exactly and nothing real is waited for.
+    vi.useFakeTimers();
+    return { app, harness };
+  }
+  /** Well past every beat a start waits out. */
+  const passTheBeat = () => act(() => vi.advanceTimersByTime(2000));
+  const tourOnScreen = () => document.querySelector('.driver-popover') !== null;
+  const routeTo = (address: string) =>
+    act(() => {
+      window.history.replaceState(null, '', address);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+  /** Settings' developer launch (`?debug`), which starts a tour over whatever scene is up. */
+  function startBasicTourFromSettings() {
+    fireEvent.click(screen.getByTitle('Open Settings'));
+    fireEvent.click(screen.getByRole('button', { name: 'Debug' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Basic Tutorial' }));
+  }
+
+  it('starts the tour once its beat is out', async () => {
+    const { harness } = await renderAt('/', 'lobby');
+    act(() => harness().ui.startTutorial('main'));
+    expect(tourOnScreen()).toBe(false);
+    passTheBeat();
+    expect(tourOnScreen()).toBe(true);
+    expect(arenaProps.current?.topChrome?.menu.pinned).toBe(true);
+  }, 30000);
+
+  it('starts the tour in the lobby it went to from a fight: its own trip there is not a way out of it', async () => {
+    const { harness } = await renderAt('/yama', 'encounter');
+    act(() => harness().ui.startTutorial('main'));
+    passTheBeat();
+    expect(harness().sceneKind).toBe('lobby');
+    expect(tourOnScreen()).toBe(true);
+  }, 30000);
+
+  it('starts nothing once the app is gone', async () => {
+    const { app, harness } = await renderAt('/', 'lobby');
+    const saved = vi.spyOn(Storage.prototype, 'setItem');
+    try {
+      act(() => harness().ui.startTutorial('main'));
+      app.unmount();
+      saved.mockClear();
+      passTheBeat();
+      // No tour on the page, and none started behind it either: a start records its first step.
+      expect(tourOnScreen()).toBe(false);
+      expect(saved.mock.calls.filter(([key]) => key === TUTORIAL_PROGRESS_KEY)).toEqual([]);
+    } finally {
+      saved.mockRestore();
+    }
+  }, 30000);
+
+  it('starts no lobby tour over a fight the player went into before the beat was out', async () => {
+    const { harness } = await renderAt('/yama', 'encounter');
+    // The chooser's start, from a fight: the lobby first, then the tour.
+    act(() => harness().ui.startTutorial('main'));
+    expect(harness().sceneKind).toBe('lobby');
+    routeTo('/colosseum/');
+    passTheBeat();
+    expect(harness().encounterKind).toBe('sol_heredit');
+    expect(tourOnScreen()).toBe(false);
+    expect(arenaProps.current?.topChrome?.menu.pinned).toBe(false);
+  }, 30000);
+
+  it("starts Settings' tour over the fight it was asked in, with no trip to the lobby", async () => {
+    const { harness } = await renderAt('/yama?debug', 'encounter');
+    startBasicTourFromSettings();
+    passTheBeat();
+    expect(harness().sceneKind).toBe('encounter');
+    expect(tourOnScreen()).toBe(true);
+  }, 30000);
+
+  it("starts Settings' tour over no other scene than the one it was asked in", async () => {
+    const { harness } = await renderAt('/yama?debug', 'encounter');
+    startBasicTourFromSettings();
+    routeTo('/?debug');
+    passTheBeat();
+    expect(harness().sceneKind).toBe('lobby');
+    expect(tourOnScreen()).toBe(false);
+  }, 30000);
+});
+
+// Dev only: `?stepMarksDebug=dx,dy` stands a step mark in the real scene on a page load, for review.
+describe('App dev step marks', () => {
+  afterEach(() => {
+    cacheBootstrapTestState.isFullyLoaded = false;
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('draws none without the query', () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/yama');
+    render(<App />);
+    expect(arenaProps.current?.stepMarks ?? null).toBeNull();
+  });
+
+  it('stands a mark that many tiles from the start tile, with where the learner stood', async () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/yama?stepMarksDebug=1,-2&stepMarksStood=0,1');
+    render(<App />);
+    await waitFor(() => expect(arenaProps.current?.stepMarks).toBeTruthy());
+    const engine = arenaProps.current?.engine;
+    if (!engine) throw new Error('Expected the simulation engine');
+    const [x, y] = engine.getState().playerPosition;
+    const shown = arenaProps.current!.stepMarks!;
+    expect(shown.marks).toEqual([expect.objectContaining({ step: [x + 1, y - 2], stood: [x, y + 1] })]);
+    // Standing: it shows on every tick of the fight.
+    const [mark] = shown.marks;
+    expect(mark.tellTick).toBeLessThanOrEqual(engine.currentTick);
+    expect(mark.readTick).toBeGreaterThan(engine.currentTick + 10_000);
   }, 30000);
 });
 
@@ -555,6 +1034,44 @@ describe('App replay practice wiring', () => {
     fireEvent.keyDown(window, { key: 'r', metaKey: true });
     expect(source.ref?.current?.engine.currentTick).toBe(0);
   }, 30000);
+});
+
+describe('App offers Practice a fight restart only where there is a fight', () => {
+  beforeEach(() => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/');
+  });
+
+  afterEach(() => {
+    cacheBootstrapTestState.isFullyLoaded = false;
+    window.history.replaceState(null, '', '/');
+    setArenaConfig({ bounds: null, walkableTiles: null, collisionMap: null }, true);
+  });
+
+  it('hands Grid no restart in the lobby, where Ctrl+R changes no scene, and one in a fight', async () => {
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+    const harness = () => {
+      const current = source.ref?.current;
+      if (!current) expect.fail('Expected the harness source');
+      return current;
+    };
+    expect(harness().sceneKind).toBe('lobby');
+    expect(arenaProps.current?.onRestart).toBeUndefined();
+
+    // The shortcut is not Practice's button: it still answers here, and leaves the player in the lobby.
+    const loadId = harness().sceneLoadId;
+    fireEvent.keyDown(window, { key: 'r', ctrlKey: true });
+    expect(harness().sceneKind).toBe('lobby');
+    expect(harness().sceneLoadId).toBe(loadId);
+    expect(arenaProps.current?.onRestart).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Encounters' }));
+    fireEvent.click(screen.getByRole('button', { name: /Fortis Colosseum/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+    expect(arenaProps.current?.onRestart).toBeTypeOf('function');
+  });
 });
 
 describe('App preserves edited encounter loadouts', () => {
@@ -1147,11 +1664,84 @@ describe('App modal hold: lobby vs fight', () => {
     runFor(1200);
     expect(tick()).toBeGreaterThan(heldTick);
 
+    // The chooser pauses the real encounter without resetting it; dismissal restores its clock.
+    const engine = harness().engine;
+    act(() => harness().ui.openTutorialPicker());
+    expect(document.querySelector('[data-training-menu]')).not.toBeNull();
+    const readingTick = tick();
+    runFor(3000);
+    expect(tick()).toBe(readingTick);
+    fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+    runFor(1200);
+    expect(harness().engine).toBe(engine);
+    expect(tick()).toBeGreaterThan(readingTick);
+
     await act(async () => harness().reset());
     expect(document.querySelector('.encounter-title-card:not(.encounter-title-card--reserved)')).toBeNull();
     expect(document.querySelector('.encounter-title-card--reserved')).toHaveAttribute('aria-hidden', 'true');
     expect(document.querySelector('.encounter-title-card-vignette')).toBeNull();
     expect(document.querySelector('.fight-start-countdown-name')?.textContent).toBe('Fortis Colosseum');
+  }, 30000);
+
+  it('holds the same fight while choosing lessons, docked or centred, and releases it on close', async () => {
+    window.history.replaceState(null, '', '/yama');
+    // Wide enough for the panel beside a 640px scene; the default 1024px window keeps it centred (above).
+    setWindowSize(1600, 900);
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    try {
+      render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+      const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+      const tick = () => harness().engine.getState().currentTick;
+      const insetRight = () => document.documentElement.style.getPropertyValue('--ui-inset-right');
+      await waitFor(() => {
+        runFor(100);
+        expect(harness().sceneKind).toBe('encounter');
+      });
+      runFor(2400);
+      expect(tick()).toBeGreaterThanOrEqual(1);
+      expect(insetRight()).toBe('0px');
+
+      act(() => harness().ui.openTutorialPicker());
+      expect(document.querySelector('[data-training-menu]')).toHaveAttribute('data-presentation', 'panel');
+      expect(insetRight()).toBe('440px');
+      expect(arenaProps.current?.viewportInsets).toMatchObject({ left: 0, right: 440 });
+      const besideTick = tick();
+      runFor(1800);
+      expect(tick()).toBe(besideTick);
+      const originalFight = harness().engine;
+      fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+      expect(insetRight()).toBe('0px');
+      expect(arenaProps.current?.viewportInsets).toMatchObject({ left: 0, right: 0 });
+
+      runFor(1800);
+      expect(harness().engine).toBe(originalFight);
+      expect(tick()).toBeGreaterThan(besideTick);
+
+      // Forced centred on the same wide window: the pausing page, with no room reserved.
+      act(() => harness().ui.openTutorialPicker('centred'));
+      expect(document.querySelector('[data-training-menu]')).toHaveAttribute('data-presentation', 'centered');
+      expect(insetRight()).toBe('0px');
+      const heldTick = tick();
+      runFor(3000);
+      expect(tick()).toBe(heldTick);
+      fireEvent.click(screen.getByRole('button', { name: 'Close training' }));
+      runFor(1200);
+      expect(tick()).toBeGreaterThan(heldTick);
+      // Selecting an example is a deliberate release of the browse hold.
+      act(() => harness().ui.openTutorialPicker('panel'));
+      fireEvent.click(techRow('yama-mage-prayers') ?? expect.fail('Missing lesson'));
+      fireEvent.click(screen.getByRole('button', { name: 'Play example' }));
+      await waitFor(() => {
+        runFor(100);
+        expect(harness().engine.playerEquipment).toEqual(EQUIPMENT_PRESETS.yama_p3['learner-mage'].equipment);
+      });
+      const previewTick = tick();
+      runFor(1800);
+      expect(tick()).toBeGreaterThan(previewTick);
+      expect(document.querySelector('[data-training-menu]')).toHaveAttribute('data-presentation', 'panel');
+    } finally {
+      restoreWindowSize();
+    }
   }, 30000);
 });
 

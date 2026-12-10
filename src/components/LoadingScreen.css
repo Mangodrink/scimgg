@@ -69,10 +69,11 @@
 }
 
 .loading-subtitle {
-  font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 11px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-text-muted);
-  letter-spacing: 2.5px;
+  letter-spacing: 1px;
   text-transform: uppercase;
   margin: 0 0 36px 0;
 }
@@ -152,14 +153,14 @@
   position: absolute;
   top: -24px;
   right: 0;
-  font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 14px;
+  /* The bold face itself: only weight 400 is registered, so `font-weight: bold` would be faked. */
+  font-family: "RuneScape Bold 12", sans-serif;
+  font-size: 16px;
   color: var(--color-secondary);
   text-shadow: 1px 1px 0 #000;
   z-index: 10;
   pointer-events: none;
-  font-weight: bold;
-  letter-spacing: 0.5px;
+  font-weight: normal;
   font-variant-numeric: tabular-nums;
 }
 
@@ -198,7 +199,7 @@
 
 .loading-detail-text {
   font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--color-text-muted);
 }
 
@@ -218,7 +219,7 @@
   padding: 8px 24px;
   cursor: pointer;
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 14px;
+  font-size: 16px;
   text-shadow: 1px 1px 0 #000;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
   transition:
@@ -305,10 +306,10 @@
   }
 
   .loading-status-text {
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .loading-percent-display {
-    font-size: 13px;
+    font-size: 16px;
   }
 }

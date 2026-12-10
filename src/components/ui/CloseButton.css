@@ -1,12 +1,16 @@
-/* The shared close X (CloseButton.tsx). A 28px box around the 16px glyph cell, the launcher icon
-   button's size. Hover recolors the glyph only: a fill would read as a pressed tile beside a
-   title, and the glyph sits over art in some modals. Touch sizing comes from the mobile sheet's
-   `[data-msheet="close"]` rule; placement belongs to each surface's own class. */
+/* The one close X (CloseButton.tsx): the pixel glyph in its 16px cell, in a 28px box, the launcher
+   icon button's size, and a 44px box in the Mobile layout. Hover recolors the glyph only: a fill
+   would read as a pressed tile beside a title, and the glyph sits over art in some modals. A
+   surface's own class places the box and may enlarge it (the dialogs' 44px), never shrink it; a row
+   shorter than the box takes the difference back with a negative margin. */
 .close-button {
   flex: none;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
   padding: 6px;
   border: none;
   background: transparent;
@@ -26,6 +30,13 @@
   flex: none;
   overflow: visible;
   shape-rendering: crispEdges;
+}
+
+/* A thumb's target wherever the Mobile layout shows one, sheet or not. */
+:root[data-mobile-ui] .close-button {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
 }
 
 @media (prefers-reduced-motion: reduce) {

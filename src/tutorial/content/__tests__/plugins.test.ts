@@ -1,152 +1,113 @@
 // @vitest-environment happy-dom
-// The auto-expand hooks below dispatch a real CustomEvent on `window`, which the
-// default node environment does not have.
+// The row hooks below dispatch a real CustomEvent on `window`, which the default node environment
+// does not have.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ENCOUNTER_PLUGINS } from '../../../data/encounterPlugins';
-import { pluginsButton, pluginsTutorial } from '../plugins';
+import { PLUGIN_DESCRIPTIONS } from '../../../data/pluginDescriptions';
+import { EXAMPLE_PLUGIN, pluginsButton, pluginsTutorial } from '../plugins';
 
 /**
- * Keeps the Plugins tutorial in lockstep with the Plugins panel.
- *
- * When you add a plugin (a `<PluginRow label="...">` in PluginsPanel.tsx), this
- * suite FAILS until you add a matching `pluginStep('<label>', '...')` to
- * `src/tutorial/content/plugins.ts` — in panel order.
+ * The Plugins tour shows how the panel works, on one row. It has no step per plugin: what each
+ * plugin does is its row's own description (`src/components/__tests__/pluginDescriptions.test.ts`
+ * holds that contract), so adding a plugin never touches the tour.
  */
 
-/** Panel rows intentionally NOT covered by the tour (dev-only tooling). */
-const TOUR_EXCLUSIONS = ['Debug Overlays'];
-
-function panelPluginLabels(): string[] {
-  const src = readFileSync(join(__dirname, '../../../components/PluginsPanel.tsx'), 'utf8');
-  // `\slabel=` keeps aria-label/plugin-setting-label matches out.
-  return [...src.matchAll(/<PluginRow[\s\S]*?\slabel="([^"]+)"/g)].map((m) => m[1] as string);
-}
-
 const steps = pluginsTutorial.steps;
-// STEPS shape: [open panel, how plugins work, ...one step per plugin, close panel, done].
-const pluginTourSteps = steps.slice(2, -2);
-const tourTitles = pluginTourSteps.map((s) => (s.kind === 'spotlight' ? s.popover.title : ''));
+const titles = steps.map((step) => step.popover.title);
+const panelSource = readFileSync(join(__dirname, '../../../components/PluginsPanel.tsx'), 'utf8');
 
-describe('pluginsTutorial — stays in sync with the Plugins panel', () => {
-  const expectedLabels = panelPluginLabels().filter((label) => !TOUR_EXCLUSIONS.includes(label));
+afterEach(() => {
+  document.body.innerHTML = '';
+});
 
-  it('found the panel rows (regex sanity check)', () => {
-    expect(expectedLabels.length).toBeGreaterThanOrEqual(10);
+describe('pluginsTutorial — four steps about the panel, none about a plugin', () => {
+  it('opens the panel, says how it works, shows one row opened, and ends as the panel closes', () => {
+    expect(titles).toEqual(['Plugins', 'How plugins work', 'Inside a plugin', 'Close Plugins']);
   });
 
-  it('covers every Plugins panel row with a tour step', () => {
-    const missing = expectedLabels.filter((label) => !tourTitles.includes(label));
-    expect(
-      missing,
-      `New plugin row(s) missing from the Plugins tutorial tour. Add pluginStep('<label>', '...') to src/tutorial/content/plugins.ts (in panel order) — see the add-plugin skill.`,
-    ).toEqual([]);
+  it('has no step named for a plugin', () => {
+    const labels = [...panelSource.matchAll(/<PluginRow[\s\S]*?\slabel="([^"]+)"/g)].map((match) => match[1]);
+    expect(labels.length).toBeGreaterThanOrEqual(10);
+    expect(titles.filter((title) => labels.includes(title))).toEqual([]);
   });
 
-  it('has no tour step for a renamed/removed panel row', () => {
-    const stale = tourTitles.filter((title) => !expectedLabels.includes(title));
-    expect(
-      stale,
-      `Tour step(s) no longer matching any PluginRow label. Update the pluginStep title in src/tutorial/content/plugins.ts to the new label.`,
-    ).toEqual([]);
+  it('waits only for the panel to open and to close, with no line that cannot be read', () => {
+    const gated = steps.filter((step) => step.action);
+    expect(gated.map((step) => step.popover.title)).toEqual(['Plugins', 'Close Plugins']);
+    expect(gated.map((step) => step.action?.event)).toEqual(['tutorial:plugins-opened', 'tutorial:plugins-closed']);
+    for (const step of gated) {
+      expect(step.action?.autoAdvance).toBe(true);
+      expect(step.action?.completedText).toBeUndefined();
+    }
   });
 
-  it('lists tour steps in panel order', () => {
-    expect(tourTitles).toEqual(expectedLabels);
+  it('ends on the step that closes the panel: closing it is the end of the tour', () => {
+    const last = steps[steps.length - 1];
+    expect(last.popover.title).toBe('Close Plugins');
+    document.body.innerHTML = '<aside class="plugins-overlay open"></aside>';
+    expect(last.action?.validate?.(undefined)).toBe(false);
+    document.body.innerHTML = '<aside class="plugins-overlay"></aside>';
+    expect(last.action?.validate?.(undefined)).toBe(true);
+  });
+
+  it('sends a step inside the panel back to the one that opens it when the panel is closed', () => {
+    for (const title of ['How plugins work', 'Inside a plugin', 'Close Plugins']) {
+      const step = steps[titles.indexOf(title)];
+      document.body.innerHTML = '<aside class="plugins-overlay"></aside>';
+      expect(step.resumeGuard?.isReady(), title).toBe(false);
+      expect(step.resumeGuard?.fallbackStep, title).toBe(0);
+      document.body.innerHTML = '<aside class="plugins-overlay open"></aside>';
+      expect(step.resumeGuard?.isReady(), title).toBe(true);
+    }
   });
 });
 
-function pluginSettingsEvents(title: string): unknown[] {
-  const step = pluginTourSteps.find((s) => s.kind === 'spotlight' && s.popover.title === title);
-  if (step?.kind !== 'spotlight') throw new Error(`${title} tour step not found`);
+describe('pluginsTutorial — the row it opens', () => {
+  const example = steps[titles.indexOf('Inside a plugin')];
 
-  const details: unknown[] = [];
-  const listener = (event: Event) => {
-    if (event instanceof CustomEvent) details.push(event.detail);
-  };
-  window.addEventListener('tutorial:plugin-settings', listener);
-  step.onEnter?.();
-  step.onExit?.();
-  window.removeEventListener('tutorial:plugin-settings', listener);
-  return details;
-}
-
-describe('pluginsTutorial — structural invariants', () => {
-  it('every plugin spotlight is skipIfMissing so a missing row degrades gracefully', () => {
-    for (const step of pluginTourSteps) {
-      expect(step.kind).toBe('spotlight');
-      if (step.kind === 'spotlight') expect(step.skipIfMissing).toBe(true);
-    }
+  it('is a real row of the panel, one every layout and the lobby have, under the key the panel reads', () => {
+    const row = new RegExp(`<PluginRow\\s+label="${EXAMPLE_PLUGIN.label}"\\s+pluginKey="${EXAMPLE_PLUGIN.key}"`);
+    expect(panelSource).toMatch(row);
+    // Not one of the rows a fight adds.
+    expect(Object.keys(ENCOUNTER_PLUGINS)).not.toContain(EXAMPLE_PLUGIN.key);
+    expect(PLUGIN_DESCRIPTIONS[EXAMPLE_PLUGIN.key]).toBeTruthy();
+    expect(example.desktopOnly).toBeUndefined();
+    expect(example.popover.description).toContain(`<b>${EXAMPLE_PLUGIN.label}</b>`);
   });
 
-  it('auto-expand hooks come in pairs (a step with onEnter must collapse via onExit)', () => {
-    for (const step of pluginTourSteps) {
-      if (step.kind === 'spotlight') expect(Boolean(step.onEnter)).toBe(Boolean(step.onExit));
-    }
+  it('points at that row by its name', () => {
+    document.body.innerHTML =
+      '<aside class="plugins-overlay open">' +
+      '<div class="plugin-row"><span class="plugin-name">Anti Drag</span></div>' +
+      `<div class="plugin-row" id="example"><span class="plugin-name">${EXAMPLE_PLUGIN.label}</span></div>` +
+      '</aside>';
+    const target = typeof example.element === 'function' ? example.element() : null;
+    expect(target).toBe(document.getElementById('example'));
+    expect(example.skipIfMissing).toBe(true);
   });
 
-  it('opens the Status Bars row settings on entry and closes them on the way out', () => {
-    expect(pluginSettingsEvents('Status Bars')).toEqual([
-      { pluginKey: 'statusBars', expanded: true },
-      { pluginKey: 'statusBars', expanded: false },
+  it('opens the row as the step comes up and closes it as the step is left', () => {
+    const details: unknown[] = [];
+    const listener = (event: Event) => {
+      if (event instanceof CustomEvent) details.push(event.detail);
+    };
+    window.addEventListener('tutorial:plugin-settings', listener);
+    example.onEnter?.();
+    example.onExit?.();
+    window.removeEventListener('tutorial:plugin-settings', listener);
+    expect(details).toEqual([
+      { pluginKey: EXAMPLE_PLUGIN.key, expanded: true },
+      { pluginKey: EXAMPLE_PLUGIN.key, expanded: false },
     ]);
-  });
-
-  it('does not include simulation restart controls in the plugin tour', () => {
-    expect(
-      pluginTourSteps.some((entry) => entry.kind === 'spotlight' && entry.popover.title === 'Replay Practice'),
-    ).toBe(false);
-  });
-
-  it('opens Zuk Set Timer settings when the encounter-specific row is available', () => {
-    expect(pluginSettingsEvents('Zuk Set Timer')).toEqual([
-      { pluginKey: 'setTimer', expanded: true },
-      { pluginKey: 'setTimer', expanded: false },
-    ]);
-  });
-
-  // The tour runs in the lobby, where the encounter plugins' rows are missing; the picker's step
-  // count leaves out only the steps marked conditional.
-  it('marks exactly the encounter plugins steps conditional', () => {
-    const conditional = steps.filter((s) => s.kind === 'spotlight' && s.conditional);
-    const panel = readFileSync(join(__dirname, '../../../components/PluginsPanel.tsx'), 'utf8');
-    const encounterKeys = Object.keys(ENCOUNTER_PLUGINS);
-    // The labels of the rows whose pluginKey is an encounter plugin, in panel order.
-    const encounterLabels = [...panel.matchAll(/<PluginRow\s+label="([^"]+)"\s+pluginKey="([^"]+)"/g)]
-      .filter((m) => encounterKeys.includes(m[2] as string))
-      .map((m) => m[1]);
-    expect(encounterLabels).toHaveLength(encounterKeys.length);
-    expect(conditional.map((s) => (s.kind === 'spotlight' ? s.popover.title : ''))).toEqual(encounterLabels);
-    for (const step of conditional) if (step.kind === 'spotlight') expect(step.skipIfMissing).toBe(true);
-  });
-
-  it('opens the DPS Overlay row settings under the key the panel reads', () => {
-    expect(pluginSettingsEvents('DPS Overlay')).toEqual([
-      { pluginKey: 'dpsOverlay', expanded: true },
-      { pluginKey: 'dpsOverlay', expanded: false },
-    ]);
-  });
-
-  it('the Close step forward-skips to the final step (computed index)', () => {
-    const closeStep = steps[steps.length - 2];
-    expect(closeStep.kind).toBe('spotlight');
-    if (closeStep.kind === 'spotlight') {
-      expect(closeStep.popover.title).toBe('Close Plugins');
-      expect(closeStep.resumeGuard?.fallbackStep).toBe(steps.length - 1);
-    }
   });
 });
 
 describe('pluginsTutorial — the Plugins button in either layout', () => {
   const openStep = steps[0];
-  const target = () =>
-    openStep?.kind === 'spotlight' && typeof openStep.element === 'function' ? openStep.element() : null;
-
-  afterEach(() => {
-    document.body.innerHTML = '';
-  });
+  const target = () => (typeof openStep.element === 'function' ? openStep.element() : null);
 
   it('points at the desktop button in the top chrome', () => {
     document.body.innerHTML =
@@ -155,7 +116,7 @@ describe('pluginsTutorial — the Plugins button in either layout', () => {
     expect(pluginsButton()).toBe(target());
   });
 
-  it('points at the Mobile tool window’s Menu entry, where Mobile keeps Plugins', () => {
+  it("points at the Mobile tool window's Menu entry, where Mobile keeps Plugins", () => {
     document.body.innerHTML =
       '<nav class="sidebar-nav sidebar-nav--tools"><button class="controls-toggle-open">Settings</button>' +
       '<button class="controls-toggle-open" data-tutorial="plugins-button">Plugins</button></nav>';

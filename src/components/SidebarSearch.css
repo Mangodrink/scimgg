@@ -73,28 +73,16 @@
   color: var(--color-text-body);
 }
 
+/* The shared close X (ui/CloseButton) inside the field's right end. Centered with auto margins,
+   not a transform, so its pixels stay on the grid. */
 .drawer-search__clear {
   position: absolute;
   right: 3px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
   width: 28px;
   height: 28px;
-  margin: 0;
-  padding: 0;
-  border: none;
-  border-radius: 2px;
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.drawer-search__clear:hover {
-  color: var(--color-text-body);
 }
 
 /* The body the results cover: the panel stays laid out underneath, so clearing the search puts
@@ -282,8 +270,9 @@ button.drawer-search-result:hover .drawer-search-result__title {
   align-items: center;
   gap: 8px;
   margin: 10px 8px 4px;
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--color-text-muted);
@@ -306,7 +295,7 @@ button.drawer-search-result:hover .drawer-search-result__title {
   background: var(--color-surface);
   color: var(--color-secondary);
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 16px;
   text-shadow: 1px 1px 0 #000;
   cursor: pointer;

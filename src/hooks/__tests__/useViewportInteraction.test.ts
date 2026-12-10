@@ -68,6 +68,10 @@ interface RenderInteractionOptions {
   previewTargetTile?: (target: Coordinate | null) => () => void;
   setArmedSpell?: (value: SetStateAction<string | null>) => void;
   graphicsHeld?: boolean;
+  isLearnerInputBlocked?: () => boolean;
+  /** The attempt the click is rendered against, and the one now. */
+  presentationAttempt?: number;
+  getPresentationAttempt?: () => number;
 }
 
 function renderInteraction(engine: SimulationEngine, options: RenderInteractionOptions = {}) {
@@ -88,7 +92,7 @@ function renderInteraction(engine: SimulationEngine, options: RenderInteractionO
   const previewTargetTile = options.previewTargetTile ?? vi.fn(() => vi.fn());
 
   const hook = renderHook(
-    ({ graphicsHeld }: { graphicsHeld: boolean }) =>
+    ({ graphicsHeld, presentationAttempt }: { graphicsHeld: boolean; presentationAttempt?: number }) =>
       useViewportInteraction({
         autoAdvance: false,
         graphicsHeld,
@@ -107,8 +111,16 @@ function renderInteraction(engine: SimulationEngine, options: RenderInteractionO
         armedSpell: options.armedSpell ?? null,
         setArmedSpell,
         previewTargetTile,
+        isLearnerInputBlocked: options.isLearnerInputBlocked,
+        presentationAttempt,
+        getPresentationAttempt: options.getPresentationAttempt,
       }),
-    { initialProps: { graphicsHeld: options.graphicsHeld ?? false } },
+    {
+      initialProps: {
+        graphicsHeld: options.graphicsHeld ?? false,
+        presentationAttempt: options.presentationAttempt,
+      } as { graphicsHeld: boolean; presentationAttempt?: number },
+    },
   );
 
   return {
@@ -317,6 +329,39 @@ describe('useViewportInteraction', () => {
     expect(setArmedSpell).not.toHaveBeenCalled();
     expect(engine.applyAction).not.toHaveBeenCalled();
     expect(replay.recordAction).not.toHaveBeenCalled();
+  });
+
+  it('refuses arming a spell while learner input is closed, and always allows disarming', () => {
+    let blocked = true;
+    const engine = makeEngine(false);
+    const { result, setArmedSpell } = renderInteraction(engine, { isLearnerInputBlocked: () => blocked });
+    act(() => result.current.armSpell('Fire Surge'));
+    expect(setArmedSpell).not.toHaveBeenCalled();
+    act(() => result.current.armSpell(null));
+    expect(setArmedSpell).toHaveBeenLastCalledWith(null);
+    blocked = false;
+    act(() => result.current.armSpell('Fire Surge'));
+    expect(setArmedSpell).toHaveBeenLastCalledWith('Fire Surge');
+  });
+
+  it('never spends a spell armed against an earlier attempt, and drops it when the attempt changes', () => {
+    let now = 2;
+    const engine = makeEngine(false);
+    const { result, rerender, setArmedSpell } = renderInteraction(engine, {
+      armedSpell: 'Fire Surge',
+      presentationAttempt: 1,
+      getPresentationAttempt: () => now,
+    });
+    expect(setArmedSpell).not.toHaveBeenCalled();
+    // Rendered against attempt 1, clicked after attempt 2 replaced it.
+    act(() => result.current.handleTileClick([28, 52], false, 'boss'));
+    expect(engine.applyAction).not.toHaveBeenCalled();
+    expect(setArmedSpell).toHaveBeenCalledWith(null);
+
+    vi.mocked(setArmedSpell).mockClear();
+    now = 3;
+    rerender({ graphicsHeld: false, presentationAttempt: 3 });
+    expect(setArmedSpell).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it('preserves the armed spell when a clicked NPC only offers a claimed interaction', () => {

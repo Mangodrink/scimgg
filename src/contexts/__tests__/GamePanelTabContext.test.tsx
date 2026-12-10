@@ -25,6 +25,23 @@ describe('GamePanelTabStore', () => {
     expect(notifications).toBe(1);
     expect(store.getSnapshot()).toBe('combat');
   });
+
+  it('makes each show a new request, selecting its tab, even when the tab is already the one', () => {
+    const store = new GamePanelTabStore('prayer');
+    let notifications = 0;
+    store.subscribe(() => {
+      notifications++;
+    });
+    expect(store.getShowRequest()).toBeNull();
+    store.show('prayer');
+    const first = store.getShowRequest();
+    expect(first).toEqual({ tab: 'prayer' });
+    store.show('prayer');
+    expect(store.getShowRequest()).not.toBe(first);
+    store.show('inventory');
+    expect(store.getSnapshot()).toBe('inventory');
+    expect(notifications).toBe(3);
+  });
 });
 
 describe('useGamePanelTab', () => {

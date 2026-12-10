@@ -51,6 +51,10 @@ Simulation
 - [Events](events.md)
 - [Yama contract mechanics](../encounters/yama-facts-spec.md)
 
+Training
+- [Training framework](training.md): what a lesson (a Tech) is, the model, how a session runs
+  Watch, Guided and Drill, how training meets the app, certification, extending, and a file map
+
 Presentation
 - [Rendering](rendering.md), [runtime scene objects](scene-objects.md),
   [projectile motion](projectile-motion.md)

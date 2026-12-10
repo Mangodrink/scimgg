@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useState } from 'react';
 import type { GpuStatus } from '../util/gpuDetection';
+import { CloseButton } from './ui/CloseButton';
 import { SystemNotice } from './ui/SystemNotice';
 import './HardwareAccelWarning.css';
 
@@ -78,16 +79,13 @@ export const HardwareAccelWarning: React.FC<HardwareAccelWarningProps> = ({ gpuS
         steps={SOFTWARE_STEPS}
       />
       {variant === 'gameplay' && (
-        <button
-          type="button"
+        <CloseButton
           className="hw-accel-dismiss"
           tabIndex={-1}
           onMouseDown={preventFocusOnClick}
           onClick={() => setDismissed(true)}
           aria-label="Hide this warning"
-        >
-          ✕
-        </button>
+        />
       )}
     </div>
   );

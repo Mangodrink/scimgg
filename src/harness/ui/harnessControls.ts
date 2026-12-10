@@ -1,11 +1,11 @@
+import type { TooltipContent } from '../../components/Tooltip/tooltipTypes';
 import type { EncounterModifierSelection } from '../../core/encounters/encounterFactory';
 import type { SimulationEngine } from '../../core/SimulationEngine';
 import { resolveEncounterEntry } from '../../encounters/modules';
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../../encounters/registry';
 import type { GamePanelTab } from '../../hooks/keybindStore';
 import { setMobileLayoutEditing } from '../../layout/mobileLayoutEdit';
-import { getTutorialById, getTutorialTargetEncounter, TUTORIAL_REGISTRY } from '../../tutorial/content';
-import { isSpotlightOnlyTutorial } from '../../tutorial/types';
+import { getTutorialById, TUTORIAL_REGISTRY } from '../../tutorial/content';
 import type { SimulationState } from '../../types/simulation';
 import { setDeviceMode } from '../../util/deviceMode';
 import type { DevHarnessSource, HarnessOutcome } from '../devHarnessTypes';
@@ -34,6 +34,12 @@ export interface HarnessControls {
   reset(): Promise<void>;
   /** Open a game panel tab. */
   setGamePanelTab(tab: GamePanelTab): void;
+  /** Show a game panel tab with its side panel open, as the training pointer's press on it does. */
+  showGamePanelTab(tab: GamePanelTab): void;
+  /** The hover text the player's mouse would raise at a client point, read without hovering anything. */
+  hoverTextAt(point: { readonly x: number; readonly y: number }): TooltipContent | null;
+  /** Whether the game's own tooltip is on screen now. */
+  gameTooltipShowing(): boolean;
   /** Set the boss's current HP (the same control Practice's Fight Setup uses). */
   setBossHp(hp: number): void;
   /** Live simulation state, for assertions. */
@@ -225,21 +231,14 @@ export function createHarnessControls(
     if (!signal?.aborted) pressLauncher('replay', 'replay');
   };
 
-  // Training's own start, which routes to the lesson's scene: by default the first lesson for this
-  // encounter (else any), or the first spotlight tour.
-  const startTutorial = (surface: 'tutorial' | 'tour', id: string | undefined) => {
-    const spotlight = surface === 'tour';
-    const kind = read(sourceRef).encounterKind;
-    const candidates = TUTORIAL_REGISTRY.filter((tutorial) => isSpotlightOnlyTutorial(tutorial) === spotlight);
-    const chosen =
-      id ?? (candidates.find((tutorial) => getTutorialTargetEncounter(tutorial) === kind) ?? candidates[0])?.id;
-    const tutorial = chosen ? getTutorialById(chosen) : undefined;
-    if (!tutorial || isSpotlightOnlyTutorial(tutorial) !== spotlight) {
-      throw new Error(
-        `'${chosen}' is not a ${spotlight ? 'spotlight tour' : 'lesson'}. Known: ${candidates.map((t) => t.id).join(', ')}`,
-      );
+  // Training's own start for a tour, which goes to the lobby: the first tour by default.
+  const startTour = (id: string | undefined) => {
+    const chosen = id ?? TUTORIAL_REGISTRY[0]?.id;
+    const tour = chosen ? getTutorialById(chosen) : undefined;
+    if (!tour) {
+      throw new Error(`'${chosen}' is not a tour. Known: ${TUTORIAL_REGISTRY.map((t) => t.id).join(', ')}`);
     }
-    ui().startTutorial(tutorial.id);
+    ui().startTutorial(tour.id);
   };
 
   // Typed by the surface list: a new live surface does not compile until it has its route here.
@@ -290,12 +289,39 @@ export function createHarnessControls(
       ui().openModifiers();
     },
     'quick-search': () => ui().openQuickSearch(),
-    training: () => ui().openTutorialPicker(),
+    // Select a real row to reach its inline question or the docked example it starts.
+    training: async (arg, signal) => {
+      const [presentation, state, id, ...extra] = (arg ?? '').split(':');
+      if (presentation !== '' && presentation !== 'panel' && presentation !== 'centred')
+        throw new Error('Choose training:panel or training:centred');
+      if (state && (!id || extra.length || (state !== 'confirm' && !(presentation === 'panel' && state === 'preview'))))
+        throw new Error('Choose confirm:<Tech id> or, for the docked panel, preview:<Tech id>');
+      ui().openTutorialPicker(presentation || undefined);
+      if (!state) return;
+      await waitFor(() => !!HARNESS_SURFACES.training.find(), 'the training chooser', OPEN_TIMEOUT_MS, signal);
+      if (stopped(signal)) return;
+      const row = [...document.querySelectorAll<HTMLButtonElement>('[data-training-menu] [data-tech-id]')].find(
+        (el) => el.dataset.techId === id,
+      );
+      if (!row) throw new Error(`No '${id}' lesson on this encounter's training page`);
+      row.click();
+      const confirm = () => document.querySelector<HTMLButtonElement>('[data-training-menu] [data-confirm-leave]');
+      const preview = () => document.querySelector<HTMLElement>('[data-preview-tech-id]')?.dataset.previewTechId === id;
+      await waitFor(
+        () => !!confirm() || (state === 'preview' && preview()),
+        'the selected lesson',
+        OPEN_TIMEOUT_MS,
+        signal,
+      );
+      if (state === 'preview' && !stopped(signal)) {
+        confirm()?.click();
+        await waitFor(preview, 'the docked preview', OPEN_TIMEOUT_MS, signal);
+      }
+    },
     shortcuts: () => ui().openShortcuts(),
     credits: () => ui().openCredits(),
     'cache-explorer': () => ui().openCacheExplorer(),
-    tutorial: (id) => startTutorial('tutorial', id),
-    tour: (id) => startTutorial('tour', id),
+    tour: (id) => startTour(id),
     // A fresh entry into the current encounter plays its arrival again.
     'title-card': (_, signal) => enterEncounter(encounterSource('title-card').encounterKind, activePresetKey, signal),
     // The countdown counts down to a real-time start, so it needs the live loop, which it leaves on:
@@ -405,6 +431,9 @@ export function createHarnessControls(
       onAction();
       read(sourceRef).setGamePanelTab(tab);
     },
+    showGamePanelTab: (tab) => read(sourceRef).showGamePanelTab(tab),
+    hoverTextAt: (point) => read(sourceRef).hoverTextAt(point),
+    gameTooltipShowing: () => read(sourceRef).gameTooltipShowing(),
     setBossHp: (hp) => {
       onAction();
       read(sourceRef).setBossHp(hp);

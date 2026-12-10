@@ -114,7 +114,7 @@
 .rune-pouch-caption .section-label {
   flex: none;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: 16px;
   line-height: 16px;
 }
 

@@ -367,11 +367,17 @@ describe('EncounterPanel', () => {
   it('offers the tutorial action for an encounter that has tutorials and nothing for one that does not', () => {
     const onTutorialMode = vi.fn();
     const { rerender } = render(<EncounterPanel {...panelProps({ encounterKind: 'yama_p3', onTutorialMode })} />);
-    expect(screen.getByRole('button', { name: 'Start Tutorial' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Train' })).toBeInTheDocument();
     expect(within(headerBadges()).queryByText(/Tutorial/)).toBeNull();
 
     rerender(<EncounterPanel {...panelProps({ encounterKind: 'lobby', onTutorialMode })} />);
-    expect(screen.queryByRole('button', { name: 'Start Tutorial' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Train' })).toBeNull();
+  });
+
+  // Training is the shipped lessons: a playable encounter with none (Duke's was retired) offers no action.
+  it('offers no action for an encounter with no shipped lesson', () => {
+    render(<EncounterPanel {...panelProps({ encounterKind: 'duke', onTutorialMode: vi.fn() })} />);
+    expect(screen.queryByRole('button', { name: 'Train' })).toBeNull();
   });
 
   // The action is a promise the Training flow has to keep. Yama's tutorials teach the
@@ -384,15 +390,15 @@ describe('EncounterPanel', () => {
       onTutorialMode: vi.fn(),
     });
     render(<EncounterPanel {...props} />);
-    expect(screen.queryByRole('button', { name: 'Start Tutorial' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Train' })).toBeNull();
   });
 
   // The header badge announces a tutorial; this button is what acts on it. Its
   // render gate is three-way (`hasTutorial && onTutorialMode && isAvailable`), and
   // the isAvailable term is the load-bearing one: a coming-soon encounter must not
   // offer to start a tutorial it cannot run.
-  it('offers Start Tutorial only when the encounter has tutorials, is available, and has a handler', () => {
-    const tutorialBtn = () => screen.queryByRole('button', { name: 'Start Tutorial' });
+  it('offers Train only when the encounter has tutorials, is available, and has a handler', () => {
+    const tutorialBtn = () => screen.queryByRole('button', { name: 'Train' });
 
     const { rerender } = render(
       <EncounterPanel {...panelProps({ encounterKind: 'yama_p3', onTutorialMode: vi.fn() })} />,
@@ -420,12 +426,12 @@ describe('EncounterPanel', () => {
       <EncounterPanel {...panelProps({ encounterKind: 'yama_p3', baseEncounterKind: 'yama_p3', onTutorialMode })} />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start Tutorial' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Train' }));
     expect(onTutorialMode).toHaveBeenCalledWith('yama_p3');
   });
 
   // Badge and button share one gate, so a contract with no tutorial offers no action either.
-  it('withholds Start Tutorial on a contract variant that ships no tutorial', () => {
+  it('withholds Train on a contract variant that ships no tutorial', () => {
     render(
       <EncounterPanel
         {...panelProps({
@@ -436,7 +442,7 @@ describe('EncounterPanel', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: 'Start Tutorial' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Train' })).toBeNull();
   });
 
   it.each([false, true])('starts with edits without saving a preset (editing saved preset: %s)', (editingSaved) => {
@@ -756,7 +762,7 @@ describe('EncounterPanel', () => {
     expect(screen.getByRole('heading', { name: 'Edit loadout' })).toBeVisible();
     expect(screen.getAllByRole('button', { name: 'Return to setup' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Back to setup' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start Tutorial' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Train' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Start Encounter' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Save preset' }));
     const name = screen.getByRole('textbox', { name: 'Preset name' });
@@ -765,7 +771,7 @@ describe('EncounterPanel', () => {
     expect(document.querySelector('.loadout-section')).toBe(editor);
     expect(document.querySelector('.encounter-panel-card')).not.toHaveClass('encounter-panel-card--loadout');
     expect(name).toHaveValue('Keep this draft');
-    expect(screen.getByRole('button', { name: 'Start Tutorial' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Train' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Start Encounter' })).toBeEnabled();
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(within(footer).getByRole('button', { name: 'Close' }));

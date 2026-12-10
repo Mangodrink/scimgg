@@ -15,8 +15,28 @@ import {
   rayFindInteractiveLoc,
   rayFindInteractiveLocWithCoord,
 } from '../ContextMenu';
-import { getSceneBuilderLifecycleKey } from '../Grid';
+import { drawnTileMarkers, getSceneBuilderLifecycleKey } from '../Grid';
 import { getEncounterMapFootprint } from '../gridEncounterMapSquare';
+
+describe('drawnTileMarkers', () => {
+  const own = { x: 30, y: 38, color: '#00FFFF', opacity: 1 };
+  const place = (x: number, y: number) => ({ x, y, color: '#FFD700', opacity: 0.9 });
+
+  it("draws a training-only tile with the player's markers hidden, and none of the player's", () => {
+    expect(drawnTileMarkers([own], [place(30, 40)], false)).toEqual({ markers: [place(30, 40)], show: true });
+  });
+
+  it("draws an overlapping place over the player's own marker only while those are shown", () => {
+    expect(drawnTileMarkers([own], [place(30, 38)], false)).toEqual({ markers: [place(30, 38)], show: true });
+    expect(drawnTileMarkers([own], [place(30, 38)], true)).toEqual({ markers: [own, place(30, 38)], show: true });
+  });
+
+  it('is the player list, as is, with no places', () => {
+    const markers = [own];
+    expect(drawnTileMarkers(markers, [], false)).toEqual({ markers, show: false });
+    expect(drawnTileMarkers(markers, [], true).markers).toBe(markers);
+  });
+});
 
 describe('getSceneBuilderLifecycleKey', () => {
   it('changes for same-encounter reloads', () => {

@@ -1,6 +1,6 @@
 .modifier-summary {
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--color-primary);
   white-space: nowrap;
 }
@@ -86,7 +86,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--color-text-muted);
   text-shadow: 1px 1px 0 #000;
 }
@@ -115,7 +115,7 @@
   background: transparent;
   color: var(--color-text-muted);
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
+  font-size: 16px;
   line-height: 16px;
   cursor: pointer;
   transition:
@@ -152,7 +152,7 @@
   grid-area: 1 / 1;
   margin: 0;
   font-family: "RuneScape Plain 12", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 15px;
   color: var(--color-text-muted);
 }

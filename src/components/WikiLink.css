@@ -6,8 +6,9 @@
   align-self: baseline;
   gap: 7px;
   flex-shrink: 0;
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 12px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--color-secondary);
   text-decoration: none;
   white-space: nowrap;

@@ -1,3 +1,4 @@
+import { PLUGIN_DESCRIPTIONS, type PluginKey } from '../data/pluginDescriptions';
 import {
   GAMEPANEL_AUDIO_ID,
   GAMEPANEL_AUDIO_IDS,
@@ -42,8 +43,17 @@ function setting(kind: SearchEntryKind, path: string[], details: Details): Searc
   };
 }
 
-function plugin(key: string, title: string, details: Details): SearchEntry {
-  return { id: pluginSearchId(key), title, panel: 'plugins', breadcrumb: ['Plugins'], kind: 'plugin', ...details };
+/** A plugin's row. Its description is the row's own (data/pluginDescriptions.ts): one text for the panel and the search. */
+function plugin(key: PluginKey, title: string, details: Omit<Details, 'description'>): SearchEntry {
+  return {
+    id: pluginSearchId(key),
+    title,
+    panel: 'plugins',
+    breadcrumb: ['Plugins'],
+    kind: 'plugin',
+    description: PLUGIN_DESCRIPTIONS[key],
+    ...details,
+  };
 }
 
 /** A control inside a plugin row. `group` is a sub-heading inside the row, shown in the breadcrumb only. */
@@ -125,7 +135,6 @@ function pillarAdditionsEntries(
   return [
     plugin(key, title, {
       ...scope,
-      description: `Marks the tiles under ${pillars}, and can stop drawing them.`,
       keywords: [
         'tzhaar colo additions',
         'hide pillars',
@@ -690,7 +699,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
   plugin('tzhaarHpTracker', 'TzHaar HP Tracker', {
     ...IN_INFERNO_OR_COLOSSEUM,
-    description: "Shows Inferno and Colosseum monsters' hitpoints over them, and marks them alive or dead.",
     keywords: [
       'tzhaar hp tracker',
       'inferno hp',
@@ -741,7 +749,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
 
   plugin('setTimer', 'Zuk Set Timer', {
     whenUnavailable: DURING_ZUK,
-    description: "Times Zuk's sets by hand.",
     keywords: ['zuk', 'set timer', 'inferno', 'tzkal zuk', 'timer', 'countdown', 'keybind', 'shortcut'],
     availability: 'During Zuk',
   }),
@@ -755,7 +762,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
 
   plugin('vardorvisAdditions', 'Vardorvis Additions', {
     ...AT_VARDORVIS,
-    description: "Hides Vardorvis' pillars and floor clutter, and draws his head's projectiles in another style.",
     keywords: [
       'vardorvis',
       'dt2',
@@ -801,7 +807,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['ground objects', 'floor clutter', 'decorations', 'clean floor', 'object hider'],
   }),
   plugin('antiDrag', 'Anti Drag', {
-    description: 'Holds an inventory item for a moment before it starts dragging, so a click does not become a drag.',
     keywords: ['drag', 'misclick', 'accidental drag', 'drag delay', 'inventory drag', 'antidrag', 'shift drag'],
   }),
   pluginOption('antiDrag', 'Anti Drag', 'Require Shift to drag', {
@@ -818,7 +823,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('attackTimerMetronome', 'Attack Timer Metronome', {
-    description: 'Counts down the ticks until your next attack, as a bar and optionally a number above your head.',
     keywords: [
       'attack timer',
       'attack cycle',
@@ -843,7 +847,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('bossHealthBar', 'Boss Health Bar', {
-    description: 'A movable OSRS-style boss health bar.',
     keywords: ['hp bar', 'health bar', 'boss hp', 'boss health', 'hitpoints', 'life bar'],
   }),
   pluginOption('bossHealthBar', 'Boss Health Bar', 'Show boss name', {
@@ -859,7 +862,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('camera', 'Camera', {
-    description: 'Modeled on the RuneLite camera plugin: zoom and pitch limits, camera speed, inverted controls.',
     keywords: [
       'invert camera',
       'camera speed',
@@ -966,7 +968,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   ),
 
   plugin('compactOrbs', 'Compact Orbs', {
-    description: 'Hides the minimap and packs the hitpoints, prayer, run and special attack orbs into a block.',
     keywords: [
       'orbs',
       'minimap',
@@ -993,7 +994,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('customMenuSwaps', 'Custom Menu Swaps', {
-    description: 'Changes which option a left click takes, one option,target rule per line.',
     keywords: [
       'menu entry swapper',
       'mes',
@@ -1011,7 +1011,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('dpsOverlay', 'DPS Overlay', {
-    description: 'A movable panel showing the theoretical DPS of your current attack against your target.',
     keywords: ['dps', 'damage', 'damage per second', 'dps calc', 'dps calculator', 'max hit', 'accuracy'],
   }),
   pluginOption('dpsOverlay', 'DPS Overlay', 'Detailed DPS', {
@@ -1020,7 +1019,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('entityHider', 'Entity Hider', {
-    description: 'Stops drawing chosen NPCs, projectiles or your own character, models or 2D overlays.',
     keywords: [
       'hide npcs',
       'hide monsters',
@@ -1064,7 +1062,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('instantInventory', 'Instant Inventory', {
-    description: 'Shows inventory and equipment changes straight away.',
     keywords: ['gear swap', 'item swap', 'instant swap', 'switches', 'responsive', 'inventory delay'],
   }),
   pluginOption('instantInventory', 'Instant Inventory', 'Instant prayer', {
@@ -1073,7 +1070,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('inventoryTags', 'Inventory Tags', {
-    description: 'Outlines tagged inventory items in color.',
     keywords: ['item tags', 'tag items', 'highlight items', 'item outline', 'inventory highlight', 'gear tags'],
   }),
   pluginOption('inventoryTags', 'Inventory Tags', 'Tagged Items', {
@@ -1082,7 +1078,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('lineMarkers', 'Line Markers', {
-    description: 'Marks lines along tile edges.',
     keywords: ['lines', 'line', 'tile edge', 'tile border', 'presets', 'safespot'],
   }),
   pluginOption('lineMarkers', 'Line Markers', 'Presets', {
@@ -1107,7 +1102,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('npcHighlights', 'NPC Highlights', {
-    description: 'Highlights chosen NPCs and their true tiles.',
     keywords: [
       'npc indicators',
       'highlight npc',
@@ -1129,7 +1123,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('prayer', 'Prayer', {
-    description: 'Sweeps a line across the prayer orb once per game tick, as a flicking aid.',
     keywords: ['prayer flick', 'flicking', 'flick', 'pray flick', 'prayer orb', 'tick sweep', 'quick prayer'],
   }),
   pluginOption('prayer', 'Prayer', 'Pray flick on prayer orb', {
@@ -1141,12 +1134,10 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('prayerFlickHelper', 'Prayer Flick Helper', {
-    description: 'Draws the last three game ticks as bars and marks where each prayer toggle landed in its tick.',
     keywords: ['prayer flick', 'flicking', 'flick', 'pray flick', '1 tick flick', 'lazy flick', 'prayer timing'],
   }),
 
   plugin('statusBars', 'Status Bars', {
-    description: 'Hitpoints and prayer bars either side of the inventory panel.',
     keywords: ['hp bar', 'health bar', 'hitpoints bar', 'prayer bar', 'side bars'],
   }),
   pluginOption('statusBars', 'Status Bars', 'Show values', {
@@ -1156,7 +1147,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('stretchedMode', 'Stretched Mode', {
-    description: 'Scales the game interface.',
     keywords: ['interface scaling', ...INTERFACE_SCALE_WORDS],
   }),
   pluginOption('stretchedMode', 'Stretched Mode', 'UI scale', {
@@ -1201,7 +1191,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('tickAudioMetronome', 'Tick Audio Metronome', {
-    description: 'Plays a soft tick-tock on every game tick.',
     keywords: ['sound', 'volume', 'audio', 'tick sound', 'beep', 'click', 'tick tock', 'audio cue', 'metronome'],
   }),
   pluginOption('tickAudioMetronome', 'Tick Audio Metronome', 'Alternate tick and tock', {
@@ -1214,7 +1203,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('tickCounter', 'Tick Counter', {
-    description: 'Counts game ticks in a repeating cycle, in an infobox, above your head, or both.',
     keywords: [
       'tick count',
       'ticks',
@@ -1247,7 +1235,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('tileGrid', 'Tile Grid', {
-    description: 'Draws a grid of tile lines on the ground, under your tile markers and outlines.',
     keywords: ['grid', 'tile grid', 'tiles', 'tile lines', 'gridlines', 'grid lines', 'checkerboard', 'count tiles'],
   }),
   pluginOption('tileGrid', 'Tile Grid', 'Color', {
@@ -1264,7 +1251,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('tileIndicators', 'Tile Indicators', {
-    description: 'Highlights your true tile, destination tile and hovered tile.',
     keywords: ['tile highlight', 'mark tile', 'true tile', 'destination tile', 'hover tile', 'current tile'],
   }),
   pluginOption('tileIndicators', 'Tile Indicators', 'True Tile', {
@@ -1281,7 +1267,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('tileMarkers', 'Tile Markers', {
-    description: 'Marks and labels tiles, like RuneLite ground markers.',
     keywords: [
       'ground markers',
       'ground marker',
@@ -1318,7 +1303,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('xpDrops', 'XP Drops', {
-    description: 'Shows XP drops as you fight, with optional skill icons and a predicted hit.',
     keywords: ['xp', 'exp', 'experience', 'xp drop', 'exp drop', 'damage drop', 'xp tracker'],
   }),
   pluginOption('xpDrops', 'XP Drops', 'Show predicted hit', {

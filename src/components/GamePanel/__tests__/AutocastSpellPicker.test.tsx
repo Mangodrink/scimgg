@@ -94,6 +94,8 @@ describe('AutocastSpellPicker layout', () => {
 
     // Then: both are chosen.
     expect(onSelect.mock.calls.map(([name]) => name)).toEqual(['Earth Surge', 'Fire Surge']);
+    // Each spell's button is named for targeting (training's pointer).
+    for (const { name, button } of spells) expect(button.getAttribute('data-autocast-spell')).toBe(name);
   });
 
   it.each([

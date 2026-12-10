@@ -18,7 +18,7 @@ describe('replay practice pointer controls', () => {
     const view = render(<PracticeRetryBar controls={controls} />);
     expect(screen.getByRole('status')).toHaveTextContent('This tick could not be restored.');
     expect(screen.getByRole('status')).toHaveClass('practice-retry-bar__error');
-    view.rerender(<PracticeRetryBar controls={{ ...controls, error: null, busy: true, message: 'Restoring tick…' }} />);
+    view.rerender(<PracticeRetryBar controls={{ ...controls, error: null, busy: true, message: 'Restoring tick' }} />);
     expect(screen.getByRole('status')).toHaveTextContent('Restoring tick');
     expect(screen.getByRole('status')).not.toHaveClass('practice-retry-bar__error');
     expect(screen.getByRole('button', { name: 'Restart from tick 124' })).toBeDisabled();
@@ -141,11 +141,11 @@ describe('replay practice pointer controls', () => {
   });
 
   it('disables restore-sensitive actions while busy and exposes failure without hiding full restart', () => {
-    const controls = makeReplayPractice({ startTick: 123456789, busy: true, message: 'Restoring tick…' });
+    const controls = makeReplayPractice({ startTick: 123456789, busy: true, message: 'Restoring tick' });
     const view = render(
       <OutcomePracticeActions controls={controls} onRestart={vi.fn()} onReplay={vi.fn()} onReturnToLobby={vi.fn()} />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Restoring tick…');
+    expect(screen.getByRole('status')).toHaveTextContent('Restoring tick');
     expect(screen.getByRole('status')).not.toHaveClass('outcome-practice-actions__error');
     for (const button of screen.getAllByRole('button').filter((button) => button.textContent !== 'Return to Lobby'))
       expect(button).toBeDisabled();

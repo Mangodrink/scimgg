@@ -1560,6 +1560,37 @@ export class PicoGLRenderer implements ContextStatusRenderer {
     this.depthMaskState = flag;
   }
 
+  /**
+   * A `depthPrepass` command in the transparent pass: `drawDepth` with color writes off and depth
+   * writes on stores the body's nearest depth per pixel, then `drawColor` (the same program,
+   * uniforms and geometry, so the same depths) blends with depth writes off where a fragment passes
+   * GEQUAL. The scene is reverse-Z, so after the first draw nothing nearer is left and GEQUAL passes
+   * the fragments at that depth: one blended surface per pixel for faces at distinct depths. Coplanar
+   * faces at that depth all blend, and a fragment tied with depth already in the scene can pass the
+   * color draw though its strict first draw wrote nothing.
+   *
+   * Leaves the pass's state as it found it on every path: color writes on and the depth test GREATER
+   * (the transparent pass's own state throughout), and depth writes as they were.
+   */
+  private drawNearestSurface(
+    gl: WebGL2RenderingContext,
+    drawDepth: () => CachedMeshVao | null,
+    drawColor: (cached: CachedMeshVao) => void,
+  ): void {
+    const depthWrite = this.depthMaskState;
+    this.setDepthMask(gl, true);
+    gl.colorMask(false, false, false, false);
+    const cached = drawDepth();
+    gl.colorMask(true, true, true, true);
+    if (cached) {
+      this.setDepthMask(gl, false);
+      gl.depthFunc(gl.GEQUAL);
+      drawColor(cached);
+      gl.depthFunc(gl.GREATER);
+    }
+    if (depthWrite !== undefined) this.setDepthMask(gl, depthWrite);
+  }
+
   private forgetDrawState(): void {
     this.boundVao = undefined;
     this.depthMaskState = undefined;
@@ -1725,6 +1756,10 @@ export class PicoGLRenderer implements ContextStatusRenderer {
       const leftFirst = left.transparentOrder === 'first';
       if (leftFirst !== (right.transparentOrder === 'first')) return leftFirst ? -1 : 1;
       if (leftFirst) return 0;
+      // A depth pre-pass command writes the shared depth buffer, so it draws after every other
+      // translucent command: nothing drawn later can be rejected by its depth.
+      const leftLast = left.depthPrepass === true;
+      if (leftLast !== (right.depthPrepass === true)) return leftLast ? 1 : -1;
       const leftX = left.modelMatrix[12] - eyeX;
       const leftY = left.modelMatrix[13] - eyeY;
       const leftZ = left.modelMatrix[14] - eyeZ;
@@ -1827,6 +1862,13 @@ export class PicoGLRenderer implements ContextStatusRenderer {
         }
       }
 
+      const cached = resident ?? (embedded ? this.embeddedMeshVao(embedded, vertexCount) : undefined);
+      if (cached) drawVao(cmd, cached);
+      return cached ?? null;
+    };
+
+    /** Draws `cached` with the program, uniforms and depth state already set for `cmd`. */
+    const drawVao = (cmd: Mesh3DCommand, cached: CachedMeshVao): void => {
       // Default render state is backface-cull (BACK). Only exceptions touch it here:
       // 'none' = double-sided, 'front' = reverse winding. Restored after the draw.
       if (cmd.cullFace === 'none') {
@@ -1835,17 +1877,13 @@ export class PicoGLRenderer implements ContextStatusRenderer {
         gl.cullFace(gl.FRONT);
       }
 
-      const cached = resident ?? (embedded ? this.embeddedMeshVao(embedded, vertexCount) : undefined);
-
-      if (cached) {
-        this.bindVertexArray(gl, cached.vao);
-        if (cached.indexCount !== undefined && cached.indexType !== undefined) {
-          gl.drawElements(gl.TRIANGLES, cached.indexCount, cached.indexType, 0);
-          renderStats.recordDrawCall(cached.indexCount / 3);
-        } else {
-          gl.drawArrays(gl.TRIANGLES, 0, cached.vertexCount);
-          renderStats.recordDrawCall(cached.vertexCount / 3);
-        }
+      this.bindVertexArray(gl, cached.vao);
+      if (cached.indexCount !== undefined && cached.indexType !== undefined) {
+        gl.drawElements(gl.TRIANGLES, cached.indexCount, cached.indexType, 0);
+        renderStats.recordDrawCall(cached.indexCount / 3);
+      } else {
+        gl.drawArrays(gl.TRIANGLES, 0, cached.vertexCount);
+        renderStats.recordDrawCall(cached.vertexCount / 3);
       }
 
       if (cmd.cullFace === 'none') {
@@ -1853,8 +1891,6 @@ export class PicoGLRenderer implements ContextStatusRenderer {
       } else if (cmd.cullFace === 'front') {
         gl.cullFace(gl.BACK);
       }
-
-      return cached ?? null;
     };
 
     gl.enable(gl.DEPTH_TEST);
@@ -1953,6 +1989,14 @@ export class PicoGLRenderer implements ContextStatusRenderer {
     }
     for (let index = 0, run = 0; index < transparentCommands.length; index++) {
       const cmd = transparentCommands[index] as Mesh3DCommand;
+      if (cmd.depthPrepass && cmd.instanceAtlas === undefined) {
+        this.drawNearestSurface(
+          gl,
+          () => drawMeshCommand(cmd, cmd.modelMatrix),
+          (cached) => drawVao(cmd, cached),
+        );
+        continue;
+      }
       this.setDepthMask(gl, cmd.depth === 'readwrite');
       const atlasRun = transparentRuns[run];
       if (atlasRun?.start === index) {

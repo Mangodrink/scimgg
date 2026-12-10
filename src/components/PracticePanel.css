@@ -268,6 +268,15 @@
     sans-serif;
   color: var(--color-text-muted);
 }
+/* The summary says what a closed Options holds. Open, the headings under it say so themselves, so
+   it steps aside rather than read "Practice aids" twice in a row. */
+.practice-options__toggle[aria-expanded="true"] span {
+  display: none;
+}
+/* The pane's disclosure rows answer the pointer, the Inferno's Wave shortcuts with them. */
+.mechanics-settings--practice .practice-options__toggle:hover {
+  color: var(--color-accent-text);
+}
 .practice-options__heading {
   /* A section's shared note ("From wave 69") rides the heading's far end. */
   display: flex;
@@ -279,11 +288,12 @@
     16px / 20px "RuneScape Plain 11",
     sans-serif;
 }
+/* The pane's footer sits on the frame's ground, as its head does (DESIGN.md, the Frame Rule). */
 .practice-footer {
   flex-shrink: 0;
   border-top: 1px solid var(--color-border);
   padding: 8px;
-  background: var(--color-bg-solid);
+  background: var(--chrome-cap-bg);
 }
 .practice-footer .osrs-btn {
   padding: 4px 8px;

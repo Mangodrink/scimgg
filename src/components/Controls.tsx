@@ -748,7 +748,7 @@ export const InterfaceControls: React.FC<InterfaceControlsProps & InterfaceSlots
                       {preset.label}
                     </option>
                   ))}
-                  <option value="custom">Custom…</option>
+                  <option value="custom">Custom</option>
                 </select>
               </SettingRow>
 

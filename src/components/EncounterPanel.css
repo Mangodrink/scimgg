@@ -63,8 +63,14 @@
   justify-content: space-between;
   gap: 16px;
   padding: 12px 12px 12px 16px;
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
   border-bottom: 1px solid var(--color-border);
+}
+/* The same close target as every sibling dialog. */
+.encounter-panel-header > .close-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
 }
 .encounter-panel-header-info {
   display: flex;
@@ -86,7 +92,7 @@
   margin: 0;
   font-family: "RuneScape Bold 12", sans-serif;
   color: var(--color-secondary);
-  font-size: 20px;
+  font-size: 32px;
   text-shadow: 1px 1px 0 #000;
   font-weight: normal;
   white-space: nowrap;
@@ -100,22 +106,22 @@
 }
 
 .encounter-badge {
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
   /* Right padding is short by exactly the tracking below: `letter-spacing` adds a
      trailing space after the final letter that belongs to no glyph, so symmetric
      padding renders the text off-center, by a measured 0.88px. */
   padding: 2px calc(8px - 0.08em) 2px 8px;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 1px;
   border: 1px solid;
-  line-height: 1.4;
+  line-height: 16px;
 }
 
 /* Badge row. Every entry is a real chip — the row is the at-a-glance status read
    for the encounter, so nothing in it is a bare text annotation.
      tutorial   — brightest: the system's primary treatment (primary-dim fill +
-                  primary text), matching the Start Tutorial action so the badge
+                  primary text), matching the Train action so the badge
                   and the button read as one feature. */
 .encounter-badge--difficulty {
   color: var(--color-error);
@@ -139,17 +145,6 @@
   color: var(--color-secondary);
   background: var(--color-surface-inset);
   border-color: var(--color-primary-structure);
-}
-
-/*
- * Playable with known limitations: the row's "proceed with awareness" status in the warning tone,
- * conspicuous beside Boss red and Available green without outshouting them. Opaque tint, no
- * translucent base, like the hero badge in the picker.
- */
-.encounter-badge--beta {
-  color: var(--color-warning);
-  background: color-mix(in srgb, var(--color-warning) 12%, var(--color-bg-solid));
-  border-color: color-mix(in srgb, var(--color-warning) 40%, var(--color-bg-solid));
 }
 
 /* Text, like every other chip in this row. A glyph here was the only mark on any
@@ -197,7 +192,7 @@
 
 .section-label {
   font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
+  font-size: 16px;
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -464,10 +459,10 @@
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--color-border);
-  background: var(--color-bg-elevated);
+  background: var(--chrome-cap-bg);
 }
 
-/* Start Tutorial is an OsrsButton and keeps the default variant's own recipe. Accent ink and an
+/* Train is an OsrsButton and keeps the default variant's own recipe. Accent ink and an
    accent-mixed edge would make "learn it" read at the same weight as the primary "do it" beside
    it. The footer carries one accent, on one action. */
 .encounter-tutorial-btn {

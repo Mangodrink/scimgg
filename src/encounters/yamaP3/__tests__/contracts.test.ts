@@ -9,12 +9,9 @@ import type { WorldState } from '../../../core/WorldState';
 import { getMonsterFormulaStats } from '../../../data/monsterData';
 import { wretchedDamageBonusPercent, wretchedMinimumHit } from '../../../npcs/yama/wretchedStrength';
 import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
+import { withYamaOpening } from '../../../test/helpers/yamaOpening';
 import { type Coordinate, type DamageHistoryEntry, PrayerType } from '../../../types/simulation';
-import {
-  YAMA_SET_OPENING_RANGE_COMMAND,
-  YAMA_SPAWN_FIREBALL_COMMAND,
-  YAMA_SPAWN_VOID_FLARE_COMMAND,
-} from '../commands';
+import { YAMA_SPAWN_FIREBALL_COMMAND, YAMA_SPAWN_VOID_FLARE_COMMAND } from '../commands';
 import { getYamaBeatInfo, VOID_FLARE_NPC_ID, YAMA_NPC_ID, YAMA_VICTORY_QUOTES } from '../constants';
 import {
   BASE_YAMA_CONFIG,
@@ -846,7 +843,7 @@ describe('Bloodied Blows Contract', () => {
     effectiveDamage,
   }) => {
     const engine = new SimulationEngine({
-      encounter: new YamaEncounter(BLOODIED_BLOWS_CONFIG, 1),
+      encounter: withYamaOpening(new YamaEncounter(BLOODIED_BLOWS_CONFIG, 1), 'range'),
       startPos: PLAYER_POS,
       startHp: hp,
       combatRandom: () => sample,
@@ -858,7 +855,6 @@ describe('Bloodied Blows Contract', () => {
       fireballs: false,
       voidFlares: false,
     });
-    engine.executeEncounterCommand(YAMA_SET_OPENING_RANGE_COMMAND);
     const yama = getWorldState(engine).getNpc('yama');
     if (!yama) throw new TypeError('Expected Yama');
     yama.vitals.hp = 300;

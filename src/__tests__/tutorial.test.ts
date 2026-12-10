@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { onboardingMainTutorial } from '../tutorial/content/onboarding-main';
+import { TUTORIAL_REGISTRY } from '../tutorial/content/registry';
 
 const tutorialCss = readFileSync(resolve(__dirname, '../tutorial/tutorial.css'), 'utf-8');
 
@@ -76,11 +77,17 @@ describe('Tutorial Steps', () => {
     }
   });
 
-  it('all action steps must have waitingText and completedText', () => {
-    const actionBlocks = stepsSource.matchAll(/action:\s*\{([^}]+)\}/g);
-    for (const match of actionBlocks) {
-      expect(match[1]).toMatch(/waitingText\s*:/);
-      expect(match[1]).toMatch(/completedText\s*:/);
+  it('every gate says what it waits for, and says it is done only where that can be read', () => {
+    for (const tutorial of TUTORIAL_REGISTRY) {
+      for (const step of tutorial.steps) {
+        if (!step.action) continue;
+        const where = `${tutorial.id}: ${step.popover.title}`;
+        expect(step.action.waitingText, where).not.toBe('');
+        // A gate that moves on by itself would show its completed line for one frame
+        // (docs/design/training-guidelines.md, Reading); one that waits for Next must have one.
+        if (step.action.autoAdvance) expect(step.action.completedText, where).toBeUndefined();
+        else expect(step.action.completedText, where).toBeTruthy();
+      }
     }
   });
 
@@ -132,11 +139,24 @@ describe('Design token usage', () => {
   it('footer must use a theme token for background (not a hardcoded color)', () => {
     const footerRule = tutorialCss.match(/\.osrs-tutorial-popover\s+\.driver-popover-footer\s*\{[\s\S]*?\}/);
     expect(footerRule).not.toBeNull();
-    // Footer may use any theme surface token — bg-elevated, surface, etc.
+    // The frame's ground (DESIGN.md, the Frame Rule), or another theme surface token.
     const bgMatch = footerRule![0].match(/background\s*:\s*([^;]+)/);
     expect(bgMatch).not.toBeNull();
-    expect(bgMatch![1]).toMatch(/var\(--color-/);
+    expect(bgMatch![1]).toMatch(/var\(--(?:color|chrome-cap)-/);
     expect(bgMatch![1]).not.toMatch(/#[0-9a-f]{3,6}/i);
+  });
+
+  it("sets every size at the pixel fonts' native 16px (DESIGN.md, the Native Em Rule)", () => {
+    const sizes = [...tutorialCss.matchAll(/font-size:\s*([^;!]+)/g)].map((match) => match[1].trim());
+    const shorthand = [...tutorialCss.matchAll(/font:\s*(?:normal\s+)?(\d+px)/g)].map((match) => match[1]);
+    // 0 is the close X's box, which holds a glyph and no text.
+    expect([...new Set([...sizes, ...shorthand])].sort()).toEqual(['0', '16px']);
+  });
+
+  it('never fades a control with opacity, which costs its label LCD antialiasing', () => {
+    const declared = [...tutorialCss.matchAll(/(?<!-)opacity:\s*([\d.]+)/g)].map((match) => Number(match[1]));
+    // The entrance keyframes run 0 to 1; nothing rests below 1.
+    expect(declared.filter((value) => value > 0 && value < 1)).toEqual([]);
   });
 });
 

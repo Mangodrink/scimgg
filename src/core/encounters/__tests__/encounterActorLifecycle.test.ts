@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LobbyEncounter } from '../../../encounters/lobby/LobbyEncounter';
 import { encounterRegistry } from '../../../encounters/registry';
-import { YAMA_SET_OPENING_MAGIC_COMMAND, YAMA_SPAWN_VOID_FLARE_COMMAND } from '../../../encounters/yamaP3/commands';
+import { YAMA_SPAWN_VOID_FLARE_COMMAND } from '../../../encounters/yamaP3/commands';
 import { PLAYER_LANDING_MIN } from '../../../encounters/yamaP3/constants';
 import { YamaEncounter } from '../../../encounters/yamaP3/YamaEncounter';
 import { ZUK_SPAWN_SET_COMMAND } from '../../../encounters/zuk/commands';
@@ -106,7 +106,7 @@ describe('encounter actor lifecycle', () => {
   it('accepts Yama commands for every registered Yama variant and rejects commands in the lobby', () => {
     for (const kind of encounterRegistry.getRegisteredKinds().filter((candidate) => candidate.startsWith('yama_p3'))) {
       const engine = new SimulationEngine({ encounter: encounterRegistry.create(kind) });
-      expect(engine.executeEncounterCommand(YAMA_SET_OPENING_MAGIC_COMMAND), kind).toBe(true);
+      expect(engine.executeEncounterCommand(YAMA_SPAWN_VOID_FLARE_COMMAND), kind).toBe(true);
     }
 
     const lobby = new SimulationEngine({ encounter: new LobbyEncounter() });

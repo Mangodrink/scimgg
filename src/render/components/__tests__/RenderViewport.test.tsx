@@ -36,10 +36,14 @@ import {
 } from '../../core/commands';
 import { fpsReporter } from '../../core/fpsReporter';
 import { createNullAssetManager, type Renderer } from '../../core/renderer';
+import type { GhostActorInput } from '../../ghost/ghostActorInput';
 import type { PlayerOverheadNumbers } from '../../overlay/UIOverlayRenderer';
+import { createProjection3D } from '../../projections/Projection3D';
+import { SceneCompositor } from '../../scene/SceneCompositor';
 import type { RenderContext, SceneBuilderLike } from '../../scene/types';
 import { RenderViewport } from '../RenderViewport';
 import { RenderViewport3D } from '../RenderViewport3D';
+import type { WorldToClient } from '../worldToClient';
 
 const restoredContext = vi.hoisted(() => ({
   current: undefined as RestoredPresentation | undefined,
@@ -974,6 +978,59 @@ describe('RenderViewport mouse input', () => {
     expect(onCameraChange).toHaveBeenCalledWith({ rotation: 270, zoom: 1 });
   });
 
+  it.each([
+    '2d',
+    '3d',
+  ] as const)('%s hands out a world-to-client projection that lands where a click picks the tile', (mode) => {
+    const onTileClick = vi.fn();
+    const onWorldToClientChange = vi.fn<(project: WorldToClient | null) => void>();
+    const Viewport = mode === '2d' ? RenderViewport : RenderViewport3D;
+    const view = render(
+      <div className="game-viewport-frame">
+        <Viewport
+          simulationState={makeSimulationState()}
+          onTileClick={onTileClick}
+          showCoordinates={false}
+          renderer={makeRenderer()}
+          sceneBuilder={makeSceneBuilder()}
+          {...(mode === '3d'
+            ? {
+                projection3D: createProjection3D(
+                  { width: 800, height: 600, dpr: 1 },
+                  { pitch: -45, yaw: 180, targetX: 31.5, targetY: 37.5, targetZ: 0.9 },
+                ),
+              }
+            : {})}
+          onWorldToClientChange={onWorldToClientChange}
+        />
+      </div>,
+    );
+    const canvas = screen.getByLabelText(mode === '2d' ? 'Game Grid' : '3D Game Grid');
+    // Laid out at 800x600, painted at half size from (100, 50): a magnified ancestor's transform.
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 400, 300));
+    Object.defineProperty(canvas, 'offsetWidth', { configurable: true, value: 800 });
+    Object.defineProperty(canvas, 'offsetHeight', { configurable: true, value: 600 });
+    const project = onWorldToClientChange.mock.calls.at(-1)?.[0];
+    if (!project) throw new TypeError('No projection was handed out');
+
+    // In 3D a tile in front of the camera; in 2D (its camera never moved here) one near the top-left
+    // corner of its 64-tile map square.
+    const tile = mode === '3d' ? { x: 31, y: 36 } : { x: 2, y: 61 };
+    const point = project(tile.x + 0.5, tile.y + 0.5);
+    if (!point) throw new TypeError('The tile is not on the canvas');
+    expect(point.x).toBeGreaterThanOrEqual(100);
+    expect(point.x).toBeLessThanOrEqual(500);
+    // 2D: the tile's center, 32 px tiles laid out from the top-left, painted at half size.
+    if (mode === '2d') expect(point).toEqual({ x: 100 + 2.5 * 16, y: 50 + 2.5 * 16 });
+    fireEvent(canvas, mouseDownEvent({ button: 0, buttons: 1, clientX: point.x, clientY: point.y }, 1));
+    expect(onTileClick).toHaveBeenCalledWith([tile.x, tile.y], false);
+    // Off the canvas (or behind the camera): nowhere to point.
+    expect(project(-400, -400)).toBeNull();
+
+    view.unmount();
+    expect(onWorldToClientChange).toHaveBeenLastCalledWith(null);
+  });
+
   it('records tile click replay cursor markers with the left click type', () => {
     const onReplayCursorClick = vi.fn();
     render(
@@ -1228,6 +1285,7 @@ function createState(): SimulationState {
 type ViewportOptionProps = {
   showNpcAttackTimerMetronome?: boolean;
   playerOverheadNumbers?: PlayerOverheadNumbers;
+  ghostActor?: GhostActorInput | null;
 };
 
 const VIEWPORT_HARNESSES = [
@@ -1637,5 +1695,144 @@ describe.each(VIEWPORT_HARNESSES)('$label hitsplat and bar stacking', ({ renderV
     expect(healthBars.domIndex).toBeGreaterThan(hitsplats.domIndex);
     expect(hitsplats.zIndex).toBeGreaterThan(healthBars.zIndex);
     expect(hitsplats.zIndex).toBeGreaterThan(timerBars.zIndex);
+  });
+});
+
+describe.each(VIEWPORT_HARNESSES)('$label ghost actor input', ({ renderViewport }) => {
+  const advanceFrame = installFrameQueue();
+  const ghost: GhostActorInput = { identity: 'example', frames: [], tickOffset: 1, visible: true, opacity: 0.5 };
+
+  it('hands the ghost to the scene on every frame, and nothing when there is none', () => {
+    const withGhost: RenderContext[] = [];
+    const without: RenderContext[] = [];
+    renderViewport(
+      (context) => {
+        withGhost.push(context);
+        return createQueue();
+      },
+      { ghostActor: ghost },
+    );
+    renderViewport((context) => {
+      without.push(context);
+      return createQueue();
+    });
+    advanceFrame();
+    advanceFrame();
+    advanceFrame();
+    advanceFrame();
+    expect(withGhost.length).toBeGreaterThan(1);
+    expect(withGhost.every((context) => context.ghost === ghost)).toBe(true);
+    expect(without.length).toBeGreaterThan(1);
+    expect(without.every((context) => context.ghost === undefined)).toBe(true);
+  });
+
+  it('fades an overhead icon that asks for it, and clears the fade when its slot is reused', () => {
+    const icon = { screenX: 400, screenY: 250, iconPath: '/assets/ui/overhead_magic.png', width: 25, height: 25 };
+    let queue: RenderQueue = {
+      ...createQueue(),
+      overheadIcons: [
+        { ...icon, key: 'prayer-overhead-player' },
+        { ...icon, key: 'prayer-overhead-ghost', opacity: 0.3 },
+      ],
+    };
+    const { container } = renderViewport(() => queue);
+    advanceFrame();
+    const images = () => [...container.querySelectorAll<HTMLImageElement>('[data-overhead-icons] img')];
+    expect(images().map((image) => image.style.opacity)).toEqual(['', '0.3']);
+
+    queue = {
+      ...createQueue(),
+      overheadIcons: [
+        { ...icon, key: 'a' },
+        { ...icon, key: 'b' },
+      ],
+    };
+    advanceFrame();
+    expect(images().map((image) => image.style.opacity)).toEqual(['', '']);
+  });
+
+  it('fades an overhead line that asks for it, and clears the fade when its span is reused', () => {
+    const line = { screenX: 400, screenY: 220, textColor: '#ffff00', fontSize: 16 };
+    let queue: RenderQueue = {
+      ...createQueue(),
+      overheadTexts: [
+        { ...line, text: 'Boss line', key: 'actor:boss' },
+        { ...line, text: 'Ranged tell.', key: 'ghost-speech', opacity: 0.5 },
+      ],
+    };
+    const { container } = renderViewport(() => queue);
+    advanceFrame();
+    const spans = () => [...container.querySelectorAll<HTMLSpanElement>('[data-overhead-texts] > span')];
+    expect(spans().map((span) => [span.textContent, span.style.opacity])).toEqual([
+      ['Boss line', ''],
+      ['Ranged tell.', '0.5'],
+    ]);
+
+    queue = {
+      ...createQueue(),
+      overheadTexts: [
+        { ...line, text: 'a', key: 'a' },
+        { ...line, text: 'b', key: 'b' },
+      ],
+    };
+    advanceFrame();
+    expect(spans().map((span) => span.style.opacity)).toEqual(['', '']);
+  });
+});
+
+describe('RenderViewport3D ghost and the camera', () => {
+  const advanceFrame = installFrameQueue();
+
+  it('keeps following the live player while a real scene draws a ghost elsewhere', () => {
+    const ghost: GhostActorInput = {
+      identity: 'example',
+      frames: [
+        {
+          tick: 5,
+          previousTile: [20, 20],
+          tile: [20, 20],
+          path: [],
+          facing: 0,
+          running: false,
+          attackTarget: null,
+          equipment: {},
+          overheadPrayer: null,
+          cues: [],
+          clicks: [],
+        },
+      ],
+      tickOffset: 0,
+      visible: true,
+      opacity: 0.5,
+    };
+    const cameraTargets = [null, ghost].map((ghostActor) => {
+      const projection = createProjection3D({ width: 800, height: 600, dpr: 1 });
+      const scene = new SceneCompositor();
+      const built = vi.spyOn(scene, 'build');
+      const view = render(
+        <RenderViewport3D
+          simulationState={createState()}
+          onTileClick={vi.fn()}
+          showCoordinates={false}
+          renderer={createRenderer()}
+          sceneBuilder={scene}
+          projection3D={projection}
+          ghostActor={ghostActor}
+        />,
+      );
+      for (let frame = 0; frame < 4; frame++) advanceFrame();
+      const drewGhost = built.mock.results.some(({ value }) =>
+        (value as RenderQueue).commands.some(
+          (command) => command.kind === 'mesh3d' && command.meshId.startsWith('ghost-'),
+        ),
+      );
+      const { targetX, targetY } = projection.getCameraState();
+      view.unmount();
+      scene.dispose();
+      return { drewGhost, targetX, targetY };
+    });
+
+    expect(cameraTargets[0]).toEqual({ drewGhost: false, targetX: 32.5, targetY: 30.5 });
+    expect(cameraTargets[1]).toEqual({ drewGhost: true, targetX: 32.5, targetY: 30.5 });
   });
 });

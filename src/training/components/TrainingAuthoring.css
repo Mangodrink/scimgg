@@ -1,0 +1,420 @@
+/* Deliberately enabled contributor tools: the recorder page and the take it produced. */
+
+.ts-author__hint {
+  margin: 0 0 8px;
+  color: var(--color-text-muted);
+  font:
+    16px / 18px "RuneScape Plain 11",
+    sans-serif;
+}
+
+/* Which of a Tech's fights to record: one choice per world, the chosen one marked in the accent. */
+.ts-author__worlds {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 8px;
+}
+
+.ts-author__worlds-label {
+  color: var(--color-text-muted);
+  font:
+    16px / 16px "RuneScape Plain 11",
+    sans-serif;
+}
+
+.ts-author__world {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 2px;
+  color: var(--color-text-body);
+  font:
+    16px / 16px "RuneScape Plain 12",
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ts-author__world:hover {
+  background: var(--color-surface-hover);
+}
+
+.ts-author__world[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-secondary) 60%, var(--color-border));
+  color: var(--color-heading);
+}
+
+.ts-author__world-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 50%;
+}
+
+.ts-author__world[aria-pressed="true"] .ts-author__world-mark {
+  border-color: var(--color-secondary);
+  background: var(--color-secondary);
+}
+
+.ts-rec__world {
+  color: var(--color-text-body);
+}
+
+/* ---- The recording row, at the foot of the strip --------------------------------------------- */
+
+/* While recording, the strip's edge takes the recording red, as a hold takes the accent. */
+.training-strip[data-authoring="recording"] {
+  border-color: color-mix(in srgb, var(--color-error) 70%, var(--color-border));
+}
+
+.ts-rec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px 4px 12px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+}
+
+.ts-rec[data-state="recording"] {
+  border-top-color: color-mix(in srgb, var(--color-error) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--color-error) 14%, var(--color-bg-solid));
+}
+
+.ts-rec__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 12px;
+  height: 20px;
+  color: var(--color-info);
+}
+
+.ts-rec[data-state="usable"] .ts-rec__mark {
+  color: var(--color-success);
+}
+
+.ts-rec:is([data-state="not-usable"], [data-state="no-take"]) .ts-rec__mark {
+  color: var(--color-error);
+}
+
+.ts-rec__dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-error);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ts-rec__dot {
+    animation: ts-rec-blink 1.2s steps(1, end) infinite;
+  }
+}
+
+@keyframes ts-rec-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.ts-rec__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 239px) {
+  .ts-rec {
+    flex-wrap: wrap;
+  }
+  .ts-rec__text {
+    flex-basis: calc(100% - 24px);
+  }
+}
+
+.ts-rec__lead {
+  font-family: "RuneScape Bold 12", sans-serif;
+  font-weight: normal;
+  color: var(--color-heading);
+}
+
+.ts-rec[data-state="recording"] .ts-rec__lead {
+  color: var(--color-error);
+}
+
+.ts-rec:is([data-state="not-usable"], [data-state="no-take"]) .ts-rec__lead {
+  color: var(--color-error);
+}
+
+.ts-rec[data-state="usable"] .ts-rec__lead {
+  color: var(--color-success);
+}
+
+.ts-rec__discard {
+  color: var(--color-text-muted);
+}
+
+.ts-rec__discard:hover {
+  color: var(--color-error);
+}
+
+/* ---- The take, a section of the strip below the row ------------------------------------------- */
+
+/* Part of the strip, not a panel hung below it: text in a short panel hanging outside the strip's
+   box drew grayscale (measured), and inside the strip it shares the strip's opaque layer. The fight
+   below is ready again, not running, and the row above hides the section. Its own opaque fill as a
+   scroller (Veto 2). */
+.ts-take {
+  max-height: min(560px, calc(100vh - 320px));
+  /* biome-ignore lint/suspicious/noDuplicateProperties: deliberate progressive-enhancement pair. Browsers without dvh keep the vh value; the cascade is the fallback mechanism. */
+  max-height: min(560px, calc(100dvh - 320px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-bg-solid);
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 1px 1px;
+  color: var(--color-text-body);
+  user-select: text;
+}
+
+/* The verdict leads on a wash of its own color; every wash is opaque, over the strip's fill. */
+.ts-take__verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--color-bg-elevated);
+}
+
+.ts-take[data-verdict="usable"] .ts-take__verdict {
+  background: color-mix(in srgb, var(--color-success) 9%, var(--color-bg-elevated));
+}
+
+.ts-take:is([data-verdict="not-usable"], [data-verdict="no-take"]) .ts-take__verdict {
+  background: color-mix(in srgb, var(--color-error) 12%, var(--color-bg-elevated));
+}
+
+/* A finished take that is not usable takes the strip's edge too, as a recording does. */
+.training-strip:has(.ts-rec:is([data-state="not-usable"], [data-state="no-take"])) {
+  border-color: color-mix(in srgb, var(--color-error) 55%, var(--color-border));
+}
+
+.ts-take__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 12px;
+  height: 20px;
+  color: var(--color-info);
+}
+
+.ts-take[data-verdict="usable"] .ts-take__icon {
+  color: var(--color-success);
+}
+
+.ts-take:is([data-verdict="not-usable"], [data-verdict="no-take"]) .ts-take__icon {
+  color: var(--color-error);
+}
+
+.ts-take__summary {
+  flex: 1;
+  min-width: 0;
+}
+
+.ts-take__headline,
+.ts-take__reason {
+  margin: 0;
+  color: var(--color-text-body);
+}
+
+.ts-take__reason {
+  margin-top: 6px;
+}
+
+.ts-take__lead {
+  font-family: "RuneScape Bold 12", sans-serif;
+  font-weight: normal;
+  color: var(--color-heading);
+}
+
+.ts-take[data-verdict="usable"] .ts-take__lead {
+  color: var(--color-success);
+}
+
+.ts-take:is([data-verdict="not-usable"], [data-verdict="no-take"]) .ts-take__lead {
+  color: var(--color-error);
+}
+
+.ts-take[data-verdict="checking"] .ts-take__headline {
+  color: var(--color-text-muted);
+}
+
+.ts-take__section {
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.ts-take__heading {
+  margin: 0 0 6px;
+  color: var(--color-text-muted);
+  font:
+    16px / 16px "RuneScape Plain 11",
+    sans-serif;
+}
+
+.ts-take__note {
+  margin: 0 0 6px;
+  color: var(--color-text-muted);
+  font:
+    16px / 16px "RuneScape Plain 11",
+    sans-serif;
+}
+
+/* Code in the take: the snippet, input types, frame values. Code is not a pixel-font surface
+   (DESIGN.md, Typography: the Cache Explorer's code readouts). */
+.ts-take__mono,
+.ts-take__code {
+  font-family: Consolas, "DejaVu Sans Mono", monospace;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ts-take__mono {
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+}
+
+.ts-take__diff {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 6px 0 0;
+}
+
+.ts-take__diff dt {
+  color: var(--color-text-muted);
+  font:
+    16px / 16px "RuneScape Plain 11",
+    sans-serif;
+}
+
+.ts-take__diff dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  margin: 0;
+  line-height: 16px;
+}
+
+.ts-take__rejected,
+.ts-take__report {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ts-take__reject {
+  display: grid;
+  grid-template-columns: 56px max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.ts-take__reject + .ts-take__reject {
+  border-top: 1px solid var(--color-border);
+}
+
+.ts-take__tick {
+  color: var(--color-secondary);
+  white-space: nowrap;
+}
+
+.ts-take__why {
+  color: var(--color-text-muted);
+}
+
+.ts-take__cycle + .ts-take__cycle {
+  margin-top: 8px;
+}
+
+.ts-take__cycle-name {
+  margin: 0;
+  color: var(--color-text-body);
+}
+
+.ts-take__snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ts-take__snippet-head .ts-take__heading {
+  margin: 0;
+}
+
+.ts-take__copy[data-copy="copied"] {
+  color: var(--color-success);
+}
+
+/* A long line (the header comment, a literal action) wraps rather than hiding off the edge; copying
+   keeps the source's own lines. It can still scroll as a last resort, so it paints its own opaque
+   fill (Veto 2). */
+.ts-take__code {
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--color-surface-inset);
+  border: 1px solid var(--color-border);
+  border-radius: 2px;
+  color: var(--color-text-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+  user-select: text;
+  cursor: text;
+}
+
+/* Not ready to paste: the snippet stays legible but its edge says so. */
+.ts-take__code[data-usable="false"] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--color-error) 55%, var(--color-border));
+}
+
+.ts-take__code::selection {
+  background: color-mix(in srgb, var(--color-primary) 45%, var(--color-surface-inset));
+  color: var(--color-heading);
+}
+
+.ts-take__report {
+  color: var(--color-text-muted);
+  font:
+    16px / 18px "RuneScape Plain 11",
+    sans-serif;
+}
+
+.ts-take__report li + li {
+  margin-top: 2px;
+}
+
+.ts-take__foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-border);
+}

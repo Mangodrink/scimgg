@@ -254,7 +254,7 @@ describe('ReplayControls', () => {
   it('locks editing, metadata and playback while restoring', () => {
     render(
       <ReplayControls
-        {...makeProps({ replayPractice: makeReplayPractice({ busy: true, message: 'Restoring tick…' }) })}
+        {...makeProps({ replayPractice: makeReplayPractice({ busy: true, message: 'Restoring tick' }) })}
       />,
     );
     for (const name of ['Previous tick', 'Next tick', 'Play replay', 'Take over', 'Practice'])
@@ -269,7 +269,7 @@ describe('ReplayControls', () => {
     render(
       <ReplayControls
         {...makeProps({
-          replayPractice: makeReplayPractice({ busy: true, message: 'Restoring tick…' }),
+          replayPractice: makeReplayPractice({ busy: true, message: 'Restoring tick' }),
           playbackError: 'Replay failed.',
         })}
       />,
@@ -289,7 +289,7 @@ describe('ReplayControls', () => {
     );
     expect(screen.queryByRole('status')).toBeNull();
     view.rerender(
-      <ReplayControls {...props} replayPractice={makeReplayPractice({ busy: true, message: 'Restoring tick…' })} />,
+      <ReplayControls {...props} replayPractice={makeReplayPractice({ busy: true, message: 'Restoring tick' })} />,
     );
     expect(screen.queryByRole('status')).toBeNull();
   });
@@ -305,7 +305,7 @@ describe('ReplayControls', () => {
           startTick: 5,
           startFrameIndex: 4,
           busy: true,
-          message: 'Restoring tick…',
+          message: 'Restoring tick',
         })}
       />,
     );

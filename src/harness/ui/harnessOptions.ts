@@ -3,6 +3,10 @@ import type { RenderStatus } from '../../render/core/renderer';
 import type { HarnessOutcome } from '../devHarnessTypes';
 import { isTerminalSurface } from './harnessSurfaces';
 import { isReplayChapterFixture, type ReplayChapterFixture } from './replayChapterFixture';
+import { isStepMarkMoment, isStepMarkSide, type StepMarkMomentName, type StepMarkSide } from './stepMarksFixtures';
+import type { CatalogPage } from './TrainingCatalogPreview';
+import { isTrainingPointerScenario, type TrainingPointerScenario } from './trainingPointerScenarios';
+import { isTrainingStripFixture, type TrainingStripFixture } from './trainingStripFixtures';
 
 /**
  * Everything the UI harness reads out of the URL. Each option maps to a query
@@ -65,6 +69,31 @@ export interface HarnessOptions {
   /** With `strangle`, load the cache mirror so the preview draws the interface's models (`?strangleModels=1`), as the app does once its cache has loaded. */
   strangleModels: boolean;
   /**
+   * A training strip state to preview (`?trainingStrip=cycle-live`). Not a surface: the strip's
+   * states come deep in a drill on the real fight, so `TrainingStripPreview` mounts the real strip
+   * over a fake session view (`trainingStripFixtures.ts`). `trainingStripTicks` runs its clock.
+   */
+  trainingStrip: TrainingStripFixture | null;
+  trainingCatalog: 12 | 40 | null;
+  trainingCatalogPage: CatalogPage;
+  trainingStripTicks: boolean;
+  /**
+   * The demonstrator's pointer over fake cues and a fake resolver (`?trainingPointer=press`):
+   * `loop` runs it, the other scenarios hold one moment (`TrainingPointerPreview`).
+   */
+  trainingPointer: TrainingPointerScenario | null;
+  /** With `trainingPointer`, the UI scale its tooltip card follows (`?trainingPointerScale=1.5`), between 0.5 and 4. */
+  trainingPointerScale: number;
+  /**
+   * A training step marker at a moment of a mode (`?stepMarks=watch`), as the 2D view draws it. Not a
+   * surface: the harness mounts no world view, so `StepMarksPreview` draws it on its own canvas.
+   */
+  stepMarks: StepMarkMomentName | null;
+  /** With `stepMarks`, the isometric 2D view rather than the top-down one (`?stepMarksIso=1`). */
+  stepMarksIso: boolean;
+  /** With `stepMarks`, which side of the player the step tile is (`?stepMarksStep=north`): east by default. */
+  stepMarksStep: StepMarkSide;
+  /**
    * The Fortis Colosseum start wave (`?encounter=sol_heredit&colosseumStartWave=4`), saved before
    * the app mounts like a player's Start wave choice, so the run opens on that wave's modifier choice.
    * `null` for anything but a whole wave 1-12 in `sol_heredit`.
@@ -105,6 +134,12 @@ function boolParam(params: URLSearchParams, key: string, fallback: boolean): boo
   return raw !== '0' && raw !== 'false';
 }
 
+/** A UI scale from the URL, kept to the range the app offers; anything else is 1. */
+function scaleParam(raw: string | null): number {
+  const value = raw === null ? Number.NaN : Number(raw);
+  return Number.isFinite(value) && value >= 0.5 && value <= 4 ? value : 1;
+}
+
 function intParam(params: URLSearchParams, key: string, fallback: number): number {
   const raw = params.get(key);
   if (raw === null) return fallback;
@@ -130,6 +165,15 @@ export const HARNESS_DEFAULT_OPTIONS: HarnessOptions = {
   replayChaptersMobile: false,
   strangle: null,
   strangleModels: false,
+  trainingStrip: null,
+  trainingCatalog: null,
+  trainingCatalogPage: 'home',
+  trainingStripTicks: false,
+  trainingPointer: null,
+  trainingPointerScale: 1,
+  stepMarks: null,
+  stepMarksIso: false,
+  stepMarksStep: 'east',
   colosseumStartWave: null,
 };
 
@@ -163,6 +207,10 @@ export function parseHarnessOptions(search: string): HarnessOptions {
   const rawRenderStatusHeld = params.get('renderStatusHeld');
   const rawReplayChapters = params.get('replayChapters');
   const rawStrangle = params.get('strangle');
+  const rawTrainingStrip = params.get('trainingStrip');
+  const catalog = params.get('trainingCatalog');
+  const catalogPage = params.get('trainingCatalogPage');
+  const rawTrainingPointer = params.get('trainingPointer');
   const rawStartWave = params.get('colosseumStartWave');
   const startWave = rawStartWave !== null && /^\d+$/.test(rawStartWave) ? Number(rawStartWave) : Number.NaN;
 
@@ -188,6 +236,18 @@ export function parseHarnessOptions(search: string): HarnessOptions {
     strangle:
       rawStrangle === '4' || rawStrangle === '5' || rawStrangle === '6' ? (Number(rawStrangle) as 4 | 5 | 6) : null,
     strangleModels: boolParam(params, 'strangleModels', false),
+    trainingStrip: isTrainingStripFixture(rawTrainingStrip) ? rawTrainingStrip : null,
+    trainingCatalog: catalog === '12' ? 12 : catalog === '40' ? 40 : null,
+    trainingCatalogPage:
+      catalogPage === 'fight' || catalogPage === 'dock' || catalogPage === 'preview' || catalogPage === 'single'
+        ? catalogPage
+        : 'home',
+    trainingStripTicks: boolParam(params, 'trainingStripTicks', false),
+    trainingPointer: isTrainingPointerScenario(rawTrainingPointer) ? rawTrainingPointer : null,
+    trainingPointerScale: scaleParam(params.get('trainingPointerScale')),
+    stepMarks: isStepMarkMoment(params.get('stepMarks')) ? (params.get('stepMarks') as StepMarkMomentName) : null,
+    stepMarksIso: boolParam(params, 'stepMarksIso', false),
+    stepMarksStep: isStepMarkSide(params.get('stepMarksStep')) ? (params.get('stepMarksStep') as StepMarkSide) : 'east',
     colosseumStartWave: encounter === 'sol_heredit' && startWave >= 1 && startWave <= 12 ? startWave : null,
   };
 }

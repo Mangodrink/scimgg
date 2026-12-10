@@ -55,9 +55,12 @@ const OPAQUE_SURFACES: readonly (readonly [file: string, selector: string])[] = 
   ['components/HardwareAccelWarning.css', '.hw-accel-strip'],
   ['components/ui/SystemNotice.css', '.sys-notice'],
   ['components/BrowserSuggestions.css', '.browser-suggestion'],
-  ['tutorial/components/TutorialOverlay.css', '.tutorial-beam'],
-  ['tutorial/components/TutorialOverlay.css', '.tutorial-beam-menu'],
-  ['tutorial/components/TutorialOverlay.css', '.tutorial-codex'],
+  ['training/components/TrainingStrip.css', '.training-strip'],
+  ['training/components/TrainingStrip.css', '.ts-options'],
+  ['components/TutorialPickerModal.css', '.tp-shell'],
+  // Docked beside the live scene, the foot carries the previewed lesson's text and starts.
+  ['components/TutorialPickerModal.css', '.tp-foot'],
+  ['training/components/TrainingStrip.css', '.ts-results'],
 ];
 
 /**
@@ -69,7 +72,6 @@ const SCROLLING_TEXT_BOXES: readonly (readonly [file: string, selector: string])
   ['components/launcher/EncounterWorkbench.css', '.encounter-workbench__body'],
   ['components/SpawnLayoutMap.css', '.spawn-picker'],
   ['components/launcher/TopChrome.css', '.launcher-pane__body'],
-  ['tutorial/components/TutorialOverlay.css', '.tutorial-codex-body'],
   ['components/ModifiersModal.css', '.modifiers-modal-body'],
   ['encounters/colosseum/ColosseumIntermission.css', '.colosseum-intermission__scroll'],
   ['components/MobileToolWindow.css', '.osm-tools__practice-content'],
@@ -77,6 +79,13 @@ const SCROLLING_TEXT_BOXES: readonly (readonly [file: string, selector: string])
   ['components/MobileToolWindow.css', '.osm-tools__menu'],
   ['components/MobileToolWindow.css', '.osm-tools__compact-note'],
   ['components/MobileToolWindow.css', '.osm-tools__window[data-tiny-slot] .osm-tools__practice'],
+  ['components/TutorialPickerModal.css', '.tp-body'],
+  ['training/components/TrainingStrip.css', '.ts-reader'],
+  ['training/components/TrainingStrip.css', '.ts-content'],
+  ['training/components/TrainingStrip.css', '.ts-options'],
+  ['training/components/TrainingStrip.css', '.ts-detail'],
+  ['training/components/TrainingAuthoring.css', '.ts-take'],
+  ['training/components/TrainingAuthoring.css', '.ts-take__code'],
 ];
 
 /** The pack's opaque fills. The `--hud-bg` and `*-translucent` tokens are not among them. */
@@ -85,6 +94,8 @@ const OPAQUE_FILLS = new Set([
   'var(--color-bg)',
   'var(--color-bg-elevated)',
   'var(--color-surface)',
+  // The frame of a card (its cap and foot): `--color-surface` by another name.
+  'var(--chrome-cap-bg)',
   'var(--color-surface-inset)',
   // The system-notice family's fill. Each host picks the opaque token that reads against its own
   // backdrop (`bg-solid` over the scene, `surface` on the browser support screen); the fallback

@@ -729,6 +729,60 @@ describe('UIOverlayRenderer', () => {
     });
   });
 
+  describe('player speech', () => {
+    const say = (state: SimulationState, speech: string | null, ceilingY: number | null = null) => {
+      const queue = createQueue();
+      renderer.buildPlayerSpeech(queue, createMockProjection(), state, [31, 25], speech, ceilingY);
+      return queue.overheadTexts ?? [];
+    };
+    /** The ghost's speech for a ghost standing where the player does, with the same prayer up. */
+    const ghostSays = (prayer: PrayerType | null, speech: string, ceilingY?: number) => {
+      const queue = createQueue();
+      renderer.buildGhostOverheads(queue, createMockProjection(), {
+        prayer,
+        speech,
+        visualPos: [31, 25],
+        opacity: 0.5,
+        ...(ceilingY === undefined ? {} : { ceilingY }),
+      });
+      const [line] = queue.overheadTexts ?? [];
+      const { key: _key, opacity: _opacity, ...rest } = line;
+      return rest;
+    };
+
+    it('says nothing without a line', () => {
+      expect(say(createBaseState(), null)).toEqual([]);
+      expect(say(createBaseState(), '')).toEqual([]);
+    });
+
+    it('looks and stands as the ghost’s speech does: above the prayer icon, or the head with none', () => {
+      for (const prayer of [PrayerType.ProtectRange, null]) {
+        const [line] = say(createBaseState({ activePrayer: prayer }), 'Ranged tell.');
+        const { key, ...rest } = line;
+        expect(key).toBe('player-speech');
+        expect(rest).toEqual(ghostSays(prayer, 'Ranged tell.'));
+        expect(line).not.toHaveProperty('opacity');
+      }
+      // A prayer with no overhead icon (Augury) stands it on the head, as no prayer does.
+      expect(say(createBaseState({ activePrayer: PrayerType.Augury }), 'x')[0].screenY).toBe(
+        say(createBaseState({ activePrayer: null }), 'x')[0].screenY,
+      );
+    });
+
+    it('stands clear of the player’s overhead numbers above the icon', () => {
+      const state = createBaseState({ activePrayer: PrayerType.ProtectRange, currentTick: 1 });
+      const queue = createQueue();
+      const top = renderer.buildOverheadNumbers(queue, createMockProjection(), state, [31, 25], {
+        tickCounter: { fontSize: 16, abovePrayerIcon: true, offsetX: 0, offsetY: 0, max: 4 },
+        attackCooldown: null,
+      });
+      expect(top).not.toBeNull();
+      const [line] = say(state, 'Ranged tell.', top);
+      expect(line.screenY).toBeLessThan(top!);
+      expect(line.screenY).toBe(ghostSays(PrayerType.ProtectRange, 'Ranged tell.', top!).screenY);
+    });
+  });
+
   describe('tick counter overhead', () => {
     const PLAYER_POS: [number, number] = [31, 25];
 

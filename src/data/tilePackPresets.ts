@@ -227,30 +227,7 @@ const YAMA_MAGE_CONTRACT: TilePackPreset = {
   ],
 };
 
-/**
- * "Wave Dodge Lane" — beginner practice markers for the Shadow Waves tutorial.
- * The shadow wave sweeps north up the lane; each time it reaches the tile four
- * ahead of you, you run one tile to the next marker and let the wave pass beneath
- * you. Alternating colors show the step pattern: you shuttle from one color to the
- * next.
- */
-const YAMA_WAVE_CROSS: TilePackPreset = {
-  id: 'yama_p3_wave_cross',
-  name: 'Wave Dodge Lane',
-  description: 'Beginner shadow-wave dodge. Run between the marked tiles as each wave sweeps past',
-  encounterKind: 'yama_p3',
-  hidden: true,
-  markers: [rl(30, 40, C.SAFE), rl(30, 38, C.WAVE), rl(30, 36, C.SAFE), rl(30, 34, C.WAVE)],
-};
-
-const YAMA_P3_PRESETS: TilePackPreset[] = [
-  YAMA_GNOMONOFLY,
-  YAMA_DONOFLY,
-  YAMA_NO_FLY,
-  YAMA_GODFLY,
-  YAMA_MAGE_CONTRACT,
-  YAMA_WAVE_CROSS,
-];
+const YAMA_P3_PRESETS: TilePackPreset[] = [YAMA_GNOMONOFLY, YAMA_DONOFLY, YAMA_NO_FLY, YAMA_GODFLY, YAMA_MAGE_CONTRACT];
 
 /**
  * Inferno tiles as published by RuneMarkers (MIT; it and its tile credits are attributed in
@@ -808,16 +785,6 @@ registerPresets(OLM_PRESETS);
  */
 export function getPresetsForEncounter(encounterKind: string): TilePackPreset[] {
   return PRESETS_BY_ENCOUNTER.get(baseEncounterKind(encounterKind)) ?? [];
-}
-
-/**
- * The packs a player may pick from. Use this for anything that renders the pack
- * list; every other caller — resolving active ids into markers, clearing every
- * pack, exporting one — wants `getPresetsForEncounter`, because a hidden pack a
- * tutorial switched on still has to render and still has to be clearable.
- */
-export function getListedPresetsForEncounter(encounterKind: string): TilePackPreset[] {
-  return getPresetsForEncounter(encounterKind).filter((preset) => !preset.hidden);
 }
 
 export function getPresetById(presetId: string): TilePackPreset | undefined {

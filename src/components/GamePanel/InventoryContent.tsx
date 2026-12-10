@@ -537,6 +537,7 @@ export const InventoryContent: React.FC<InventoryContentProps> = ({
           <button
             key={`slot-${pos.x}-${pos.y}`}
             type="button"
+            data-inventory-slot={index}
             aria-label={slot ? `Item ${slot.id}` : undefined}
             onMouseDown={(e) => {
               contextMenuHandlers?.onMouseDown(e);

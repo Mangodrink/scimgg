@@ -8,7 +8,7 @@ import type { ColosseumHeldOrb } from '../../npcs/colosseum/visualEvents';
 import { rgbToHsl } from '../../rs/util/ColorUtil';
 import type { Coordinate, NpcSnapshot, SimulationState } from '../../types/simulation';
 import { DEFAULT_TILE_MARKER_WIDTH } from '../../types/tileMarkers';
-import type { Camera3D, Projection2D, Viewport } from '../core/camera';
+import { isCamera3D, type Projection2D, type Viewport } from '../core/camera';
 import type { RenderQueue } from '../core/commands';
 import { rgbaFromHex } from '../core/types';
 import { type OneShotSpotAnimRequest, updateOneShotSpotAnim } from '../effects/spotAnimPlayback';
@@ -96,12 +96,6 @@ const SOL_BEAM_SPOTANIMS: readonly number[] = [
 
 /** The seated Sol's render-only actor: not in the simulation, never targetable or hit-tested. */
 export const SEATED_SOL_RENDER_ACTOR_ID = 'sol-seated';
-
-/** The 3D viewport hands `build` the `Projection3D` it then renders with; 2D projections are not cameras. */
-function isCamera3D(projection: Projection2D): projection is Projection2D & Camera3D {
-  const candidate = projection as Partial<Camera3D>;
-  return typeof candidate.viewMatrix === 'function' && typeof candidate.projectionMatrix === 'function';
-}
 
 export class ColosseumSceneCompositor extends SceneCompositor {
   private readonly cullSolMeleeOutsideView: boolean;

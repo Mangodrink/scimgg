@@ -57,7 +57,7 @@ inline in the suite (`BLOODIED_BLOWS_CAPTURE_EXPLOSIONS`, `CROSS_CONTRACT_EXPLOS
 | Void flare fuse | Packet-verified: detonation at add + 3 + E/30 + 2, E = fuse bar `endtime`. P3 beat pairs and Divine drumbeat singles carry E=600 (explode add+25); base P3 melee-swing singles E=360 (add+17); P1/P2's add+26 is E=630. Untargetable until add+3, when both bars appear. No contract melee-flare detonation is measured: `glyphic2` records an E=360 single at control+33 that ends without detonating | `VOID_FLARE_CHARGE_TICKS = 25`, `MELEE_VOID_FLARE_CHARGE_TICKS = 17` |
 | Void flare pair cadence | Two flares at capture control+61, +131, … in every capture | `voidFlareBeats: [8]` |
 | Void flare corners | Strict round-robin `(26,25) → (23,33) → (35,25) → (38,33)`, one shared pointer per flare; all 50 P3 spawns across the eight captures fit, pairs and drumbeat singles alike. Only the start corner varies (all four occur). No capture has a contested corner; the blocked-corner rule is policy (§3) | |
-| Ranged-style alternation | Fire/shadow parity advances once per **cast**; specials and melee swings leave it alone. The opener is either: eight of the eleven fixtures open on shadow, `baseLong`, `baseKnownGear` and `sensory2` on fire. In the captures that record phase 2 it matches the color of phase 2's northern glyphs (Shadow → ranged, Fire → magic) | `firstRangeMageType` rolled 50/50 per fight, standing in for P2 |
+| Ranged-style alternation | Fire/shadow parity advances once per **cast**; specials and melee swings leave it alone. The opener is either: eight of the eleven fixtures open on shadow, `baseLong`, `baseKnownGear` and `sensory2` on fire. In the captures that record phase 2 it matches the color of phase 2's northern glyphs (Shadow → ranged, Fire → magic). Wiki statement, not a capture fact ([Yama/Strategies](https://oldschool.runescape.wiki/w/Yama/Strategies)): in phase 3 he "will start with the style of the more abundant glyph in the previous phase; e.g if the glyphs closest to the throne were shadow, he will open with a ranged (shadow) attack". The captures show only the match with the northern glyphs: they do not count the glyphs, and no capture fact here says which side the throne is on | `firstRangeMageType` rolled 50/50 per fight, standing in for P2 |
 | Void flare explosion | §5 | `explosionDamage: { atZeroHp: [8, 17], perRemainingHp: 7/16 }` |
 
 ## 2. Individual contracts
@@ -494,3 +494,32 @@ Each X is clipped to a central band so it never reaches the corners
 Contracts share the cadence (cycle bases at control+12+70k) but use deltas `[0,15,22]` and fire all
 three waves in the first cycle; the divine captures read `[0,15|16,22|23]`. The ±1 delta difference
 is consistent across contract captures (medium confidence it is intentional rather than noise).
+
+#### Melee swings
+
+Phase 3 Yama stays in the centre and swings only at a player beside him: "Unlike the previous phases in
+which he chases melee players, he will remain in place", his melee "is only used if the target is
+adjacent to him", and a void flare "will always spawn if Yama attacks with melee" (Yama/Strategies
+§ Fight overview and § Phase 3). The published melee methods all rest on not being adjacent when he
+attacks; the Godfly is described as standing in front of Yama and stepping "out of melee range every
+time Yama attacks" (Yama/Strategies § Melee Yama P3 Methods).
+
+The simulator decides the attack on each beat tick, after that tick's movement: a player within one
+tile of Yama's 5×5 footprint gets a swing, which starts on the next tick, whatever the beat would
+otherwise have been (a Shadow Crash beat included); any other position gets the beat's cast or crash
+([`yama.ts`](../../src/npcs/yama/yama.ts) `postTick`, `isPlayerInMeleeRange`). Which tick the game
+samples adjacency on is not established here: the beat tick is how the simulator implements it, and
+this document records no capture evidence for it.
+
+**Simulator practice option, not game behavior: a standard attack on Shadow Crash beats.** With
+`yamaAttackOnShadowCrashBeats` set and Shadow Crash off (`fireballs`), a beat Yama would spend on a
+Shadow Crash also queues his standard magic or ranged attack for a player out of melee range, so
+every beat brings an attack, seven ticks apart ([`yama.ts`](../../src/npcs/yama/yama.ts) `postTick`;
+set by [`YamaEncounter.ts`](../../src/encounters/yamaP3/YamaEncounter.ts) only while Shadow Crash is
+off). In the game those beats are Shadow Crash and bring no standard attack (§1, special cadence),
+and without this option the simulator leaves them empty when Shadow Crash is off. The fire and
+shadow alternation therefore advances on every beat under the option, where the game's advances
+once per cast and a special leaves it alone (§1, ranged-style alternation). It is off by default,
+is not a Practice control, and is set only by the melee training lesson
+(`src/training/content/yama/melee-step-out.tech.ts`), by the maintainer's ruling for that practice
+scenario; no source is claimed for it.

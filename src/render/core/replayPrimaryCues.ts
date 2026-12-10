@@ -1,5 +1,5 @@
 import { getSpecialAttackDef } from '../../core/combat/player/specialAttacks/registry';
-import { type AttackKind, isCoreEvent, type WeaponMotion } from '../../core/events/types';
+import { type AttackKind, type GameEvent, isCoreEvent, type WeaponMotion } from '../../core/events/types';
 import { getSpellVisuals } from '../../data/spellVisuals';
 import {
   getPlayerBlockAnimations,
@@ -8,6 +8,7 @@ import {
   PLAYER_EAT_SEQ_ID,
 } from '../../data/weaponAnimations';
 import { getWeaponCombatVisuals } from '../../data/weaponCombatVisuals';
+import type { PlayerEquipment } from '../../rs/model/PlayerModelLoader';
 import type { AnimationSequence } from './animation';
 import type { ReplayEffectSourceFrame } from './replayEffectContext';
 import type { PrimarySpec } from './replayPrimaryIndex';
@@ -61,11 +62,18 @@ export function playerPrimarySpec(
 }
 
 export function describePlayerPrimaries(frame: ReplayEffectSourceFrame): readonly PlayerPrimaryCue[] {
+  return describePlayerPrimaryEvents(frame.events, frame.state.playerEquipment);
+}
+
+/** The player's primary animation cues among one tick's `events`, `equipment` being what they wear after it. */
+export function describePlayerPrimaryEvents(
+  events: readonly GameEvent[],
+  equipment: PlayerEquipment,
+): readonly PlayerPrimaryCue[] {
   const cues: PlayerPrimaryCue[] = [];
   let attack: PlayerPrimaryCue | undefined;
   let intro: PlayerPrimaryCue | undefined;
-  const equipment = frame.state.playerEquipment;
-  for (const event of frame.events) {
+  for (const event of events) {
     if (event.type === 'item_consumed')
       cues.push({ tick: event.tick, kind: 'consume', sequenceIds: [PLAYER_EAT_SEQ_ID] });
     if (isCoreEvent(event, 'hit_applied') && event.targetId === 'player')

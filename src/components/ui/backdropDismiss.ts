@@ -18,10 +18,10 @@ export function useBackdropDismiss(
   const outside = (target: EventTarget) => !(target instanceof Node && card.current?.contains(target));
   return {
     onPointerDown: (event) => {
-      pressedOutside.current = outside(event.target);
+      pressedOutside.current = event.button === 0 && outside(event.target);
     },
     onClick: (event) => {
-      const dismiss = pressedOutside.current && outside(event.target);
+      const dismiss = event.button === 0 && pressedOutside.current && outside(event.target);
       pressedOutside.current = false;
       if (dismiss) onDismiss();
     },

@@ -81,7 +81,6 @@
     sans-serif;
 }
 
-.slot-picker__close,
 .slot-picker__clear,
 .slot-picker__filters button {
   box-sizing: border-box;
@@ -97,16 +96,6 @@
   cursor: pointer;
 }
 
-.slot-picker__close {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-}
-
-.slot-picker__close:hover,
 .slot-picker__clear:hover:not(:disabled),
 .slot-picker__filters button:hover {
   background: var(--color-surface-hover);
@@ -202,14 +191,15 @@
 }
 
 @media (pointer: coarse), (max-width: 720px), (max-height: 540px) {
-  .slot-picker__close,
   .slot-picker__clear,
   .slot-picker__filters button {
     min-height: 44px;
   }
 
+  /* The shared close X at a thumb's size wherever the picker's other controls take it. */
   .slot-picker__close {
     width: 44px;
+    height: 44px;
   }
 
   .slot-picker__option {

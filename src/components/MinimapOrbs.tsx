@@ -4,6 +4,7 @@ import { SOULREAPER_MAX_STACKS } from '../core/combat/player/soulreaper';
 import { VENOM_THRESHOLD } from '../core/poison';
 import type { ReplayClickType } from '../core/ReplayRecorder';
 import { MINIMAP, MOBILE } from '../resourcePack';
+import type { MinimapOrbTarget } from '../tutorial/targetSelectors';
 import {
   type CompactOrbId,
   type CompactOrbsLayout,
@@ -120,6 +121,8 @@ interface OrbProps {
   contextMenuProps?: ReturnType<ContextMenuContextType['bindContextMenu']>;
   tooltipProps?: ReturnType<TooltipAPIContextType['bindTooltip']>;
   'data-tutorial'?: string;
+  /** Names the orb's circle for targeting (`data-orb`): an invisible anchor over it, no paint, no hit area. */
+  target?: MinimapOrbTarget;
 }
 
 const ORB_NUMBER_FONT_SIZE = ORB_CIRCLE_SIZE - 10;
@@ -177,6 +180,7 @@ const Orb: React.FC<OrbProps> = ({
   contextMenuProps,
   tooltipProps,
   'data-tutorial': dataTutorial,
+  target,
 }) => {
   const [hovered, setHovered] = useState(false);
   const frame: OrbFrameMetrics = mobileFrame ? MOBILE_ORB_FRAME : DESKTOP_ORB_FRAME;
@@ -348,6 +352,21 @@ const Orb: React.FC<OrbProps> = ({
 
       {flickSweep && <PrayerOrbFlickSweep />}
 
+      {target && (
+        <span
+          data-orb={target}
+          aria-hidden
+          style={{
+            position: 'absolute',
+            left: circleLeft,
+            top: circleTop,
+            width: ORB_CIRCLE_SIZE,
+            height: ORB_CIRCLE_SIZE,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+
       <button
         type="button"
         onMouseDown={
@@ -484,6 +503,7 @@ export const MinimapOrbs: React.FC<MinimapOrbsProps> = ({
       <Orb
         mobileFrame={mobileFrame}
         alt="Hitpoints"
+        target="hitpoints"
         current={currentHP}
         max={maxHP}
         fillSprite={
@@ -498,6 +518,7 @@ export const MinimapOrbs: React.FC<MinimapOrbsProps> = ({
       <Orb
         mobileFrame={mobileFrame}
         alt="Prayer"
+        target="prayer"
         current={currentPrayer}
         max={99}
         fillSprite={isQuickPrayerActive ? MINIMAP.orbPrayerActivated : MINIMAP.orbPrayer}
@@ -516,6 +537,7 @@ export const MinimapOrbs: React.FC<MinimapOrbsProps> = ({
       <Orb
         mobileFrame={mobileFrame}
         alt="Run Energy"
+        target="run"
         current={runEnergy}
         max={100}
         fillSprite={isRunEnabled ? MINIMAP.orbRunActivated : MINIMAP.orbRun}
@@ -533,6 +555,7 @@ export const MinimapOrbs: React.FC<MinimapOrbsProps> = ({
       <Orb
         mobileFrame={mobileFrame}
         alt="Special Attack"
+        target="special"
         current={soulreaperStacks ?? specialAttack}
         max={soulreaperStacks === undefined ? 100 : SOULREAPER_MAX_STACKS}
         fillSprite={specVisuallyActive ? MINIMAP.orbSpecialActivated : MINIMAP.orbSpecial}

@@ -11,9 +11,9 @@
  */
 .status-badge {
   flex: none;
-  font-family: "RuneScape Bold 12", sans-serif;
-  font-size: 11px;
-  line-height: 1;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
   text-transform: uppercase;
   letter-spacing: 1px;
   /* Right padding is 1px short of the left on purpose: `letter-spacing` adds a trailing space
@@ -40,6 +40,6 @@
   padding: 0;
   background: none;
   border: none;
-  /* Nothing boxes it in now, so the tracking has to do the separating. */
-  letter-spacing: 1.5px;
+  /* Nothing boxes it in now, so the tracking has to do the separating. Whole pixels only. */
+  letter-spacing: 1px;
 }

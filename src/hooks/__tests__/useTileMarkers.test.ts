@@ -2,7 +2,7 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getListedPresetsForEncounter, getPresetById, getPresetsForEncounter } from '../../data/tilePackPresets';
+import { getPresetById, getPresetsForEncounter } from '../../data/tilePackPresets';
 import {
   clampTileWidth,
   DEFAULT_MARKER_FILL_OPACITY,
@@ -493,56 +493,5 @@ describe('useTileMarkers fill opacity', () => {
     const { result } = renderHook(() => useTileMarkers('yama_p3'));
 
     expect(result.current.getMarker(30, 30)?.fillOpacity).toBe(1);
-  });
-});
-
-describe('tutorial-owned tile packs', () => {
-  beforeEach(() => {
-    clearTileMarkerStorage();
-  });
-
-  const WAVE_LANE = 'yama_p3_wave_cross';
-
-  it('keeps the wave dodge lane out of the list a player picks from', () => {
-    expect(getListedPresetsForEncounter('yama_p3').map((p) => p.id)).not.toContain(WAVE_LANE);
-    expect(getPresetById(WAVE_LANE)?.hidden).toBe(true);
-  });
-
-  // The Shadow Waves tutorial activates this pack by id, and `effectiveMarkers`
-  // resolves active ids against `getPresetsForEncounter`. Hiding it there too
-  // would let the tutorial's `activate-tile-preset` report success while none of
-  // its four lane tiles ever reach the renderer — a failure no test would catch,
-  // because `presetId` is an unvalidated string.
-  it('still renders the hidden pack once a tutorial switches it on', () => {
-    const preset = getPresetById(WAVE_LANE);
-    expect(preset).toBeDefined();
-    if (!preset) return;
-
-    expect(getPresetsForEncounter('yama_p3').map((p) => p.id)).toContain(WAVE_LANE);
-
-    const { result } = renderHook(() => useTileMarkers('yama_p3'));
-    act(() => {
-      result.current.activateAllPresets([WAVE_LANE]);
-    });
-
-    expect(result.current.activePresetIds).toContain(WAVE_LANE);
-    expect(result.current.effectiveMarkers).toEqual(preset.markers);
-  });
-
-  // The pack has no row to switch off, so the paths that clear packs wholesale
-  // are a player's only way back out of it.
-  it('lets the clear-all path switch the hidden pack back off', () => {
-    const { result } = renderHook(() => useTileMarkers('yama_p3'));
-    act(() => {
-      result.current.activateAllPresets([WAVE_LANE]);
-    });
-    expect(result.current.activePresetIds).toContain(WAVE_LANE);
-
-    act(() => {
-      result.current.deactivateAllPresets(getPresetsForEncounter('yama_p3').map((p) => p.id));
-    });
-
-    expect(result.current.activePresetIds).not.toContain(WAVE_LANE);
-    expect(result.current.effectiveMarkers).toEqual([]);
   });
 });

@@ -37,7 +37,7 @@
 }
 
 .section-title {
-  font-size: 15px;
+  font-size: 16px;
   font-family: "RuneScape Bold 12", sans-serif;
   color: var(--color-secondary);
   text-shadow: 1px 1px 0 #000;
@@ -45,7 +45,8 @@
   transition: color 0.2s ease;
   flex-grow: 1;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  /* Whole pixels only: a half-pixel advance puts every other glyph between pixels. */
+  letter-spacing: 1px;
 }
 
 .collapse-indicator {

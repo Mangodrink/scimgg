@@ -41,8 +41,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 4px 8px 4px 16px;
-  background: var(--color-bg-elevated);
+  padding: 4px 12px 4px 16px;
+  background: var(--chrome-cap-bg);
   border-bottom: 1px solid var(--color-border);
 }
 .shortcuts-modal-title {
@@ -57,12 +57,9 @@
   min-height: 44px;
 }
 .shortcuts-modal-edit {
-  flex: none;
-  margin: 0;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg-solid);
+  margin: 0 0 0 auto;
   color: var(--color-text-muted);
+  font-family: "RuneScape Plain 11", sans-serif;
 }
 .shortcuts-modal-edit .reveal-link {
   display: inline-flex;
@@ -99,7 +96,8 @@
 }
 .shortcuts-modal-list {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  /* One key column for every category, so the descriptions line up down the card like a table. */
+  grid-template-columns: minmax(104px, max-content) minmax(0, 1fr);
   gap: 8px 16px;
   align-items: baseline;
 }
@@ -127,18 +125,20 @@
   .shortcuts-modal-overlay {
     padding: 8px;
   }
-  .shortcuts-modal-header {
-    padding: 12px 8px 12px 16px;
-  }
-  .shortcuts-modal-content {
-    padding: 16px;
-  }
-  .shortcuts-modal-edit {
-    padding: 8px 16px;
-  }
 }
 @media (max-width: 600px) {
   .shortcuts-modal-grid {
     columns: 1;
+  }
+}
+@media (max-width: 500px) {
+  .shortcuts-modal-header {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .shortcuts-modal-edit {
+    order: 1;
+    width: 100%;
+    margin: 0;
   }
 }

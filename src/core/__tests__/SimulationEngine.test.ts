@@ -3050,3 +3050,35 @@ describe('SimulationEngine environmental damage checked prayer', () => {
     );
   });
 });
+
+describe('SimulationEngine reset and queued encounter inputs', () => {
+  /** Records the encounter inputs that reach each tick's NPC band. */
+  class InputProbeEncounter extends LobbyEncounter {
+    readonly observed: { tick: number; equipmentSlotClicks: unknown[]; interfaceClicks: unknown[] }[] = [];
+
+    override getIntroConfig(): null {
+      return null;
+    }
+
+    completeNpcBand(ctx: EncounterContext): [] {
+      this.observed.push({
+        tick: ctx.tick,
+        equipmentSlotClicks: [...(ctx.inputs?.equipmentSlotClicks ?? [])],
+        interfaceClicks: [...(ctx.inputs?.interfaceClicks ?? [])],
+      });
+      return [];
+    }
+  }
+
+  it('drops equipment-slot and interface clicks queued against the outgoing run', () => {
+    const start: Coordinate = [31, 25];
+    const encounter = new InputProbeEncounter();
+    const engine = new SimulationEngine({ encounter, startPos: start });
+    engine.advanceTick(start);
+    engine.queueEquipmentSlotClick('head');
+    engine.queueInterfaceClick('test', 3);
+    engine.reset(start);
+    engine.advanceTick(start);
+    expect(encounter.observed.at(-1)).toEqual({ tick: 1, equipmentSlotClicks: [], interfaceClicks: [] });
+  });
+});

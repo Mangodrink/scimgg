@@ -37,6 +37,12 @@ export interface Camera3D {
   tileToWorld(tile: TileCoord): Vec3;
 }
 
+/** The 3D viewport hands scene builders the `Projection3D` it then renders with; 2D projections are not cameras. */
+export function isCamera3D(projection: Projection2D): projection is Projection2D & Camera3D {
+  const candidate = projection as Partial<Camera3D>;
+  return typeof candidate.viewMatrix === 'function' && typeof candidate.projectionMatrix === 'function';
+}
+
 export type Camera = { kind: '2d'; projection: Projection2D; viewport: Viewport } | { kind: '3d'; camera: Camera3D };
 
 export function createCamera2D(projection: Projection2D, viewport: Viewport): Camera {

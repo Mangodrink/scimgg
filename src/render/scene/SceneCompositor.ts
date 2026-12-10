@@ -8,13 +8,7 @@ import { type GameEvent, isCoreEvent } from '../../core/events/types';
 import type { ReplayDisplayFrame } from '../../core/ReplayRecorder';
 import { TileKeySetCache } from '../../core/tileKeySet';
 import { getSpellVisuals } from '../../data/spellVisuals';
-import {
-  DEFAULT_ANIMATION_SET,
-  getPlayerBlockAnimations,
-  getWeaponAnimationSetWithFallbacks,
-  PLAYER_EAT_SEQ_ID,
-  type WeaponAnimationSet,
-} from '../../data/weaponAnimations';
+import { PLAYER_EAT_SEQ_ID } from '../../data/weaponAnimations';
 import { getWeaponCombatVisuals } from '../../data/weaponCombatVisuals';
 import type { ArenaBounds } from '../../rs/collision/WalkabilityAnalyzer';
 import type { OverlayTypeLoader, UnderlayTypeLoader } from '../../rs/config/flotype/FloTypeLoader';
@@ -40,7 +34,6 @@ import {
   type MapSquareOffsets,
   type TerrainContext,
 } from '../../rs/map/mapSquareBlock';
-import type { ModelData } from '../../rs/model/ModelData';
 import type { ModelLoader } from '../../rs/model/ModelLoader';
 import type { NpcModelLoader } from '../../rs/model/NpcModelLoader';
 import type { PlayerAppearance, PlayerEquipment, PlayerModelLoader } from '../../rs/model/PlayerModelLoader';
@@ -67,8 +60,13 @@ import { frameProfiler } from '../../util/FrameProfiler';
 import { log } from '../../util/Logger';
 import { profiler } from '../../util/Profiler';
 import { createTerrainBuilder } from '../backends/picogl/TerrainBuilder';
-import { type AnimationSequence, type AnimationSystem, CLIENT_TICK_MS } from '../core/animation';
-import type { Projection2D, Viewport } from '../core/camera';
+import {
+  type AnimationSequence,
+  type AnimationSystem,
+  CLIENT_CYCLES_PER_TICK,
+  CLIENT_TICK_MS,
+} from '../core/animation';
+import { isCamera3D, type Projection2D, type Viewport } from '../core/camera';
 import type {
   FillStyle,
   NpcMesh3DCommand,
@@ -104,6 +102,21 @@ import type { SpotAnimStyle, SpotAnimTransform } from '../effects/spotAnimTypes'
 import { createNpcCenterTransformSource } from '../effects/transforms/npcCenterTransform';
 import { LocRenderer, type LocRenderOptions } from '../environment/LocRenderer';
 import { resolveLocRenderFilter, resolveRenderLoc } from '../environment/locRenderFilter';
+import { GhostActor, type SorterCamera } from '../ghost/GhostActor';
+import {
+  GHOST_COLOR_HEX,
+  GHOST_OVERLAP_FADE,
+  ghostClickCross2D,
+  ghostClickCross3D,
+  ghostFootprints2D,
+  ghostFootprints3D,
+  ghostMarker2D,
+  ghostMarker2DTop,
+  ghostStandIn3D,
+} from '../ghost/ghostAnnotations';
+import { ghostClickCrosses, sampleGhostPose } from '../ghost/ghostSampling';
+import { StepArrowPops, stepArrow2D, stepArrow3D } from '../ghost/stepArrow';
+import { stepMarkDrawing } from '../ghost/stepMarks';
 import {
   type SceneObjectLocData,
   type SceneObjectLocModelLoader,
@@ -118,9 +131,17 @@ import {
   PRIMARY_NPC_ACTOR_ID,
 } from '../npc/NpcInstanceManager';
 import { isNpcStandingAt } from '../npc/npcStanding';
+import { speechLineAt } from '../overlay/overheadSpeech';
 import { UIOverlayRenderer } from '../overlay/UIOverlayRenderer';
 import { type PlayerAnimatedMeshPair, PlayerAnimationController } from '../player/PlayerAnimationController';
-import type { PlayerAnimationSet, PlayerAnimModelAdapter } from '../player/playerAnimationTypes';
+import {
+  firstFrameBasedSequence,
+  frameBasedSequence,
+  PlayerModelAdapter,
+  playerAnimationSet,
+  restPose,
+  writePlayerModelMatrix,
+} from '../player/playerBody';
 import { composeTerrainHeights, getTerrainHeight, getTerrainHeightInterpolated } from '../shared/renderUtils';
 import { resolveEncounterLocRenderOptions } from './encounterLocRenderOptions';
 import type { EncounterRenderConfig, NpcRenderConfig } from './encounterRenderConfig';
@@ -223,7 +244,8 @@ export const Z_LAYERS = {
 
 export type { NpcMesh3DCommand, TerrainMesh3DCommand } from '../core/commands';
 
-function tilePolygonCommand(
+/** A tile as the 2D view draws a tile marker: its polygon, filled and stroked. */
+export function tilePolygonCommand(
   projection: Projection2D,
   coord: Coordinate,
   fill?: ColorRGBA,
@@ -294,59 +316,6 @@ function circleCommand(
   };
 }
 
-class PlayerModelAdapter implements PlayerAnimModelAdapter {
-  constructor(
-    private model: ModelData,
-    private originalX: Int32Array,
-    private originalY: Int32Array,
-    private originalZ: Int32Array,
-    private originalFaceAlphas: Int8Array | null,
-    private animationSystem: AnimationSystem,
-    private buildMeshFn: () => PlayerAnimatedMeshPair | null,
-    private applyMeshFn: (meshPair: PlayerAnimatedMeshPair) => void,
-  ) {}
-
-  resetPose(): void {
-    this.model.verticesX.set(this.originalX);
-    this.model.verticesY.set(this.originalY);
-    this.model.verticesZ.set(this.originalZ);
-    // Restore original face alphas because transforms can mutate them across frame rebuilds.
-    if (this.originalFaceAlphas && this.model.faceAlphas) {
-      this.model.faceAlphas.set(this.originalFaceAlphas);
-    }
-  }
-
-  applyFrame(frameId: number): void {
-    const frame = this.animationSystem.loadFrame(frameId);
-    if (frame) {
-      this.model.animate(frame);
-    }
-  }
-
-  applyFrameInterleaved(primaryFrameId: number, secondaryFrameId: number, interleaveOrder: number[]): void {
-    const primaryFrame = this.animationSystem.loadFrame(primaryFrameId);
-    const secondaryFrame = this.animationSystem.loadFrame(secondaryFrameId);
-    if (primaryFrame && secondaryFrame) {
-      this.model.animateInterleaved(primaryFrame, secondaryFrame, interleaveOrder);
-    } else if (primaryFrame) {
-      this.model.animate(primaryFrame);
-    } else if (secondaryFrame) {
-      this.model.animate(secondaryFrame);
-    }
-  }
-
-  commitPose(): void {
-    const meshPair = this.buildMeshFn();
-    if (meshPair) {
-      this.applyMeshFn(meshPair);
-    }
-  }
-
-  applyMesh(meshPair: PlayerAnimatedMeshPair): void {
-    this.applyMeshFn(meshPair);
-  }
-}
-
 /** Whether an encounter's declared assets are still loading, settled with some unusable, or all drawable. */
 export type EncounterAssetState = 'pending' | 'unavailable' | 'ready';
 
@@ -394,6 +363,8 @@ export class SceneCompositor {
   protected locRenderer = new LocRenderer();
   private groundItemRenderer = new GroundItemRenderer();
   private groundItemLoaderSource: GroundItemLoaderSource | null = null;
+  /** The step arrows' pop-ins, per tile. */
+  private readonly stepArrowPops = new StepArrowPops();
   private sceneObjectRenderer: SceneObjectRenderer | null = null;
   private sceneObjectController: SceneObjectController<SimulationState, SceneObjectLocData> | null = null;
   private emittedDeathSpotAnimTick: number | null = null;
@@ -406,6 +377,11 @@ export class SceneCompositor {
   private playerEquipment: PlayerEquipment = {};
   private playerMeshVersion = 0;
   private playerAnimController: PlayerAnimationController | null = null;
+  /** The live player's model loader, kept for the ghost's bodies: a shared, immutable source. */
+  private playerModelLoader: PlayerModelLoader | null = null;
+  /** The presentation-only secondary player; idle while the context carries no ghost. */
+  private readonly ghost = new GhostActor();
+  /** Wall time drawn so far, for the step marks' arrow spin and bob: it moves while a held fight's clock stands still. */
   // Bottom extent of the player model in OSRS model-space Y units.
   // OSRS model Y: positive = below origin. OSRS uses painter's algorithm
   // (actors drawn after terrain), so model feet below Y=0 are visually hidden.
@@ -549,6 +525,7 @@ export class SceneCompositor {
     this.registerTransientReset('npc-animation-clock', () => {
       this.npcAnimationCycle = null;
     });
+    this.registerTransientReset('ghost-pose', () => this.ghost.reset());
     this.registerTransientReset('primary-npc-death-spotanim', () => {
       this.spotAnimRenderer.despawnGroup(PRIMARY_NPC_DEATH_SPOTANIM_GROUP);
       this.emittedDeathSpotAnimTick = null;
@@ -872,6 +849,7 @@ export class SceneCompositor {
     if (this.playerLoading || this._disposed) {
       return;
     }
+    this.playerModelLoader = playerModelLoader;
 
     const newAppearance = appearance ?? this.playerAppearance;
     const newEquipment = equipment ?? this.playerEquipment;
@@ -906,50 +884,15 @@ export class SceneCompositor {
 
         let nextAnimController: PlayerAnimationController | null = null;
         if (this.playerAnimationSystem) {
-          const originalVerticesX = new Int32Array(modelData.mergedModel.verticesX);
-          const originalVerticesY = new Int32Array(modelData.mergedModel.verticesY);
-          const originalVerticesZ = new Int32Array(modelData.mergedModel.verticesZ);
-          const originalFaceAlphas = modelData.mergedModel.faceAlphas
-            ? new Int8Array(modelData.mergedModel.faceAlphas)
-            : null;
-
-          const animSets = getWeaponAnimationSetWithFallbacks(newEquipment.weapon);
-          const playerAnimationSet: PlayerAnimationSet = {
-            idle: this.loadFrameBasedSeq(animSets, 'idle'),
-            walk: this.loadFrameBasedSeq(animSets, 'walk'),
-            run: this.loadFrameBasedSeq(animSets, 'run'),
-            turnLeft: this.loadFrameBasedSeq(animSets, 'turnLeft'),
-            turnRight: this.loadFrameBasedSeq(animSets, 'turnRight'),
-            walkBack: this.loadFrameBasedSeq(animSets, 'turn180'),
-            idleTurnLeft: this.loadFrameBasedSeq(animSets, 'turn180'),
-            idleTurnRight: this.loadFrameBasedSeq(animSets, 'turn180'),
-          };
-          playerAnimationSet.eat = this.loadFrameBasedSeqById(PLAYER_EAT_SEQ_ID);
-          playerAnimationSet.attack = this.loadFrameBasedSeq(animSets, 'attack');
-          // Flinch clip. Keyed on the SHIELD first and the weapon only as a fallback, which
-          // is how the servers key it — see `getPlayerBlockAnimations`.
-          playerAnimationSet.block = this.loadFrameBasedSeqFromIds(
-            getPlayerBlockAnimations(newEquipment.weapon, newEquipment.shield),
-          );
-
-          const unarmedSets = [DEFAULT_ANIMATION_SET];
-          playerAnimationSet.unarmed = {
-            idle: this.loadFrameBasedSeq(unarmedSets, 'idle'),
-            walk: this.loadFrameBasedSeq(unarmedSets, 'walk'),
-            run: this.loadFrameBasedSeq(unarmedSets, 'run'),
-            turnLeft: this.loadFrameBasedSeq(unarmedSets, 'turnLeft'),
-            turnRight: this.loadFrameBasedSeq(unarmedSets, 'turnRight'),
-            walkBack: this.loadFrameBasedSeq(unarmedSets, 'turn180'),
-            idleTurnLeft: this.loadFrameBasedSeq(unarmedSets, 'turn180'),
-            idleTurnRight: this.loadFrameBasedSeq(unarmedSets, 'turn180'),
-          };
+          const rest = restPose(modelData.mergedModel);
+          const animationSet = playerAnimationSet(this.playerAnimationSystem, newEquipment);
 
           const adapter = new PlayerModelAdapter(
             modelData.mergedModel,
-            originalVerticesX,
-            originalVerticesY,
-            originalVerticesZ,
-            originalFaceAlphas,
+            rest.x,
+            rest.y,
+            rest.z,
+            rest.faceAlphas,
             this.playerAnimationSystem,
             () => this.playerAnimController?.buildPlayerAnimatedMesh() ?? null,
             (updatedMesh) => this.applyPlayerAnimatedMesh(updatedMesh),
@@ -958,14 +901,14 @@ export class SceneCompositor {
           if (this.playerAnimController) {
             this.playerAnimController.updateModel({
               playerModelData: modelData,
-              animationSet: playerAnimationSet,
+              animationSet,
               modelAdapter: adapter,
             });
             nextAnimController = this.playerAnimController;
           } else {
             nextAnimController = new PlayerAnimationController({
               playerModelData: modelData,
-              animationSet: playerAnimationSet,
+              animationSet,
               modelAdapter: adapter,
               resolveTextureLayer: sharedModelTextureIndex.resolve,
             });
@@ -1006,36 +949,12 @@ export class SceneCompositor {
     }
   }
 
-  private loadFrameBasedSeq(animSets: WeaponAnimationSet[], slot: keyof WeaponAnimationSet): AnimationSequence | null {
-    if (!this.playerAnimationSystem) return null;
-
-    for (const animSet of animSets) {
-      const seqId = animSet[slot];
-      if (seqId === undefined) continue;
-      const seqType = this.playerAnimationSystem.loadSeqType(seqId);
-      if (!seqType || seqType.isSkeletalSeq()) {
-        continue;
-      }
-
-      return this.playerAnimationSystem.createSequenceFromSeqType(seqType) ?? null;
-    }
-
-    return null;
-  }
-
   private loadFrameBasedSeqById(seqId: number): AnimationSequence | null {
-    if (!this.playerAnimationSystem) return null;
-    const seqType = this.playerAnimationSystem.loadSeqType(seqId);
-    if (!seqType || seqType.isSkeletalSeq()) return null;
-    return this.playerAnimationSystem.createSequenceFromSeqType(seqType) ?? null;
+    return this.playerAnimationSystem ? frameBasedSequence(this.playerAnimationSystem, seqId) : null;
   }
 
   private loadFrameBasedSeqFromIds(seqIds: readonly number[]): AnimationSequence | null {
-    for (const seqId of seqIds) {
-      const seq = this.loadFrameBasedSeqById(seqId);
-      if (seq) return seq;
-    }
-    return null;
+    return this.playerAnimationSystem ? firstFrameBasedSequence(this.playerAnimationSystem, seqIds) : null;
   }
 
   private flushPendingPlayerAttack(): void {
@@ -1866,6 +1785,7 @@ export class SceneCompositor {
 
   dispose(): void {
     this._disposed = true;
+    this.stepArrowPops.clear();
     this.replayEffectIndexes = new WeakMap();
     this.replayEffectIndex = undefined;
     this.pendingNpcTypeLoadAttempts.clear();
@@ -1889,6 +1809,8 @@ export class SceneCompositor {
     this.cachedTileOutlines3DKey = '';
     this.playerAnimController = null;
     this.playerAnimationSystem = null;
+    this.playerModelLoader = null;
+    this.ghost.dispose();
     this.spotAnimModelLoader = null;
     this.eventAudioPlayer = null;
     this.frameSoundTracker = null;
@@ -2023,29 +1945,7 @@ export class SceneCompositor {
     terrainHeight: number,
     facingAngle: number,
   ): Float32Array {
-    const s = scale;
-    const theta = (facingAngle / 2048) * 2 * Math.PI;
-    const cos = Math.cos(theta);
-    const sin = Math.sin(theta);
-
-    const m = this.playerModelMatrix;
-    m[0] = s * cos;
-    m[1] = -s * sin;
-    m[2] = 0;
-    m[3] = 0;
-    m[4] = 0;
-    m[5] = 0;
-    m[6] = -s;
-    m[7] = 0;
-    m[8] = s * sin;
-    m[9] = s * cos;
-    m[10] = 0;
-    m[11] = 0;
-    m[12] = worldX;
-    m[13] = worldY;
-    m[14] = terrainHeight;
-    m[15] = 1;
-    return m;
+    return writePlayerModelMatrix(this.playerModelMatrix, scale, worldX, worldY, terrainHeight, facingAngle);
   }
 
   build(ctx: RenderContext, projection: Projection2D, viewport: Viewport): RenderQueue {
@@ -2558,6 +2458,7 @@ export class SceneCompositor {
     );
 
     // Skip 3D face-sorting projection in 2D mode because mesh data is not rendered.
+    let sorterCamera: SorterCamera | null = null;
     if (!is2D) {
       const cameraApi = projection as Projection2D & {
         getCameraState?: () => {
@@ -2610,6 +2511,7 @@ export class SceneCompositor {
           pitchSin: sp,
           pitchCos: cp,
         };
+        sorterCamera = sorterProjection;
 
         this.playerAnimController?.setSorterProjection({
           cameraX: sorterProjection.cameraX,
@@ -2784,14 +2686,20 @@ export class SceneCompositor {
         interpolatedTick ?? currentTick,
       );
     }
-    if (options.playerOverheadNumbers) {
-      this.uiOverlayRenderer.buildOverheadNumbers(
-        queue,
-        projection,
-        simulationState,
-        visualPosition,
-        options.playerOverheadNumbers,
-      );
+    const numbersTop = options.playerOverheadNumbers
+      ? this.uiOverlayRenderer.buildOverheadNumbers(
+          queue,
+          projection,
+          simulationState,
+          visualPosition,
+          options.playerOverheadNumbers,
+        )
+      : null;
+    // Timed as the ghost's speech: the displayed whole tick, mapped onto the lines' ticks.
+    if (ctx.playerSpeech && !hideLocalPlayer2D) {
+      const { lines, tickOffset } = ctx.playerSpeech;
+      const speech = speechLineAt(lines, simulationState.currentTick + tickOffset);
+      this.uiOverlayRenderer.buildPlayerSpeech(queue, projection, simulationState, visualPosition, speech, numbersTop);
     }
     this.uiOverlayRenderer.buildNpcHitsplats(
       queue,
@@ -2841,6 +2749,11 @@ export class SceneCompositor {
       );
     }
     frameProfiler.endPhase('uiOverlays');
+
+    if (ctx.ghost) this.buildGhost(queue, projection, ctx, visualPosition, sorterCamera);
+    else this.ghost.setSource(undefined);
+    if (ctx.stepMarks && ctx.stepMarks.marks.length > 0) this.buildStepMarks(queue, projection, ctx);
+    else if (this.stepArrowPops.size > 0) this.stepArrowPops.prune(performance.now());
 
     if (interaction.targetTile) {
       this.buildTargetTile(
@@ -3331,6 +3244,195 @@ export class SceneCompositor {
       };
       queue.commands.push(sphereCommand);
     }
+  }
+
+  /**
+   * The step markers (`ctx.stepMarks`) of the displayed tick: each a tile marker on its step tile,
+   * drawn as the player's own tile markers are and after them, with a gold pixel-art arrow bouncing
+   * over it (`stepArrow.ts`, always turned to the viewer); in Review a red outline where the learner
+   * stood. Drawn only, like the ghost: nothing here reaches picking,
+   * hover, audio, the camera or a recording, and the player's own marker toggle does not hide them
+   * (the Step markers help does).
+   */
+  private buildStepMarks(queue: RenderQueue, projection: Projection2D, ctx: RenderContext): void {
+    const input = ctx.stepMarks!;
+    const tick = ctx.simulationState.currentTick;
+    const is2D = ctx.options.renderMode === '2d';
+    // As the player's markers wait: an outline built before the terrain loads is cached at height 0.
+    if (!is2D && !this.terrainHeights) return;
+    const width = clampTileWidth(ctx.options.tileMarkerWidth ?? DEFAULT_TILE_MARKER_WIDTH);
+    const [playerX, playerY] = ctx.simulationState.playerPosition;
+    const groundZ = (x: number, y: number) => -getTerrainHeightInterpolated(this.terrainHeights, x, y) / 128;
+    const tile = ([x, y]: readonly [number, number], hex: string, fillAlpha: number) => {
+      if (is2D) {
+        queue.commands.push(
+          tilePolygonCommand(
+            projection,
+            [x, y],
+            fillAlpha > 0 ? rgbaFromHex(hex, fillAlpha) : undefined,
+            { color: rgbaFromHex(hex, 1), widthPx: width },
+            Z_LAYERS.TILE_MARKERS + 0.1,
+          ),
+        );
+        return;
+      }
+      const hsl = this.hexToPackedHsl(hex);
+      if (fillAlpha > 0) {
+        this.pushTileMesh3D(
+          queue,
+          x,
+          y,
+          hsl,
+          fillAlpha,
+          `step-mark-fill-${hsl}-${fillAlpha}`,
+          0.008,
+          Z_LAYERS.TILE_MARKERS - 0.9,
+        );
+      }
+      queue.commands.push(
+        this.createOutlineMesh3D(x, y, x, y, hsl, markerWidthWorld(width), Z_LAYERS.TILE_MARKERS + 0.1),
+      );
+    };
+    const drawing = stepMarkDrawing(input, tick, [playerX, playerY]);
+    for (const { tile: at, hex, fillAlpha } of drawing.tiles) tile(at, hex, fillAlpha);
+    // The wall clock, not the scene's: the arrow keeps bouncing while the fight is held or paused.
+    const clock = performance.now();
+    this.stepArrowPops.prune(clock);
+    for (const at of drawing.arrows) {
+      const scale = this.stepArrowPops.scale(`${at[0]},${at[1]}`, clock);
+      if (is2D) {
+        const center = projection.tileToScreen({ x: at[0], y: at[1] });
+        if (!center) continue;
+        const tilePx = this.getTileSize(projection, [at[0], at[1]]);
+        // Its shadow on the floor under the actors, the sprite over them.
+        const layers = { shadowZ: Z_LAYERS.TILE_MARKERS + 0.15, spriteZ: Z_LAYERS.PLAYER + 1 };
+        queue.commands.push(
+          ...stepArrow2D(center, tilePx, (delta) => projection.tileDeltaToScreen(delta), clock, scale, layers),
+        );
+      } else if (isCamera3D(projection)) {
+        // It faces the camera it is drawn with; a projection that is no camera has none to face.
+        const cx = at[0] + 0.5;
+        const cy = at[1] + 0.5;
+        // Without depth, after the tile's outline: over the tile, and over every model, effect and graphic.
+        const layers = { shadowZ: Z_LAYERS.TILE_MARKERS + 0.15, spriteZ: Z_LAYERS.TILE_MARKERS + 0.2 };
+        queue.commands.push(...stepArrow3D(projection.viewMatrix(), [cx, cy, groundZ(cx, cy)], clock, scale, layers));
+      }
+    }
+  }
+
+  /**
+   * The ghost (`ctx.ghost`): in 3D its translucent body, or a stand-in while the body loads; in 2D
+   * its own marker; in both its overhead prayer, click crosses and footprints. Drawn only: it adds
+   * nothing to the simulation state, picking, audio, the live player or a recording. On the live
+   * player's tile it keeps its true tile, fades further and outlines that tile.
+   */
+  private buildGhost(
+    queue: RenderQueue,
+    projection: Projection2D,
+    ctx: RenderContext,
+    playerVisualPosition: readonly [number, number],
+    sorterCamera: SorterCamera | null,
+  ): void {
+    const input = ctx.ghost;
+    this.ghost.setSource(input);
+    if (!input?.visible) return;
+    const baseOpacity = Math.min(1, Math.max(0, input.opacity));
+    if (!(baseOpacity > 0)) return;
+    // The displayed whole tick picks the frame; the presentation clock only advances within it, and
+    // may settle at its end (progress 1) while a hold or a paused transport keeps the tick displayed.
+    const displayedTick = ctx.simulationState.currentTick;
+    const pose = sampleGhostPose(
+      input.frames,
+      displayedTick + input.tickOffset,
+      this.primaryCycle / CLIENT_CYCLES_PER_TICK - displayedTick,
+    );
+    if (!pose) return;
+
+    const visualPosition = pose.visual.position;
+    const tile: Coordinate = [pose.frame.tile[0], pose.frame.tile[1]];
+    const playerTile = ctx.simulationState.playerPosition;
+    const overlapping =
+      (tile[0] === playerTile[0] && tile[1] === playerTile[1]) ||
+      Math.hypot(visualPosition[0] - playerVisualPosition[0], visualPosition[1] - playerVisualPosition[1]) < 1;
+    const opacity = overlapping ? baseOpacity * GHOST_OVERLAP_FADE : baseOpacity;
+    const footprints = input.footprints ?? [];
+    const crosses = ghostClickCrosses(pose);
+
+    // In 2D the marker's ring and label stand where the head is; the speech keeps above them.
+    let markerTop: number | undefined;
+    if (ctx.options.renderMode === '2d') {
+      if (footprints.length > 0)
+        queue.commands.push(...ghostFootprints2D(projection, footprints, baseOpacity, Z_LAYERS.TILE_MARKERS + 1));
+      for (const { tile: crossTile, spriteFrame } of crosses)
+        queue.commands.push(...ghostClickCross2D(projection, crossTile, spriteFrame, baseOpacity, Z_LAYERS.TARGET + 1));
+      if (overlapping) {
+        const stroke = { color: rgbaFromHex(GHOST_COLOR_HEX, baseOpacity), widthPx: 2, dash: [4, 3] };
+        queue.commands.push(tilePolygonCommand(projection, tile, undefined, stroke, Z_LAYERS.PLAYER - 1));
+      }
+      const center = projection.tileToScreen({ x: visualPosition[0], y: visualPosition[1] });
+      if (center) {
+        const tileSize = this.getTileSize(projection, tile);
+        queue.commands.push(...ghostMarker2D(center, tileSize, opacity, input.label, Z_LAYERS.PLAYER - 0.8));
+        markerTop = ghostMarker2DTop(center, tileSize, input.label);
+      }
+    } else {
+      const hsl = this.hexToPackedHsl(GHOST_COLOR_HEX);
+      const groundZ = (x: number, y: number) => -getTerrainHeightInterpolated(this.terrainHeights, x, y) / 128;
+      const marks = [
+        ghostFootprints3D(footprints, groundZ, hsl, baseOpacity, Z_LAYERS.TILE_MARKERS + 1),
+        ...crosses.map(({ tile: crossTile, spriteFrame }) =>
+          ghostClickCross3D(crossTile, spriteFrame, groundZ, hsl, baseOpacity, Z_LAYERS.TARGET + 1),
+        ),
+      ];
+      for (const mark of marks) if (mark) queue.commands.push(mark);
+      if (overlapping)
+        queue.commands.push(
+          this.createOutlineMesh3D(tile[0], tile[1], tile[0], tile[1], hsl, 0.04, Z_LAYERS.HOVER, baseOpacity),
+        );
+
+      this.ghost.requestGear(
+        {
+          loader: this.playerModelLoader,
+          animationSystem: this.playerAnimationSystem,
+          appearance: this.playerAppearance,
+        },
+        pose.frame.equipment,
+      );
+      const paused = ctx.timeline?.paused ?? ctx.replayPaused ?? false;
+      const body = this.ghost.update({
+        pose,
+        deltaMs: paused ? 0 : ctx.frameDeltaMs,
+        speedMultiplier: this.speedMultiplier,
+        groundZ,
+        sorterCamera,
+        opacity,
+        zIndex: Z_LAYERS.PLAYER + 10,
+      });
+      queue.commands.push(body ?? ghostStandIn3D(visualPosition, groundZ, hsl, opacity, Z_LAYERS.PLAYER + 10));
+
+      if (input.label) {
+        const x = visualPosition[0] + 0.5;
+        const y = visualPosition[1] + 0.5;
+        const screen = projection.tileToScreen({ x, y, level: groundZ(x, y) });
+        if (screen) {
+          queue.tileMarkerLabels ??= [];
+          queue.tileMarkerLabels.push({
+            screenX: screen.x,
+            screenY: screen.y,
+            text: input.label,
+            color: GHOST_COLOR_HEX,
+            key: 'ghost-label',
+          });
+        }
+      }
+    }
+    this.uiOverlayRenderer.buildGhostOverheads(queue, projection, {
+      prayer: pose.frame.overheadPrayer,
+      speech: speechLineAt(input.speech, pose.tick),
+      visualPos: visualPosition,
+      opacity,
+      ...(markerTop === undefined ? {} : { ceilingY: markerTop }),
+    });
   }
 
   /**

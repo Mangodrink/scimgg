@@ -105,6 +105,16 @@ export interface Mesh3DCommand {
    */
   transparentOrder?: 'first';
   /**
+   * Transparent pass only, for a translucent body that should read as one surface. The command
+   * draws after every other translucent command (far to near among such commands), first its depth
+   * alone (color writes off), then its color where a fragment lies at the depth it wrote. For faces
+   * at distinct depths each pixel blends the body's nearest surface once; faces at exactly that
+   * depth all blend, in command order, and a fragment tied with depth already in the scene may
+   * show. Drawing last means it can tint a translucent effect that is nearer the camera, but never
+   * hides one. Needs `depth: 'readwrite'`. Ignored on a command with an `instanceAtlas`.
+   */
+  depthPrepass?: true;
+  /**
    * The command's own geometry again, as part `instanceAtlasPart` of an instancing atlas: a source
    * whose parts share a few index layouts. The renderer may draw a run of consecutive commands of
    * one atlas as a single instanced draw, in the same order and with the same per-vertex values;
@@ -173,6 +183,8 @@ export interface OverheadIcon {
   key: string;
   width: number;
   height: number;
+  /** Absent draws the icon opaque. */
+  opacity?: number;
 }
 
 export interface OverheadTextOverlay {
@@ -183,6 +195,8 @@ export interface OverheadTextOverlay {
   segments?: readonly OverheadTextSegment[];
   fontSize: number;
   key: string;
+  /** Absent draws the text opaque. */
+  opacity?: number;
 }
 
 export interface HitsplatOverlay {

@@ -223,6 +223,7 @@ export const CombatContent: React.FC<CombatContentProps> = ({
     return (
       <StoneButton
         key={globalIndex}
+        data-attack-style={globalIndex}
         active={sel}
         onMouseDown={(e: React.MouseEvent) => {
           if (e.button === 0 && onAttackStyleChange) {
@@ -251,6 +252,7 @@ export const CombatContent: React.FC<CombatContentProps> = ({
     return (
       <StoneButton
         key={globalIndex}
+        data-attack-style={globalIndex}
         active={sel}
         thin
         onMouseDown={(e: React.MouseEvent) => {
@@ -281,6 +283,8 @@ export const CombatContent: React.FC<CombatContentProps> = ({
     return (
       <StoneButton
         key={globalIndex}
+        data-attack-style={globalIndex}
+        data-autocast={isDef ? 'defensive' : 'normal'}
         active={sel}
         onMouseDown={(e: React.MouseEvent) => {
           if (e.button !== 0) return;

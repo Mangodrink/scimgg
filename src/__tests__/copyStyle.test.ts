@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getAllLinePresets } from '../data/linePackPresets';
+import { PLUGIN_DESCRIPTIONS } from '../data/pluginDescriptions';
 import { getAllPresets } from '../data/tilePackPresets';
 import { TIPS } from '../data/tips';
 import { LOBBY_NPC_ENCOUNTERS } from '../encounters/lobby/metadata';
@@ -78,6 +80,7 @@ function copyFrom(label: string, value: unknown): CopyString[] {
 function allUserFacingCopy(): CopyString[] {
   return [
     ...TIPS.map((tip, index) => ({ where: `TIPS[${index}]`, text: tip.text })),
+    ...Object.entries(PLUGIN_DESCRIPTIONS).map(([key, text]) => ({ where: `PLUGIN_DESCRIPTIONS.${key}`, text })),
     ...copyFrom('TRAINING_COURSES', TRAINING_COURSES),
     ...copyFrom('TUTORIAL_REGISTRY', TUTORIAL_REGISTRY),
     ...copyFrom('tilePackPresets', getAllPresets()),
@@ -86,21 +89,80 @@ function allUserFacingCopy(): CopyString[] {
   ];
 }
 
+/**
+ * The pixel fonts cannot be trusted with the ellipsis: RuneScape Bold 12 and Quill 8 have no glyph
+ * for it, so the browser draws it from a fallback face, and the training guidelines ban it from
+ * learner text for the same reason. Checked across the shipped source rather than a list of
+ * surfaces, because a word in JSX or a status message is copy too.
+ */
+const ELLIPSIS = '\u2026';
+
+/** Every stylesheet and module the app ships: no tests, and not the dev-only harness page. */
+function shippedSources(): string[] {
+  return readdirSync('src', { recursive: true, encoding: 'utf8' })
+    .map((path) => `src/${path.replaceAll('\\', '/')}`)
+    .filter(
+      (path) =>
+        /\.(tsx?|css)$/.test(path) &&
+        !path.includes('/__tests__/') &&
+        !/\.test\.tsx?$/.test(path) &&
+        !path.startsWith('src/harness/'),
+    );
+}
+
+/** Blanks comments, keeping every line where it was so an offender is reported by its own line. */
+function withoutComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '');
+}
+
 describe('user-facing copy style', () => {
   it('reaches every copy surface', () => {
     // Guards the walker itself: a refactor that silently stops finding copy
     // would otherwise make the em-dash check pass by inspecting nothing.
+    //
+    // Each surface is held to what its own shape promises, not to a total counted once: a total
+    // goes stale whenever copy is cut (the tours went from 59 steps to 21), and it cannot tell one
+    // surface going missing from another growing.
     const copy = allUserFacingCopy();
-    expect(copy.length).toBeGreaterThan(200);
-    expect(copy.some((entry) => entry.where.startsWith('TIPS'))).toBe(true);
-    expect(copy.some((entry) => entry.where.startsWith('TUTORIAL_REGISTRY'))).toBe(true);
-    expect(copy.some((entry) => entry.where.startsWith('tilePackPresets'))).toBe(true);
+    const found = (surface: string) => copy.filter((entry) => entry.where.startsWith(surface)).length;
+
+    // One string each.
+    expect(found('TIPS')).toBe(TIPS.length);
+    expect(found('PLUGIN_DESCRIPTIONS')).toBe(Object.keys(PLUGIN_DESCRIPTIONS).length);
+    // A tour has a title and a description, and so does every step of it; gates add their lines.
+    const tourSteps = TUTORIAL_REGISTRY.reduce((sum, tour) => sum + tour.steps.length, 0);
+    expect(tourSteps).toBeGreaterThan(0);
+    expect(found('TUTORIAL_REGISTRY')).toBeGreaterThanOrEqual(2 * (TUTORIAL_REGISTRY.length + tourSteps));
+    // A course has a title and a description; a lobby card a name and a description; a preset a name.
+    expect(found('TRAINING_COURSES')).toBeGreaterThanOrEqual(2 * TRAINING_COURSES.length);
+    expect(found('LOBBY_NPC_ENCOUNTERS')).toBeGreaterThanOrEqual(2 * Object.keys(LOBBY_NPC_ENCOUNTERS).length);
+    expect(getAllPresets().length).toBeGreaterThan(0);
+    expect(found('tilePackPresets')).toBeGreaterThanOrEqual(getAllPresets().length);
+    // No line presets ship (getAllLinePresets() is empty), so that surface has no floor to hold.
+    expect(found('linePackPresets')).toBe(copyFrom('linePackPresets', getAllLinePresets()).length);
   });
 
   it('uses no em-dashes', () => {
     const offenders = allUserFacingCopy()
       .filter((entry) => entry.text.includes(EM_DASH))
       .map((entry) => `${entry.where}: ${entry.text}`);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('uses no ellipsis character in anything the app ships', () => {
+    const sources = shippedSources();
+    // Guards the walk itself, as the first test guards the copy walker.
+    expect(sources.length).toBeGreaterThan(500);
+    expect(sources).toContain('src/components/ReplayPractice.tsx');
+
+    const offenders = sources.flatMap((path) => {
+      const source = readFileSync(path, 'utf8');
+      if (!source.includes(ELLIPSIS)) return [];
+      return withoutComments(source)
+        .split('\n')
+        .flatMap((line, index) => (line.includes(ELLIPSIS) ? [`${path}:${index + 1}: ${line.trim()}`] : []));
+    });
 
     expect(offenders).toEqual([]);
   });

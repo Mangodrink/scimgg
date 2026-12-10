@@ -8,7 +8,6 @@ describe('Sol actor ownership', () => {
       id: 'first',
       position: [31, 36],
       targetId: 'player',
-      addedTick: 0,
       firstAttackTick: 5,
       holdUntilTick: 6,
     });
@@ -16,7 +15,6 @@ describe('Sol actor ownership', () => {
       id: 'second',
       position: [28, 30],
       targetId: 'other',
-      addedTick: 0,
       firstAttackTick: 12,
       holdUntilTick: 12,
     });

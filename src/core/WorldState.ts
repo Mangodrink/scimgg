@@ -17,6 +17,7 @@ import { isOwnedNpc, type NpcActor } from './actors/NpcActor';
 import type { PlayerActor } from './actors/PlayerActor';
 import type { ActorId, DamageType } from './actors/types';
 import type { PrayerCheckTiming, SourceDeathPolicy } from './combat/CombatSystem';
+import { initializeNpcHitpointRegen } from './combat/npcRegeneration';
 import type { EquipmentHitEffectsSnapshot } from './combat/player/equipmentHitEffects';
 import type { OnKillEffect, SpecialAttackEffect } from './combat/player/specialAttacks/types';
 import type { EncounterOutcome } from './encounters/outcome';
@@ -170,6 +171,7 @@ export class WorldState {
    * object is a new registration and takes a fresh order.
    */
   registerNpc(npc: NpcActor): void {
+    initializeNpcHitpointRegen(npc, this.tick);
     // The single writer of the otherwise read-only field.
     (npc as { processingOrder?: number }).processingOrder = this.nextNpcProcessingOrder;
     this.nextNpcProcessingOrder += 1;

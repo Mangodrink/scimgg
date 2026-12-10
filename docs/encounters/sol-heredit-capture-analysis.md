@@ -662,7 +662,7 @@ N:7296). Tests replay each implemented rule below against the K/M/N extracts.
 
 - **OBSERVED [N:7503, 7603, 7703]:** HP +1 at control+201/301/401; damage dealt totals 1503.
   Control+101 falls at 1500/1500, so the heal due then is lost. Regeneration is implemented as a
-  generic opt-in NPC timer (`src/core/combat/npcRegeneration.ts`).
+  shared NPC timer (`src/core/combat/npcRegeneration.ts`).
 - **OBSERVED:** transition sand is emitted at taunt+1, pools appear at emission+5, and none of N's 39
   pools is removed before death. The first enraged single strike follows the burst by +6 (N), +7
   (K), +8 (M); production draws it from that range (MODEL). N's four skipped enrage drips

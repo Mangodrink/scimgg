@@ -181,6 +181,8 @@ function createStructureActor(options: {
     facing: 0,
     lockedFacing: 0,
     vitals: { hp: options.hp, maxHp: options.hp },
+    // Capture P t493–820: pillar damage varbit 5657 stays at 4 for over 300 ticks.
+    hitpointRegenIntervalTicks: false,
     history: new Map(),
     formulaStats: structuredClone(PILLAR_FORMULA_STATS),
     spawnTick: options.spawnTick,

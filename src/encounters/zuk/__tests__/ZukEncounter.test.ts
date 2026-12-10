@@ -1435,6 +1435,8 @@ describe('Zuk ordinary automatic sets', () => {
 
   it('matches raw 98/448/539/795/1229 anchors with an exact-600 recovery and only one Jad bonus', () => {
     const { engine, world } = setup();
+    // Hold the synthetic HP inputs fixed so this exercises the scheduler's exact thresholds.
+    delete world.getNpc('zuk')!.hitpointRegenNextTick;
     engine.setMechanicsConfig({ zukAttacks: false, infiniteHealth: true });
     engine.setBossHp(600);
     advance(engine, 512);
@@ -1502,6 +1504,8 @@ describe('Zuk ordinary automatic sets', () => {
     firstSet,
   }) => {
     const { engine, world } = setup();
+    // The table feeds fixed health thresholds into the set scheduler.
+    delete world.getNpc('zuk')!.hitpointRegenNextTick;
     engine.setMechanicsConfig({ zukAttacks: false, infiniteHealth: true });
     advance(engine, tick - 1);
     engine.setBossHp(599);
@@ -2329,7 +2333,7 @@ describe('Zuk evidence-bounded encounter', () => {
     ).toBe(true);
   });
 
-  it('keeps in-range recorded layouts static without regeneration while their attacks destroy the glyph', () => {
+  it('keeps in-range recorded layouts static while their attacks destroy the glyph and Zuk regenerates', () => {
     const { engine, world, encounter } = setup();
     enableZukMovement(engine);
     engine.setMechanicsConfig({ infiniteHealth: true, zukSets: false });
@@ -2342,7 +2346,7 @@ describe('Zuk evidence-bounded encounter', () => {
     const initial = world
       .getNpcs()
       .filter((npc) => npc.id !== 'zuk_shield')
-      .map((npc) => [npc.id, npc.position, npc.vitals.hp]);
+      .map((npc) => [npc.id, npc.position, npc.id === 'zuk' ? npc.vitals.hp + 12 : npc.vitals.hp]);
     advance(engine, 1300);
     expect(
       world
@@ -2797,7 +2801,7 @@ describe('Zuk evidence-bounded encounter', () => {
     expect(collectTickEvents(engine, 8).filter(isEncounterVisualEvent)).toEqual([]);
   });
 
-  it('keeps visual-only command batches detached and leaves all healing and AI unscheduled', () => {
+  it('keeps visual-only command batches detached from healing and AI', () => {
     const { engine, world } = setup();
     engine.setMechanicsConfig({ zukAttacks: false });
     engine.executeEncounterCommand({ encounter: 'zuk', type: 'demonstrate-heal' });
@@ -2817,7 +2821,7 @@ describe('Zuk evidence-bounded encounter', () => {
     boss.vitals.hp = 500;
     advance(engine, 150);
     expect(event?.graphics[0].target).toMatchObject({ position: [28, 52] });
-    expect(boss.vitals.hp).toBe(500);
+    expect(boss.vitals.hp).toBe(501); // Only the natural heal at tick 101.
     expect(engine.getDamageHistory()).toEqual([]);
     expect(engine.getLastTickEvents().filter(isEncounterVisualEvent)).toEqual([]);
   });
@@ -4372,12 +4376,13 @@ describe('Zuk demonstration actor isolation', () => {
     for (const actor of actors) {
       expect(actor.definition).toBeUndefined();
       expect(actor.combat.retaliation).toBeUndefined();
+      expect(actor.hitpointRegenNextTick).toBeUndefined();
     }
     const events = collectTickEvents(engine, 150);
     expect(events.filter(isEncounterVisualEvent)).toEqual([]);
     expect(events.filter((event) => event.type === 'attack_started')).toEqual([]);
     expect(engine.getDamageHistory()).toEqual([]);
-    expect(world.getNpc('zuk')?.vitals.hp).toBe(500);
+    expect(world.getNpc('zuk')?.vitals.hp).toBe(501); // Only the natural heal at tick 101.
     expect(world.getNpc('zuk_shield')?.vitals.hp).toBe(600);
     expect(random).not.toHaveBeenCalled();
   });

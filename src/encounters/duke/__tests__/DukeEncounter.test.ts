@@ -1384,7 +1384,8 @@ describe('Awakened Duke', () => {
   it.each([
     { hp: WARDEN_MAX_HP, flares: 2, expected: [] },
     { hp: BILE_HP + 1, flares: 8, expected: [] },
-    { hp: BILE_HP, flares: 8, expected: [63, 105] },
+    { hp: BILE_HP, flares: 8, expected: [63] }, // Natural regen lifts him above the cutoff before tick 105.
+    { hp: BILE_HP - 1, flares: 8, expected: [63, 105] },
   ])('checks consecutive volleys at $hp HP with Always Bile enabled', ({ hp, flares, expected }) => {
     const engine = createDukeRun('opening', true, 28);
     engine.setBossHp(hp);
@@ -1408,6 +1409,8 @@ describe('Awakened Duke', () => {
     { seed: 28, expected: [false, false, false, false, true] },
   ])('allows successive or skipped bile casts without Always Bile (seed $seed)', ({ seed, expected }) => {
     const engine = createDukeRun('enrage', true, seed);
+    // Stay in enrage through the two natural heals in the 250-tick observation window.
+    engine.setBossHp(dukeStartHp('enrage') - 2);
     const volleyCasts: boolean[] = [];
     let launchCount = 0;
     let warningTick = 0;

@@ -1896,6 +1896,7 @@ export class SimulationEngine {
   ): void {
     // The player's thrall takes its own turn (ThrallSystem): no encounter hook, hit queue or death step applies to it.
     if (thrallDefinition.isActor(npc)) {
+      advanceNpcHitpointRegen(npc, ctx.tick);
       this.runThrallTurn(npc, npcMovements);
       return;
     }

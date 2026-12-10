@@ -80,6 +80,16 @@ one solo raid covering P1 and group raids of 2-5 players covering every phase). 
   - In `P3`, killing one hand cripples it for **34 ticks (20.4 s)** (`2/2` RuneLogs, `3/3` recordings); if the other hand is not killed within 34 ticks, the crippled hand revives at full HP ("The Great Olm regains control of its right claw!" / "...left claw!") and is unattackable for 6 ticks. Killing both within the window enters **Head Phase** ("The Great Olm is giving its all. This is its final stand."), with no pause in the action cycle.
   - Defeating the Head (`7554`) in Head Phase completes the encounter ("As the Great Olm collapses, the crystal blocking your exit has been shattered.").
 
+## Natural HP regeneration
+
+[Mod Ash's CoX regeneration list](https://reldo.runescape.wiki/i/27964246#chat-messages-434286997360738305-1524701424460628080) gives a
+100-tick default for unlisted NPCs, including Olm's parts. The
+[ten solo RuneLogs recordings in issue #90](https://github.com/scimgg/scimgg/issues/90) show
+33 claw lifetimes at 601–614 damage and six head lifetimes at 801–804, assuming 600 and 800 starting
+HP respectively. Damage plus capped 1 HP regeneration per 100 ticks fits all 39 observed deaths.
+P3 left claws were excluded because of the healing-hand mechanic. The head sample excludes
+recordings where other healing could be identified. See [the timing limitations](./great-olm-open-questions.md#natural-hp-regeneration).
+
 ## Head stat drains
 
 Valid head hits can drain stats before the head phase even though their HP damage is restored

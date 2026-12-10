@@ -303,6 +303,8 @@ export function createMinotaur(input: {
     previousPosition: [...input.position],
     facing: 0,
     spawnTick: input.spawnTick,
+    // Colosseum facts spec §6.5: the captured 5 HP pulse accounts for the full heal budget.
+    hitpointRegenIntervalTicks: false,
     // WIKI (Strategies oldid=15414089): other NPCs can move into a Red Flag minotaur's tiles.
     ...(npcTypeId === MINOTAUR_ROUTEFIND_NPC_ID ? { blocksNpcMovement: false } : {}),
     vitals: { hp, maxHp: hp },

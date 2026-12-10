@@ -162,7 +162,6 @@ export class SolWaveDirector {
       id: SOL_ACTOR_ID,
       position: SOL_START_POSITION,
       targetId: 'player',
-      addedTick: this.controlTick,
       firstAttackTick: this.controlTick + SOL_FIRST_ATTACK_TICK,
       holdUntilTick: this.controlTick + SOL_OPENING_HOLD_UNTIL_TICK,
       relentless: this.modifiers.relentless ?? 0,

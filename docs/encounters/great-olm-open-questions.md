@@ -231,3 +231,13 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
     Engine regression tests exercise a real Elder maul special, HP restoration, both burrow
     boundaries, P3-to-head persistence and the unattackable window; these are synthetic tests
     of the documented rule, not new gameplay observations.
+
+## Natural HP regeneration
+
+The [solo RuneLogs fixture](../../src/encounters/greatOlm/__tests__/fixtures/olmNaturalRegenCapture.ts)
+fits +1 HP every 100 ticks after either +100 or +101 from the first inactive tile observation,
+along with several other first offsets. The logged tile establishes a working clock origin,
+and an exact actor-add or first-heal tick needs a direct HP trace. P3 left-claw regeneration is
+extrapolated because those lifetimes could include healing-hand HP gains. Apply the engine's
+add + 101 policy until there is direct evidence for a different first opportunity. This concerns
+small recurring gains, separate from the pre-final head damage restoration in item 11.

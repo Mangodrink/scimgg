@@ -704,7 +704,8 @@ describe('Swinging Axes: healing', () => {
     const start = engine.currentTick;
     let healSplats = 0;
     for (let tick = start + 1; tick < start + 200; tick++) {
-      const before = boss()?.vitals.hp ?? 0;
+      const before = actor.vitals.hp;
+      const naturalHeal = actor.hitpointRegenNextTick === tick && before < VARDORVIS_AWAKENED_MAX_HP ? 1 : 0;
       engine.advanceTick(BESIDE_BOSS_TILE);
       const history = engine.getState().damageHistory.filter((hit) => hit.targetId === 'player');
       const melee = history
@@ -713,10 +714,11 @@ describe('Swinging Axes: healing', () => {
       const spiked = history
         .filter((hit) => hit.tick === tick - 1 && hit.source === SPIKE_DAMAGE_SOURCE)
         .reduce((sum, hit) => sum + hit.effectiveDamage, 0);
-      // The melee heal is applied first, then the spike's, each capped at his maximum and each with its own splat.
-      const meleeHeal = Math.min(Math.floor(melee / 2), VARDORVIS_AWAKENED_MAX_HP - before);
-      const spikeHeal = Math.min(Math.floor(spiked / 2), VARDORVIS_AWAKENED_MAX_HP - before - meleeHeal);
-      const expected = meleeHeal + spikeHeal;
+      // The melee heal is applied first, then the spike's, each capped and each with its own splat.
+      const room = VARDORVIS_AWAKENED_MAX_HP - before - naturalHeal;
+      const meleeHeal = Math.min(Math.floor(melee / 2), room);
+      const spikeHeal = Math.min(Math.floor(spiked / 2), room - meleeHeal);
+      const expected = naturalHeal + meleeHeal + spikeHeal;
       expect((boss()?.vitals.hp ?? 0) - before, `tick ${tick}`).toBe(expected);
       const heals = engine
         .getLastTickEvents()

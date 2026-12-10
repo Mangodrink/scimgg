@@ -509,8 +509,12 @@ export class ZukWaveDirector {
   }
 
   private spawnDemoActor(kind: InfernoActorKind, position: Coordinate, ctx: SpawnContext): NpcActor {
-    const actor = createInfernoActor(kind, this.allocateId(kind), position);
-    actor.spawnTick = ctx.tick;
+    // These inert actors only show supplied animation and projectile cues.
+    const actor: NpcActor = {
+      ...createInfernoActor(kind, this.allocateId(kind), position),
+      spawnTick: ctx.tick,
+      hitpointRegenIntervalTicks: false,
+    };
     ctx.spawnNpc(actor);
     return actor;
   }

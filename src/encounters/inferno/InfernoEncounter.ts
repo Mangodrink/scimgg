@@ -2,7 +2,6 @@ import { z } from 'zod';
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { ActorId } from '../../core/actors/types';
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
-import { enableNpcHitpointRegen } from '../../core/combat/npcRegeneration';
 import {
   getArenaAllowUnboundedFallback,
   getCollisionMap,
@@ -770,10 +769,6 @@ export class InfernoEncounter implements Encounter {
     ctx: Pick<SpawnContext, 'tick' | 'spawnNpc'>,
   ): NpcActor {
     const actor = INFERNO_WAVE_SPAWNERS[kind]({ ...request, id: this.allocateId(kind), spawnTick: ctx.tick });
-    // 1 HP per 100 ticks from add+101 (the existing NPC clock): replaying every captured kill's splats
-    // leaves 0 HP for 872/886 lives with it (P 535/544, Q 337/342) against 806 without (P t4959 meleer:
-    // killing splat 5 after one regeneration at t4918).
-    enableNpcHitpointRegen(actor, ctx.tick);
     ctx.spawnNpc(actor);
     this.combatants.set(actor.id, { kind, origin: request.origin });
     return actor;

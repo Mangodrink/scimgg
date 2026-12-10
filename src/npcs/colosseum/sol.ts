@@ -1,6 +1,5 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { PlayerActor } from '../../core/actors/PlayerActor';
-import { enableNpcHitpointRegen } from '../../core/combat/npcRegeneration';
 import type { EncounterContext, EnvironmentalDamage, EquipmentClickSlot } from '../../core/encounters/types';
 import { type EncounterGraphicCue, emitEncounterVisual } from '../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../core/events/gameMessages';
@@ -171,7 +170,6 @@ export function createSol(input: {
   readonly id: string;
   readonly position: Readonly<Coordinate>;
   readonly targetId: string;
-  readonly addedTick: number;
   readonly firstAttackTick: number;
   readonly holdUntilTick: number;
   /** The run's Relentless tier; omitted means the modifier is off. */
@@ -179,7 +177,6 @@ export function createSol(input: {
 }): SolActor {
   const actor = createColosseumActor('sol', input.id, input.position);
   actor.combat.targetId = input.targetId;
-  enableNpcHitpointRegen(actor, input.addedTick);
   return solDefinition.createActor(actor, {
     scheduler: createSolAttackState(input.firstAttackTick),
     grapple: { pending: null },

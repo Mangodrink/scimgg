@@ -42,7 +42,6 @@ const ACTORS: Readonly<Record<string, () => NpcActor>> = {
       id: 'sol',
       position: [10, 10],
       targetId: 'player',
-      addedTick: 0,
       firstAttackTick: 5,
       holdUntilTick: 0,
     }),

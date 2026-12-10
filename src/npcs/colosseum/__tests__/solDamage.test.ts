@@ -27,7 +27,6 @@ function fixture(relentless?: ColosseumRelentlessRank) {
     id: 'sol',
     position: [31, 36],
     targetId: player.id,
-    addedTick: 0,
     firstAttackTick: 1000,
     holdUntilTick: 0,
     relentless,

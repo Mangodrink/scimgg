@@ -905,6 +905,8 @@ describe("Vardorvis' Head: in the fight", () => {
       const start = engine.currentTick;
       while (engine.currentTick < start + 200) {
         engine.setBossHp(1000);
+        const naturalHeal =
+          world(engine).getNpc(VARDORVIS_ID)?.hitpointRegenNextTick === engine.currentTick + 1 ? 1 : 0;
         engine.advanceTick(BESIDE_BOSS_TILE);
         const tick = engine.currentTick;
         const history = engine.getState().damageHistory.filter((hit) => hit.targetId === 'player');
@@ -916,7 +918,7 @@ describe("Vardorvis' Head: in the fight", () => {
           .filter((hit) => hit.tick === tick - 1 && hit.source === SPIKE_DAMAGE_SOURCE)
           .reduce((sum, hit) => sum + hit.effectiveDamage, 0);
         expect((world(engine).getNpc(VARDORVIS_ID)?.vitals.hp ?? 0) - 1000, `tick ${tick}`).toBe(
-          Math.floor(melee / 2) + Math.floor(spiked / 2),
+          naturalHeal + Math.floor(melee / 2) + Math.floor(spiked / 2),
         );
       }
       const history = engine.getState().damageHistory.filter((hit) => hit.targetId === 'player');

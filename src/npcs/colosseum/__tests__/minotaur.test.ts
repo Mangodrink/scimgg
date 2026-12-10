@@ -142,7 +142,7 @@ describe('Minotaur', () => {
       formulaStats: { levels: { attack: 300, strength: 360, defence: 190, magic: 250, ranged: 120 } },
     });
     // The engine's generic 1-per-100-ticks clock is opt-in; it must stay off so the +5 pulse is the only one.
-    expect(minotaur.hitpointRegenNextTick).toBeUndefined();
+    expect(minotaur.hitpointRegenIntervalTicks).toBe(false);
     expect(structuredClone(minotaur.state)).toEqual(minotaur.state);
   });
 

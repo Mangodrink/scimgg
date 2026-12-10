@@ -81,7 +81,9 @@ export interface EngineRunBootstrap {
 // Version 25: a blowpipe fires the dart its supplies hold (`combatSupplies.blowpipe`), adding that
 // dart's ranged strength, rather than always dragon darts; recordings already carried the dart
 // (the amethyst-dart presets among them), which was ignored before. Version 24 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 25;
+// Version 26: NPC registration starts natural HP regeneration, using the NPC's interval or the
+// shared default. Version 25 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 26;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

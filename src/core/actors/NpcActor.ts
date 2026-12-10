@@ -172,7 +172,9 @@ export interface NpcActor<State extends object = object> extends ActorBase {
    * to damage the target"). Absent until something damages it.
    */
   lastDamagedBy?: ActorId;
-  /** Next natural-regen tick; undefined means no regen. Set through `npcRegeneration.ts`. */
+  /** Natural HP regeneration interval. Omit for the default, or use false for a documented exception. */
+  readonly hitpointRegenIntervalTicks?: number | false;
+  /** Next natural regen opportunity, initialized at world registration. */
   hitpointRegenNextTick?: number;
   /** Step tiles taken this tick (for render interpolation of a moving NPC). */
   movementPath?: Coordinate[];

@@ -609,6 +609,16 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
       expect(olmState(engine).phase).toBe('head');
       expect(world.getNpc(OLM_HEAD_ACTOR_ID)).toBe(head);
       expect(head.debuffs?.defenceDrain).toBe(drain);
+      // Head-phase entry keeps the original P3 actor's schedule, whose first opportunity was 101.
+      const due = head.hitpointRegenNextTick!;
+      expect(due).toBeGreaterThan(world.tick);
+      expect(due).toBeLessThanOrEqual(world.tick + 100);
+      expect(due % 100).toBe(1);
+      head.vitals.hp = head.vitals.maxHp - 2;
+      while (world.tick < due - 1) engine.advanceTick([33, 44]);
+      expect(head.vitals.hp).toBe(head.vitals.maxHp - 2);
+      engine.advanceTick([33, 44]);
+      expect(head.vitals.hp).toBe(head.vitals.maxHp - 1);
     } else {
       expect(olmState(engine).transitionTicks).toBeGreaterThan(0);
       const rules = (Reflect.get(engine, 'encounter') as GreatOlmEncounter).getEngineRules();
@@ -678,6 +688,14 @@ describe('Great Olm base combat rules, Prayer Spheres, and phase progression', (
     expect(revivedLeft?.alive).toBe(true);
     expect(revivedLeft?.hp).toBe(revivedLeft?.maxHp);
     expect(revivedLeft?.targetableFromTick).toBe(reviveTick + 6);
+    const world = Reflect.get(p3Engine, 'worldState') as WorldState;
+    const claw = world.getNpc(OLM_LEFT_CLAW_ACTOR_ID)!;
+    expect(claw.hitpointRegenNextTick).toBe(reviveTick + 101);
+    claw.vitals.hp = claw.vitals.maxHp - 2;
+    for (let i = 0; i < 100; i++) p3Engine.advanceTick([37, 41]);
+    expect(claw.vitals.hp).toBe(claw.vitals.maxHp - 2);
+    p3Engine.advanceTick([37, 41]);
+    expect(claw.vitals.hp).toBe(claw.vitals.maxHp - 1);
     expect(messages.some((m) => m.text.includes('crippled'))).toBe(false);
 
     // 2) Jump to Head Phase and kill Great Olm Head -> Victory!

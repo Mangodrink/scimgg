@@ -159,23 +159,31 @@ export class ZukWaveDirector {
    * The glyph and Zuk. The glyph comes first, so it takes its turn (and its step) before Zuk aims:
    * both captures give it the index just below Zuk's (inferno-waves-69-zuk 46150/46151, tbow
    * 57610/57611), and Zuk's shot reads where the glyph stands after it moves. Their `spawnTick` is C,
-   * the epoch of the glyph's patrol and Zuk's cast clock, even when the intro adds them at C-8.
+   * the epoch of the glyph's patrol and Zuk's cast clock, even when the intro adds them at C-8. Their
+   * regen clocks start from that C-8 add on both paths, so Zuk's first heal is C+93 (zuk-facts-spec.md §2).
    */
   createOpeningActors(): NpcActor[] {
     const intro = this.controlTick > 0;
-    this.boss = createZuk({
-      id: ZUK_ID,
-      position: [...ZUK_START_POSITION],
-      spawnTick: this.controlTick,
-      openingDelayTicks: ZUK_OPENING_DELAY_TICKS,
-      glyphId: ZUK_GLYPH_ID,
-    });
-    this.glyph = createGlyph({
-      id: ZUK_GLYPH_ID,
-      position: intro ? [...ZUK_INTRO_GLYPH_TILE] : GLYPH_START.position,
-      targetEndpoint: this.initialGlyphTargetEndpoint,
-      spawnTick: this.controlTick,
-    });
+    const hitpointRegenAddedTick = this.controlTick + ZUK_INTRO.add;
+    this.boss = {
+      ...createZuk({
+        id: ZUK_ID,
+        position: [...ZUK_START_POSITION],
+        spawnTick: this.controlTick,
+        openingDelayTicks: ZUK_OPENING_DELAY_TICKS,
+        glyphId: ZUK_GLYPH_ID,
+      }),
+      hitpointRegenAddedTick,
+    };
+    this.glyph = {
+      ...createGlyph({
+        id: ZUK_GLYPH_ID,
+        position: intro ? [...ZUK_INTRO_GLYPH_TILE] : GLYPH_START.position,
+        targetEndpoint: this.initialGlyphTargetEndpoint,
+        spawnTick: this.controlTick,
+      }),
+      hitpointRegenAddedTick,
+    };
     return [this.glyph, this.boss];
   }
 

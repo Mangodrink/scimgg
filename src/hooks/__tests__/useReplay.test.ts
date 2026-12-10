@@ -2024,8 +2024,9 @@ describe('useReplay core playback', () => {
       // The spawn commands land at the start of ticks 81 and 82, so the first heal follows on 89.
       expect(futureHeals[0]).toMatchObject({ tick: 89, targetId: 'zuk' });
       expect(engine['worldState'].getNpc('zuk')?.vitals.hp).toBeGreaterThan(600);
+      // Healing back above 600 before Jad keeps the pre-Jad pause.
       expect(candidate.getEncounterSnapshot()).toMatchObject({
-        state: { zuk: { setTimer: null, timerPaused: false } },
+        state: { zuk: { setTimer: 342, timerPaused: true } },
       });
     });
 

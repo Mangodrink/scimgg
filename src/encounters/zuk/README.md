@@ -21,7 +21,8 @@ documented simulator policy stays disabled.
 glyph patrol, cast and set clocks, Jad and healer spawns, spark landings, boss-HP phases, outcome)
 from one control tick C; the Inferno encounter owns when it starts and every engine hook. A run
 started on 69 opens at C = 0; one reaching it from 68 adds the glyph and Zuk at C-8 with their
-clocks (`spawnTick`) at C, so both are the same fight from C on. `zukWaveRegistrations` registers
+clocks (`spawnTick`) at C, so both are the same fight from C on. Their regen clocks count from the
+game's C-8 add on both paths (`hitpointRegenAddedTick`). `zukWaveRegistrations` registers
 the definitions only wave 69 uses; the shared ones are the Inferno's. `alcoveScenery.ts` is the
 alcove's walls and static glyph per tick around C, drawn by the Inferno's scene controller.
 

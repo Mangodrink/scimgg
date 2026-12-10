@@ -96,6 +96,7 @@ export function createThrallActor(input: {
       facing: 0,
       size: 1,
       vitals: { hp: 1, maxHp: 1 },
+      hitpointRegenIntervalTicks: false,
       npcTypeId: variant.npcTypeId,
       archetypeId: `thrall_${variant.kind}`,
       history: new Map(),

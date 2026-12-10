@@ -2152,6 +2152,8 @@ describe('Inferno wave 68 into wave 69', () => {
     expect(glyphY.get(control)).toBe(48);
     expect(run.world.getNpc('zuk')).toMatchObject({ position: [28, 52], spawnTick: control });
     expect(run.world.getNpc('zuk_shield')?.spawnTick).toBe(control);
+    // Their regen clocks count from the C-8 add, as on a direct start: first opportunity C+93.
+    expect(zukActors(run).map((npc) => npc.hitpointRegenNextTick)).toEqual([control + 93, control + 93]);
     expect(messages(events.get(control))).toEqual(['Wave: 69']);
     // The intro's lines go to chat: the mesbox at C-12, TzHaar-Ket-Keh's dialogue at C-8 (W69 L2756, L2833).
     expect(messages(events.get(control - 12))).toEqual([ZUK_INTRO_MESSAGES.busy]);

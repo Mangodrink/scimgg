@@ -42,15 +42,15 @@ restarts from the center in the remembered direction.
 
 - Opening set 72 ticks after the current start (the one recorded observation), then every 350.
 - The clock pauses the first time Zuk drops below 600 (exactly 600 keeps running) and stays paused
-  while healing returns him to exactly 600. The scheduler resumes when it observes the Jad latch,
-  adding 175 once. A qualifying hit sets the latch in normal play; a raw HP edit can set it without
-  a spawn. Show Jad alone does not set it. Then 350 repeats for the rest of the fight.
+  at any HP until Jad, even if healing lifts him back above 600 (simulator policy for an unobserved
+  path: [open questions § 2](./zuk-open-questions.md#2-set-schedule-branches--opening-skipped-opening-recovery-cap)).
+  The scheduler resumes when it observes the Jad latch, adding 175 once. A qualifying hit sets the
+  latch in normal play; a raw HP edit can set it without a spawn. Show Jad alone does not set it.
+  Then 350 repeats for the rest of the fight.
 - **Skipped opening** (below 600 before the opening set): the surviving clock is the ordinary
   350-tick period with the elapsed opening time already spent, so the next set lands
   `525 − elapsed` after Jad rather than `247 − elapsed`. Simulator policy; the captures do not
   distinguish these alternatives ([open questions § 2](./zuk-open-questions.md#2-set-schedule-branches--opening-skipped-opening-recovery-cap)).
-- **Unsupported path**: healing above 600 while paused before Jad admits no further sets and
-  publishes a null countdown until reset.
 - Admissions follow the player phase, are uncapped, and never replace or release surviving actors.
   No population cap is modeled; that is not a claim the game has none.
 - Toggling `zukSets` off freezes the countdown while HP and the Jad flag are still observed. Manual

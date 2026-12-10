@@ -631,14 +631,14 @@ describe('Zuk practice HP presets', () => {
 
   it.each([
     1200, 480, 240,
-  ])('recovers an unsupported scheduler and freezes its new baseline while sets are disabled: %i', (hp) => {
+  ])('rebaselines a paused scheduler raised above 600 and freezes the new baseline while sets are disabled: %i', (hp) => {
     const { engine, world } = setup();
     engine.setMechanicsConfig({ zukAttacks: false });
     engine.setBossHp(599);
     advance(engine, 1);
     engine.setBossHp(601);
     advance(engine, 2);
-    expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: null } });
+    expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: 349, timerPaused: true } });
     engine.setMechanicsConfig({ zukSets: false, zukAttacks: false, infiniteHealth: true });
 
     engine.applyAction({ type: 'applyBossHpPreset', hp });
@@ -1433,10 +1433,8 @@ describe('Zuk ordinary automatic sets', () => {
     expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: 350, timerPaused: false } });
   });
 
-  it('matches raw 98/448/539/795/1229 anchors with an exact-600 recovery and only one Jad bonus', () => {
+  it('matches raw 98/448/539/795/1229 anchors through a pre-Jad recovery and only one Jad bonus', () => {
     const { engine, world } = setup();
-    // Hold the synthetic HP inputs fixed so this exercises the scheduler's exact thresholds.
-    delete world.getNpc('zuk')!.hitpointRegenNextTick;
     engine.setMechanicsConfig({ zukAttacks: false, infiniteHealth: true });
     engine.setBossHp(600);
     advance(engine, 512);
@@ -1446,6 +1444,8 @@ describe('Zuk ordinary automatic sets', () => {
     expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: 259, timerPaused: true } });
     engine.setBossHp(600);
     advance(engine, 768);
+    // Natural regeneration at 593 and 693 lifted him above 600; the clock stays paused.
+    expect(world.getNpc('zuk')?.vitals.hp).toBe(602);
     expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: 259, timerPaused: true } });
     hit(engine, 'zuk', 479);
 
@@ -1504,8 +1504,6 @@ describe('Zuk ordinary automatic sets', () => {
     firstSet,
   }) => {
     const { engine, world } = setup();
-    // The table feeds fixed health thresholds into the set scheduler.
-    delete world.getNpc('zuk')!.hitpointRegenNextTick;
     engine.setMechanicsConfig({ zukAttacks: false, infiniteHealth: true });
     advance(engine, tick - 1);
     engine.setBossHp(599);
@@ -1646,7 +1644,7 @@ describe('Zuk ordinary automatic sets', () => {
     expect(world.getNpcs().filter((actor) => actor.npcTypeId === 7703)).toEqual([]);
   });
 
-  it('observes actual sampled healing across 600 before resolving the paused clock', () => {
+  it('keeps the clock paused when sampled healing lifts Zuk above 600 before Jad', () => {
     const { engine, world } = setup();
     engine.setMechanicsConfig({ zukAttacks: false });
     advance(engine, 72);
@@ -1658,23 +1656,46 @@ describe('Zuk ordinary automatic sets', () => {
     advance(engine, 80);
 
     expect(world.getNpc('zuk')?.vitals.hp).toBeGreaterThan(600);
-    expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: null, timerPaused: false } });
+    expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: 349, timerPaused: true } });
   });
 
-  it.each([20, 72])('marks pre-Jad healing above 600 unsupported when the clock pauses after tick %i', (tick) => {
+  // Simulator policy (zuk-open-questions.md §2): only Jad ends a pre-Jad pause.
+  it.each([
+    { tick: 20, remaining: 329, priorSets: [] },
+    { tick: 72, remaining: 349, priorSets: [72] },
+  ])('keeps a pause from tick $tick while natural regeneration lifts Zuk above 600, then resumes at Jad', ({
+    tick,
+    remaining,
+    priorSets,
+  }) => {
     const { engine, world } = setup();
     engine.setMechanicsConfig({ zukAttacks: false, infiniteHealth: true });
     advance(engine, tick);
     engine.setBossHp(599);
     advance(engine, tick + 1);
-    engine.setBossHp(601);
+    expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: remaining, timerPaused: true } });
 
-    advance(engine, tick + 2);
-
-    expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: null, timerPaused: false } });
-    hit(engine, 'zuk', 479);
     advance(engine, 1000);
-    expect(world.getNpcs().filter((actor) => actor.npcTypeId === 7703)).toHaveLength(tick === 72 ? 1 : 0);
+
+    // Ten heals (93, 193, ..., 993) from 599.
+    expect(world.getNpc('zuk')?.vitals.hp).toBe(609);
+    expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: remaining, timerPaused: true } });
+    const setSpawns = () =>
+      world
+        .getNpcs()
+        .filter((actor) => actor.npcTypeId === 7703)
+        .map((actor) => actor.spawnTick);
+    expect(setSpawns()).toEqual(priorSets);
+    hit(engine, 'zuk', 479);
+    advance(engine, 1001);
+    expect(zukWaveView(engine)).toMatchObject({
+      state: { setTimer: remaining + 175, timerPaused: false, jadSpawned: true },
+    });
+    const firstSet = 1001 + remaining + 175;
+    advance(engine, firstSet - 1);
+    expect(setSpawns()).toEqual(priorSets);
+    advance(engine, firstSet);
+    expect(setSpawns()).toEqual([...priorSets, firstSet]);
   });
 
   it.each([
@@ -2346,7 +2367,7 @@ describe('Zuk evidence-bounded encounter', () => {
     const initial = world
       .getNpcs()
       .filter((npc) => npc.id !== 'zuk_shield')
-      .map((npc) => [npc.id, npc.position, npc.id === 'zuk' ? npc.vitals.hp + 12 : npc.vitals.hp]);
+      .map((npc) => [npc.id, npc.position, npc.id === 'zuk' ? npc.vitals.hp + 13 : npc.vitals.hp]);
     advance(engine, 1300);
     expect(
       world
@@ -2367,6 +2388,24 @@ describe('Zuk evidence-bounded encounter', () => {
             damage.targetId === 'player' || damage.targetId === 'zuk_shield' || damage.source === 'PlayerAttack',
         ),
     ).toBe(true);
+  });
+
+  // Zuk and the glyph are added at C-8 (t18, C = t26), so Zuk's heals land at C+93 (t119, 219, ...,
+  // zuk-facts-spec.md §2) even when the run opens at C = 0.
+  it('starts the regen clocks from the C-8 add on a direct wave-69 start', () => {
+    const { engine, world } = setup();
+    engine.setMechanicsConfig({ zukAttacks: false, zukSets: false, infiniteHealth: true });
+    const zuk = world.getNpc('zuk')!;
+    const glyph = world.getNpc('zuk_shield')!;
+    zuk.vitals.hp = 1000;
+    glyph.vitals.hp = 500;
+
+    advance(engine, 92);
+    expect([zuk.vitals.hp, glyph.vitals.hp]).toEqual([1000, 500]);
+    advance(engine, 93);
+    expect([zuk.vitals.hp, glyph.vitals.hp]).toEqual([1001, 501]);
+    advance(engine, 193);
+    expect([zuk.vitals.hp, glyph.vitals.hp]).toEqual([1002, 502]);
   });
 
   it('allocates unique IDs across replacement and repeated manual layouts', () => {
@@ -2821,7 +2860,7 @@ describe('Zuk evidence-bounded encounter', () => {
     boss.vitals.hp = 500;
     advance(engine, 150);
     expect(event?.graphics[0].target).toMatchObject({ position: [28, 52] });
-    expect(boss.vitals.hp).toBe(501); // Only the natural heal at tick 101.
+    expect(boss.vitals.hp).toBe(501); // Only the natural heal at tick 93.
     expect(engine.getDamageHistory()).toEqual([]);
     expect(engine.getLastTickEvents().filter(isEncounterVisualEvent)).toEqual([]);
   });
@@ -4382,7 +4421,7 @@ describe('Zuk demonstration actor isolation', () => {
     expect(events.filter(isEncounterVisualEvent)).toEqual([]);
     expect(events.filter((event) => event.type === 'attack_started')).toEqual([]);
     expect(engine.getDamageHistory()).toEqual([]);
-    expect(world.getNpc('zuk')?.vitals.hp).toBe(501); // Only the natural heal at tick 101.
+    expect(world.getNpc('zuk')?.vitals.hp).toBe(501); // Only the natural heal at tick 93.
     expect(world.getNpc('zuk_shield')?.vitals.hp).toBe(600);
     expect(random).not.toHaveBeenCalled();
   });

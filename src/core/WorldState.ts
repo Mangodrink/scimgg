@@ -171,7 +171,7 @@ export class WorldState {
    * object is a new registration and takes a fresh order.
    */
   registerNpc(npc: NpcActor): void {
-    initializeNpcHitpointRegen(npc, this.tick);
+    initializeNpcHitpointRegen(npc, npc.hitpointRegenAddedTick ?? this.tick);
     // The single writer of the otherwise read-only field.
     (npc as { processingOrder?: number }).processingOrder = this.nextNpcProcessingOrder;
     this.nextNpcProcessingOrder += 1;

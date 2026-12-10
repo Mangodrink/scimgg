@@ -76,7 +76,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=23,inferno=1': 'af6f9eca',
     'engine=24,inferno=1': 'af6f9eca',
     'engine=25,inferno=1': 'af6f9eca',
-    'engine=26,inferno=1': 'f90259ca',
+    'engine=26,inferno=1': 'b6c40478',
   },
   'yama_p3/no-contract': {
     'engine=17,yama_p3=1': '51f528fe',

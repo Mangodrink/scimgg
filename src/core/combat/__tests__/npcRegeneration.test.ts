@@ -76,6 +76,13 @@ describe('NPC hitpoint regeneration', () => {
     expect([68, 75, 76].map((tick) => reAdded.get(tick))).toEqual([402, 402, 403]);
   });
 
+  it('counts from the game add tick when the simulator registers the NPC later', () => {
+    const npc: NpcActor = { ...makeNpc(400), hitpointRegenAddedTick: -8 };
+    register(npc, 0);
+    const trace = hpTrace(npc, 0, 93);
+    expect([92, 93].map((tick) => trace.get(tick))).toEqual([400, 401]);
+  });
+
   it('skips expired pulses when a turn resumes between scheduled opportunities', () => {
     const npc = makeNpc(400);
     register(npc, 0);

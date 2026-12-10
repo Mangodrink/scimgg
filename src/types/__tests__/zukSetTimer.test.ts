@@ -143,9 +143,8 @@ describe('readActualZukSetCountdown', () => {
   });
 
   it('reports nothing at all for a null countdown, rather than a zero the scheduler never published', () => {
-    // The scheduler publishes null on unsupported paths, where
-    // it has stopped admitting sets. Rendering that as 0:00 would announce a set
-    // that is never coming.
+    // The scheduler publishes null once it has stopped admitting sets (sets off, or Zuk dead).
+    // Rendering that as 0:00 would announce a set that is never coming.
     expect(readActualZukSetCountdown(zukState({ setTimer: null }), true)).toBeUndefined();
   });
 

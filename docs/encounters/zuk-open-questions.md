@@ -38,8 +38,9 @@ projectile's target.
   Jad to the set) that fits the second row but does not verify it.
 - **Same-tick suppression.** An unverified community report says a hitsplat on the scheduled tick
   prevents the opening set; another report is a possible counterexample. Not modeled.
-- **Recovery above 600 before Jad** (unsupported in the simulator) and **a downward re-crossing after
-  post-enrage healing**: unobserved.
+- **Recovery above 600 before Jad** and **a downward re-crossing after post-enrage healing**:
+  unobserved. Simulator policy: once paused, the clock stays paused when healing lifts Zuk back above
+  600, and only Jad resumes it.
 - **Population cap.** Unverified, mutually inconsistent community reports describe a cap on live set
   NPCs (not lifetime sets). None is modeled; counted classes, partial pairs and release of a blocked
   deadline are unknown.
@@ -101,8 +102,10 @@ box widens it.
 
 ## 7. Natural regeneration
 
-Not implemented. Twelve +1 steps, the last two 103 and 98 apart; no full-HP observation. **Would
-settle it:** another full wave-69 run, especially one reaching enrage at a different time.
+Modeled by the shared NPC default ([NPC regeneration](./npc-regeneration-open-questions.md)), with
+the clock from Zuk's add at C-8 on both entry paths, matching facts § 2 through t1019. The last two
+gaps (103 and 98) remain unexplained, and there is no full-HP observation. **Would settle it:**
+another full wave-69 run, especially one reaching enrage at a different time.
 
 ## 8. Set-member opening, flinch and reach
 

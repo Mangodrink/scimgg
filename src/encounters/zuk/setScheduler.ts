@@ -3,7 +3,7 @@ import type { ZukPublicState } from './snapshot';
 
 type SetClock =
   | { readonly phase: 'opening' | 'running' | 'paused' | 'post-jad'; readonly remaining: number }
-  | { readonly phase: 'unsupported' | 'stopped' };
+  | { readonly phase: 'stopped' };
 
 // A skipped opening does not freeze what was left of the 72-tick opening: the surviving clock is the
 // ordinary 350-tick period with the same time already spent, so the next set lands 525 - elapsed ticks
@@ -28,7 +28,6 @@ export class ZukSetScheduler {
   advance(hp: number, jadSpawned: boolean, enabled: boolean): boolean {
     const clock = this.clock;
     switch (clock.phase) {
-      case 'unsupported':
       case 'stopped':
         return false;
       case 'opening':
@@ -42,8 +41,9 @@ export class ZukSetScheduler {
         break;
       }
       case 'paused':
+        // Only Jad ends the pause: healing back above 600 first leaves it paused. Simulator policy, not
+        // capture-proven: docs/encounters/zuk-open-questions.md §2.
         if (jadSpawned) this.clock = { phase: 'post-jad', remaining: clock.remaining + ZUK_SET_TIMER_JAD_BONUS };
-        else if (hp > 600) this.clock = { phase: 'unsupported' };
         return false;
       case 'post-jad':
         this.clock = { ...clock, remaining: clock.remaining - Number(enabled) };
@@ -64,7 +64,6 @@ export class ZukSetScheduler {
     if (!enabled) return { setTimer: null, timerPaused: false };
     const clock = this.clock;
     switch (clock.phase) {
-      case 'unsupported':
       case 'stopped':
         return { setTimer: null, timerPaused: false };
       case 'opening':

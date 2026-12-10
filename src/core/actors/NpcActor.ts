@@ -174,6 +174,11 @@ export interface NpcActor<State extends object = object> extends ActorBase {
   lastDamagedBy?: ActorId;
   /** Natural HP regeneration interval. Omit for the default, or use false for a documented exception. */
   readonly hitpointRegenIntervalTicks?: number | false;
+  /**
+   * The game's add tick, for an NPC the simulator opens with after the game added it; registration
+   * starts the regen clock from it rather than from the registration tick.
+   */
+  readonly hitpointRegenAddedTick?: number;
   /** Next natural regen opportunity, initialized at world registration. */
   hitpointRegenNextTick?: number;
   /** Step tiles taken this tick (for render interpolation of a moving NPC). */

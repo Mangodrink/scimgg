@@ -383,6 +383,12 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
         `sub-820@8020`, `sub-3285@16686`, `sub-3389@5012`). *Unverified*: whether a standalone
         walk-only queue survives tick `t`, since these RSProx transcripts omit `move_gameclick` /
         `move_minimapclick` packets.
+      - [`sub-820@8499`](https://github.com/scimgg/scimgg/issues/91#issuecomment-7591696311):
+        the Scythe swing was due on the shove tick and both tiles were adjacent to the same claw.
+        The swing launched on `t + 1` with no new attack click.
+        [`sub-820@8020`](https://github.com/scimgg/scimgg/issues/91#issuecomment-7591008745):
+        the player stepped back into range and swung on the already-due tick `t + 1`.
+        Both cases are covered by encounter regressions.
       - Destination selection fits uniform random over walkable 8-neighbors regardless of Olm's wall
         (`χ² = 5.03`, `df = 7`, `p ≈ 0.66`; `toward = 9` vs `7.50` exp, `parallel = 15` vs `12.20`
         exp, `away = 14` vs `18.30` exp; all 8 directions occur, including `6/20` diagonals on

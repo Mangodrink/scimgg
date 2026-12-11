@@ -47,6 +47,7 @@ import {
 import { buildGreatOlmControls } from '../controls';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
 import { OlmSceneObjectController } from '../OlmSceneObjectController';
+import { OLM_BURST_SHOVE_ATTACKS } from './fixtures/olmBurstShoveCapture';
 import {
   type ChatLine,
   chatLinesOf,
@@ -3010,6 +3011,49 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     ]);
     expect(events.some((ev) => ev.type === 'attack_started' && ev.sourceId === 'player')).toBe(false);
     expect(engine.getAttackTarget()).toBe(OLM_LEFT_CLAW_ACTOR_ID);
+  });
+
+  it.each(OLM_BURST_SHOVE_ATTACKS)('keeps the claw targeted after Crystal Burst: $name', (capture) => {
+    // The lance swings at tick 1 and is due again at tick 5. Use east-wall tiles and deterministic
+    // shove rolls to reproduce the capture's range and relative timing with that cadence.
+    const start: Coordinate = [37, 40];
+    const landing: Coordinate = capture.stepBack ? [36, 40] : [37, 41];
+    const engine = makeEngine({ olmSpecials: false }, start, capture.stepBack ? 1 : 96);
+    engine.setEquipment(LANCE_GEAR);
+    engine.setSelectedAttackStyleIndex(0);
+    engine.applyAction({ type: 'attackTarget', targetId: OLM_LEFT_CLAW_ACTOR_ID });
+    const playerAttacks = () =>
+      engine.getLastTickEvents().filter((event) => event.type === 'attack_started' && event.sourceId === 'player');
+
+    const shoveTick = 5 - (capture.dueTick - capture.shoveTick);
+    const castTick = shoveTick - 4;
+    for (let tick = 1; tick <= shoveTick; tick++) {
+      if (engine.currentTick === castTick) {
+        engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-crystal-burst' });
+      }
+      engine.advanceTick(start);
+      expect(playerAttacks()).toEqual(
+        tick === 1 ? [expect.objectContaining({ tick: 1, targetId: OLM_LEFT_CLAW_ACTOR_ID })] : [],
+      );
+    }
+
+    expect(engine.getAttackTarget()).toBe(OLM_LEFT_CLAW_ACTOR_ID);
+    expect(engine.getState()).toMatchObject({
+      playerPosition: landing,
+      playerForcedMove: { from: start, to: landing },
+      playerMovementPath: [],
+    });
+    expect(engine.getLastTickEvents()).toContainEqual(
+      expect.objectContaining({ type: 'player_forced_move', tick: shoveTick, sequenceId: capture.sequenceId }),
+    );
+
+    // No fresh attack click. The target supplies any step back into range.
+    engine.advanceTick(landing);
+    const expectedSwingTick = shoveTick + (capture.swingTick - capture.shoveTick);
+    expect(playerAttacks()).toEqual([
+      expect.objectContaining({ tick: expectedSwingTick, targetId: OLM_LEFT_CLAW_ACTOR_ID }),
+    ]);
+    expect(engine.getState().playerMovementPath).toEqual(capture.stepBack ? [start] : []);
   });
 
   it('discards walk target when Teleport Portal warps the player so they do not run back to the origin tile', () => {

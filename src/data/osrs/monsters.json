@@ -238,6 +238,186 @@
   },
   {
     "ids": [
+      2215
+    ],
+    "name": "General Graardor",
+    "size": 4,
+    "levels": {
+      "hitpoints": 255,
+      "attack": 280,
+      "strength": 350,
+      "defence": 250,
+      "magic": 80,
+      "ranged": 350
+    },
+    "offensive": {
+      "attack": 120,
+      "strength": 43,
+      "magic": 0,
+      "magicDamage": 0,
+      "ranged": 100,
+      "rangedStrength": 40
+    },
+    "defensive": {
+      "stab": 90,
+      "slash": 90,
+      "crush": 90,
+      "magic": 298,
+      "ranged": 0,
+      "rangedLight": 90,
+      "rangedStandard": 90,
+      "rangedHeavy": 90,
+      "flatArmour": 0
+    },
+    "attributes": [],
+    "elementalWeakness": {
+      "element": "earth",
+      "percent": 40
+    },
+    "attackSpeed": 6,
+    "immunities": {
+      "burn": null,
+      "cannon": false,
+      "thrall": false,
+      "poison": 100,
+      "venom": 100,
+      "freeze": 0
+    }
+  },
+  {
+    "ids": [
+      2216
+    ],
+    "name": "Sergeant Strongstack",
+    "size": 1,
+    "levels": {
+      "hitpoints": 128,
+      "attack": 124,
+      "strength": 118,
+      "defence": 125,
+      "magic": 50,
+      "ranged": 50
+    },
+    "offensive": {
+      "attack": 0,
+      "strength": 14,
+      "magic": 0,
+      "magicDamage": 0,
+      "ranged": 0,
+      "rangedStrength": 0
+    },
+    "defensive": {
+      "stab": 0,
+      "slash": 0,
+      "crush": 0,
+      "magic": 0,
+      "ranged": 0,
+      "rangedLight": 0,
+      "rangedStandard": 0,
+      "rangedHeavy": 0,
+      "flatArmour": 0
+    },
+    "attributes": [],
+    "attackSpeed": 5,
+    "immunities": {
+      "burn": null,
+      "cannon": false,
+      "thrall": false,
+      "poison": 0,
+      "venom": 0,
+      "freeze": 0
+    }
+  },
+  {
+    "ids": [
+      2217
+    ],
+    "name": "Sergeant Steelwill",
+    "size": 1,
+    "levels": {
+      "hitpoints": 127,
+      "attack": 80,
+      "strength": 50,
+      "defence": 150,
+      "magic": 150,
+      "ranged": 1
+    },
+    "offensive": {
+      "attack": 0,
+      "strength": 6,
+      "magic": 0,
+      "magicDamage": 0,
+      "ranged": 0,
+      "rangedStrength": 0
+    },
+    "defensive": {
+      "stab": 0,
+      "slash": 0,
+      "crush": 0,
+      "magic": 0,
+      "ranged": 0,
+      "rangedLight": 0,
+      "rangedStandard": 0,
+      "rangedHeavy": 0,
+      "flatArmour": 0
+    },
+    "attributes": [],
+    "attackSpeed": 5,
+    "immunities": {
+      "burn": null,
+      "cannon": false,
+      "thrall": false,
+      "poison": 0,
+      "venom": 0,
+      "freeze": 0
+    }
+  },
+  {
+    "ids": [
+      2218
+    ],
+    "name": "Sergeant Grimspike",
+    "size": 1,
+    "levels": {
+      "hitpoints": 146,
+      "attack": 80,
+      "strength": 80,
+      "defence": 132,
+      "magic": 50,
+      "ranged": 150
+    },
+    "offensive": {
+      "attack": 0,
+      "strength": 0,
+      "magic": 0,
+      "magicDamage": 0,
+      "ranged": 20,
+      "rangedStrength": 20
+    },
+    "defensive": {
+      "stab": 0,
+      "slash": 0,
+      "crush": 0,
+      "magic": 0,
+      "ranged": 0,
+      "rangedLight": 0,
+      "rangedStandard": 0,
+      "rangedHeavy": 0,
+      "flatArmour": 0
+    },
+    "attributes": [],
+    "attackSpeed": 5,
+    "immunities": {
+      "burn": null,
+      "cannon": false,
+      "thrall": false,
+      "poison": 0,
+      "venom": 0,
+      "freeze": 0
+    }
+  },
+  {
+    "ids": [
       7550,
       7553
     ],

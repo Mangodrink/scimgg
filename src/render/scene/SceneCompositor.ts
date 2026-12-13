@@ -326,9 +326,10 @@ export class SceneCompositor {
   private textureIndexMapper: TextureIndexMapper | null = null;
   protected terrainHeights: Int32Array[] | null = null;
   protected readonly surfaceHeightResolver = new SceneSurfaceHeightResolver();
+  /** The ground under a projectile or cue, on the arena's own level like the height grid actors stand on. */
   protected readonly resolveSurfaceHeight: SurfaceHeightResolver = (worldX, worldY) =>
     this.surfaceHeightResolver.hasTerrain
-      ? this.surfaceHeightResolver.resolve(worldX, worldY)
+      ? this.surfaceHeightResolver.resolve(worldX, worldY, this.encounterRenderConfig?.arenaLevel ?? 0)
       : getTerrainHeightInterpolated(this.terrainHeights, worldX, worldY);
   /** Zero-allocation mirror of the authoritative arena walkable set; the boundary pass probes each arena tile five times per frame. */
   private readonly walkableLookup = new TileKeySetCache();
@@ -2866,13 +2867,15 @@ export class SceneCompositor {
     const { minX, maxX, minY, maxY } = getMapSquareBlockTileBounds(renderedBlock);
     // Actors stand only in the arena, so the shared height grid covers its squares; scenery squares
     // keep their heights in their own terrain contexts. One arena square keeps its grid as it is.
+    // Actors stand on the arena's own level (`EncounterDescriptor.mapLevel`), level 0 unless declared.
+    const arenaLevel = this.encounterRenderConfig?.arenaLevel ?? 0;
     const arenaHeights = composeTerrainHeights(
       this.arenaBlock.flatMap(({ dx, dy, tileOffsetX, tileOffsetY }) => {
-        const heights = loadedSquares.get(`${centerMapX + dx},${centerMapY + dy}`)?.tileHeights[0];
+        const heights = loadedSquares.get(`${centerMapX + dx},${centerMapY + dy}`)?.tileHeights[arenaLevel];
         return heights ? [{ tileOffsetX, tileOffsetY, heights }] : [];
       }),
     );
-    this.prepareCenterTerrain(arenaHeights ?? centerMapData.tileHeights[0], {
+    this.prepareCenterTerrain(arenaHeights ?? centerMapData.tileHeights[arenaLevel] ?? centerMapData.tileHeights[0], {
       minX,
       maxX,
       minY,

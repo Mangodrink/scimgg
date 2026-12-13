@@ -756,6 +756,34 @@ const OLM_PRESETS: TilePackPreset[] = [
   OLM_STANDARD_WEST,
   OLM_SHADOW,
 ];
+
+/**
+ * "General Graardor altar-door": the middle row of the OSRS Wiki's tile markers for the altar-door
+ * method, the row the Wiki uses for every kill after the first. Author: the OSRS Wiki contributors
+ * (CC BY-NC-SA 3.0; listed in THIRD_PARTY_NOTICES.md). Source:
+ * https://oldschool.runescape.wiki/w/Module:Tile_markers/General_Graardor_altar-door.json as shown
+ * on https://oldschool.runescape.wiki/w/General_Graardor/Strategies (retrieved 2026-12-11).
+ * Region 11347 is the encounter's origin square, so `x` and `y` are the export's `regionX` and
+ * `regionY`; the colors and labels are the export's own. The export's west row (x 48), which the
+ * Wiki uses for the first kill only, is left out: the simulator starts from an in-room respawn.
+ */
+const BANDOS_ALTAR_DOOR_MIDDLE_ROW: TilePackPreset = {
+  id: 'bandos_altar_door_middle_row',
+  name: 'Altar-Door Middle Row',
+  description: 'The six shooting tiles of the altar-door method, for every kill after the first',
+  encounterKind: 'bandos',
+  link: 'https://oldschool.runescape.wiki/w/General_Graardor/Strategies',
+  defaultActive: true,
+  markers: [
+    rl(54, 42, '#FFFF0000', 'Shoot-Altar'),
+    rl(54, 45, '#FF1DFF00', 'D'),
+    rl(54, 48, '#FFFF0000', 'A'),
+    rl(54, 51, '#FF1DFF00', 'D'),
+    rl(54, 54, '#FFFF0000', 'A'),
+    rl(54, 57, '#FF1DFF00', 'Shoot-Door'),
+  ],
+};
+
 const PRESETS_BY_ENCOUNTER = new Map<string, TilePackPreset[]>();
 
 function registerPresets(presets: TilePackPreset[]): void {
@@ -773,6 +801,7 @@ registerPresets(ZUK_PRESETS);
 registerPresets([DUKE_TILES]);
 registerPresets(COLOSSEUM_PRESETS);
 registerPresets(OLM_PRESETS);
+registerPresets([BANDOS_ALTAR_DOOR_MIDDLE_ROW]);
 
 /**
  * A variant kind answers with its parent's packs: Yama's contracts are the same arena and the

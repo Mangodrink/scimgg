@@ -554,6 +554,7 @@ export function useEncounterManager({
         mapSquareOffsets: descriptor.mapSquareOffsets,
         extraLocs,
         excludedStaticLocIds: descriptor.collision?.excludedStaticLocIds,
+        level: descriptor.mapLevel,
       })
       .then((config) => {
         if (cancelled) return;

@@ -5,6 +5,7 @@ export {
   buildEquipmentTooltip,
   buildGroundItemTooltip,
   buildInventoryTooltip,
+  buildLocInteractionTooltip,
   buildLocTooltip,
   buildMenuEntryTooltip,
   buildNpcTooltip,

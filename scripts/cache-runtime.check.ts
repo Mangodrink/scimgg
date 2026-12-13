@@ -128,6 +128,8 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   ],
   zulrah: fightAndDeath('zulrah'),
   great_olm: [...fightAndDeath('great_olm'), 'great_olm commands'],
+  // The respawn preset: Graardor appears after the lead-in and the sergeants attack within the fight.
+  bandos: fightAndDeath('bandos'),
 };
 
 const recorder = new ArchiveReadRecorder();

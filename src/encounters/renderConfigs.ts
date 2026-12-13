@@ -6,7 +6,8 @@
 import type { NpcBaseSeqOverrides } from '../render/npc/npcBaseSeqIds';
 import type { AuthoredEncounterRenderConfig } from '../render/scene/encounterRenderConfig';
 import { THRALL_RENDER_CONFIG } from '../render/scene/thrallRenderConfig';
-import { DUKE_KIND, VARDORVIS_KIND } from './catalog';
+import { BANDOS_RENDER_CONFIG } from './bandos/renderConfig';
+import { BANDOS_KIND, DUKE_KIND, VARDORVIS_KIND } from './catalog';
 import { DUKE_RENDER_CONFIG } from './duke/renderConfig';
 import { GREAT_OLM_RENDER_CONFIG } from './greatOlm/renderConfig';
 import { INFERNO_RENDER_CONFIG } from './inferno/renderConfig';
@@ -28,6 +29,7 @@ export const ENCOUNTER_RENDER_CONFIGS: ReadonlyMap<string, AuthoredEncounterRend
   ['inferno', INFERNO_RENDER_CONFIG],
   [DUKE_KIND, DUKE_RENDER_CONFIG],
   ['zulrah', ZULRAH_RENDER_CONFIG],
+  [BANDOS_KIND, BANDOS_RENDER_CONFIG],
   [VARDORVIS_KIND, VARDORVIS_RENDER_CONFIG],
   ['great_olm', GREAT_OLM_RENDER_CONFIG],
 ]);

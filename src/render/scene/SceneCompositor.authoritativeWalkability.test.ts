@@ -979,6 +979,24 @@ describe('SceneCompositor surface loading', () => {
     expect(scene['isInArenaFootprint']([-1, 10])).toBe(false);
   });
 
+  it('stands actors and flies projectiles on the level the encounter declares', async () => {
+    const { scene, mapLoader } = terrainFixture();
+    scene.setEncounterRenderConfig({
+      terrainMapSquare: { x: 0, y: 0 },
+      mapSquareOffsets: [{ dx: 0, dy: 0 }],
+      // An upper-floor room (General Graardor's is on level 2): level 0 lies two storeys below it.
+      arenaLevel: 2,
+      locRender: { levels: [2] },
+    });
+
+    await scene.buildTerrainMeshes3D(mapLoader);
+
+    // The fixture's origin square sits at -128 * (2 + level): -256 on level 0, -512 on level 2.
+    expect(getTerrainHeightInterpolated(scene.getTerrainHeights(), 10.5, 10.5)).toBe(-512);
+    // A projectile or cue resolves its ground on the same level as the actors it flies between.
+    expect(scene['resolveSurfaceHeight'](10.5, 10.5)).toBe(-512);
+  });
+
   it('keeps the origin square as the height grid when it is the only arena square', async () => {
     const { scene, mapLoader } = terrainFixture();
     const loaded = new Map<string, MapSquareData>();

@@ -293,4 +293,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // tick-23 Crystal Burst shove is a forced move that keeps the Left Claw targeted.
     'engine=26,great_olm=3': '9be65ce2',
   },
+  'bandos/altar-door-lap': {
+    'engine=26,bandos=1': 'f2732667',
+  },
 };

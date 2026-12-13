@@ -22,13 +22,18 @@ configured reach, and target-to-attacker LOS. Overlapping combat targets instead
 random cardinal escape attempt. Binds and the [Red-X][wiki-red-x] hold suppress this before it
 consumes randomness. The hold applies while the NPC is targeting the player, the player stands
 under its footprint, and the player's current red-X interaction does not target another NPC. In
-the simulator that interaction is a pending Take, a pending talk-to, or else an attack (a manual
-cast included) that eating, equipping or drinking has not canceled. A Take is the newest of these
-(an attack or talk click clears it, and the UI drops the attack before queueing it), so it holds
-the NPC whatever the player attacked before. An attack or talk-to holds only its own target: an
-NPC the player stands under while attacking a different NPC is not held and steps off. A walk
-click ends every interaction. It gates every movement path through `isNpcMovementSuppressed`;
-Warband NPCs opt out with `movesWithAttackerUnder`.
+the simulator that interaction is a pending Take, a pending click on a
+[usable scenery object](./encounters.md#scenery-objects-the-player-can-use), a pending talk-to, or
+else an attack (a manual cast included) that eating, equipping or drinking has not canceled. A Take
+or an object click is the newest of these (an attack or talk click clears it, and the UI drops the
+attack before queueing it). A Take holds the NPC whatever the player attacked before. An object
+click holds only an NPC the player has recently attacked: one whose retaliation record shows an
+attack by the player launched no more than `OBJECT_CLICK_HOLD_WINDOW_TICKS` (8, the in-combat
+window) ago; any other NPC steps off. Eating, drinking or wielding calls an object click off as it
+does an attack. An attack or talk-to holds only its own target: an NPC the player stands under
+while attacking a different NPC is not held and steps off. A walk click ends every interaction. It
+gates every movement path through `isNpcMovementSuppressed`; Warband NPCs opt out with
+`movesWithAttackerUnder`.
 
 Sources: the [Wiki][wiki-red-x] describes the hold as any red-X interaction, such as clicking a
 dropped item, while in combat with the monster, and maintainer observation in game confirms that
@@ -41,6 +46,15 @@ archer). In the Inferno, P t2858, t5128 and t8809 ([capture index][inferno-captu
 resurfaces onto a player who stands still shooting a Jal-Xil (a Jal-Zek at t5128), and steps off
 at up+3. RSMod's [overlap branch][overlap] holds while the player has any interaction, other NPCs
 included, with a TODO that the rule has changed; the captures take precedence for that case.
+
+The object click's condition is the Wiki's "have recently attacked said monster" again, from a
+General Graardor capture ([facts spec](../encounters/bandos-facts-spec.md), K12): with an altar or
+door click in force, Graardor, shot two to six ticks earlier, stayed under the player on 136 of 136
+ticks, and a sergeant the player had not attacked stepped off on 44 of 44. The engagement is
+recorded at the attack's launch (`lastIncomingLaunchTick`): the first hold of each kill comes
+before the first arrow lands. The capture bounds "recently" only from below, at six ticks, so the
+window's end is simulator policy. It has no Take, so the Take rule above is unchanged; the same
+condition may apply to it ([open question 13](../encounters/bandos-open-questions.md)).
 
 Immediately before each NPC's movement, after that actor's hit and timer stages, the engine
 samples footprint overlap with its live combat target. The sample is taken in that actor's turn,

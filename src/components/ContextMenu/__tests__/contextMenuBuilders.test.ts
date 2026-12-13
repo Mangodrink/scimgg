@@ -17,6 +17,7 @@ import {
   type LineMarkerContext,
   type PickedNpc,
   type Ray3D,
+  rayFindLocInteraction,
   resolveViewportLeftClickSwap,
   resolveViewportRightClick,
   type TileMarkerContext,
@@ -464,6 +465,96 @@ function createNamedObjTypeLoader(name: string): ObjTypeLoader {
     clearCache() {},
   };
 }
+
+describe('an encounter-declared usable object', () => {
+  // A 3x3 object on raised ground: 4 world units up, where a level-0 box would never reach.
+  const ALTAR = {
+    key: 'altar',
+    locId: 26366,
+    position: [53, 58] as Coordinate,
+    sizeX: 3,
+    sizeY: 3,
+    name: 'Bandos altar',
+    option: 'Pray',
+    approachTiles: [[54, 57]] as Coordinate[],
+  };
+  const DOOR = {
+    ...ALTAR,
+    key: 'door',
+    position: [47, 42] as Coordinate,
+    sizeX: 1,
+    sizeY: 1,
+    name: 'Big door',
+    option: 'Open',
+  };
+  const GROUND_Z = 4;
+  const groundZ = () => GROUND_Z;
+  /** Straight down through (x, y) from well above the raised ground. */
+  const down = (x: number, y: number): Ray3D => ({ origin: { x, y, z: 20 }, direction: { x: 0, y: 0, z: -1 } });
+  /** Level through the box one unit above the raised ground, travelling north along x. */
+  const level = (x: number, z: number): Ray3D => ({ origin: { x, y: 0, z }, direction: { x: 0, y: 1, z: 0 } });
+
+  it('is hit anywhere over its own footprint, and nowhere beside it', () => {
+    expect(rayFindLocInteraction(down(54.5, 59.5), [ALTAR, DOOR], groundZ)?.key).toBe('altar');
+    expect(rayFindLocInteraction(down(55.9, 60.9), [ALTAR, DOOR], groundZ)?.key).toBe('altar');
+    expect(rayFindLocInteraction(down(47.5, 42.5), [ALTAR, DOOR], groundZ)?.key).toBe('door');
+    expect(rayFindLocInteraction(down(54.5, 57.5), [ALTAR, DOOR], groundZ)).toBeNull();
+    expect(rayFindLocInteraction(down(48.5, 42.5), [ALTAR, DOOR], groundZ)).toBeNull();
+    expect(rayFindLocInteraction(down(54.5, 59.5), undefined, groundZ)).toBeNull();
+  });
+
+  it('puts its click box on the ground it stands on, not at level 0', () => {
+    // A level ray one unit above the raised ground passes through the box only when the box is
+    // lifted to that ground; one unit above level 0 passes under it.
+    expect(rayFindLocInteraction(level(54.5, GROUND_Z + 1), [ALTAR], groundZ)?.key).toBe('altar');
+    expect(rayFindLocInteraction(level(54.5, 1), [ALTAR], groundZ)).toBeNull();
+    // With no ground function the box is the flat level-0 one the cache locs use.
+    expect(rayFindLocInteraction(level(54.5, 1), [ALTAR])?.key).toBe('altar');
+    expect(rayFindLocInteraction(level(54.5, GROUND_Z + 1), [ALTAR])).toBeNull();
+  });
+
+  it('heads the menu with its option as a red-X action, above Walk here, with its Examine below', () => {
+    const onLocInteraction = vi.fn();
+    const onTileClick = vi.fn();
+    const content = buildViewportContextMenu({
+      tile: [54, 59],
+      onTileClick,
+      ray: down(54.5, 59.5),
+      entityContext: { locInteractions: [ALTAR, DOOR], locGroundZ: groundZ, onLocInteraction },
+    });
+    expect((content?.entries ?? []).map((entry) => `${entry.action} ${entry.target ?? ''}`.trim())).toEqual([
+      'Pray Bandos altar',
+      'Walk here',
+      'Examine Bandos altar',
+      'Cancel',
+    ]);
+    const pray = content?.entries[0];
+    expect(pray?.clickType).toBe('red');
+    pray?.onClick?.();
+    expect(onLocInteraction).toHaveBeenCalledExactlyOnceWith('altar');
+    // Using the object is not a walk click.
+    expect(onTileClick).not.toHaveBeenCalled();
+  });
+
+  it('offers only Walk here on the tile in front of it: the floor is not the object', () => {
+    const content = buildViewportContextMenu({
+      tile: [54, 57],
+      onTileClick: vi.fn(),
+      ray: down(54.5, 57.5),
+      entityContext: { locInteractions: [ALTAR, DOOR], locGroundZ: groundZ, onLocInteraction: vi.fn() },
+    });
+    expect(actions(content)).toEqual(['Walk here', 'Cancel']);
+  });
+
+  it('falls back to the footprint tile when the menu is opened without a ray', () => {
+    const content = buildViewportContextMenu({
+      tile: [47, 42],
+      onTileClick: vi.fn(),
+      entityContext: { locInteractions: [ALTAR, DOOR], onLocInteraction: vi.fn() },
+    });
+    expect(actions(content)).toEqual(['Open', 'Walk here', 'Examine', 'Cancel']);
+  });
+});
 
 describe('buildInventoryTagSubmenu', () => {
   it('passes the current inventory tag color to picker entries', () => {

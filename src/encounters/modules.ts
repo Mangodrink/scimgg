@@ -21,7 +21,16 @@ import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
 import type { Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
 import { COLOSSEUM_DEFAULT_PRESETS } from '../data/playerPresets';
 import type { MechanicsConfig } from '../types/simulation';
-import { DUKE_KIND, LEGACY_DUKE_KIND, VARDORVIS_KIND } from './catalog';
+import { BandosEncounter, parseBandosOptions } from './bandos/BandosEncounter';
+import {
+  BANDOS_COLLISION_SEED,
+  BANDOS_LOC_INTERACTIONS,
+  BANDOS_MAP_LEVEL,
+  BANDOS_MAP_SQUARE,
+  BANDOS_PLAYER_START,
+} from './bandos/constants';
+import { buildBandosControls } from './bandos/controls';
+import { BANDOS_KIND, DUKE_KIND, LEGACY_DUKE_KIND, VARDORVIS_KIND } from './catalog';
 import { colosseumDefaultModifiers } from './colosseum/modifiers/defaults';
 import { SOL_WAVE } from './colosseum/waves/waveTable';
 import { START_TILE as DUKE_START } from './duke/arena';
@@ -137,6 +146,15 @@ function createZulrahEncounter(options?: Record<string, unknown>): Encounter {
     throw new TypeError(`Encounter 'zulrah' accepts no constructor options; got: ${unsupported.join(', ')}`);
   }
   return new ZulrahEncounter();
+}
+
+/**
+ * General Graardor reads its own options (`parseBandosOptions`): the respawn lead-in, the
+ * sergeants' offset, and the fixture-only pins. Missing or invalid fields default and unknown ones
+ * are ignored, as docs/architecture/encounters.md (Determinism and run setup) asks.
+ */
+function createBandosEncounter(options?: Record<string, unknown>): Encounter {
+  return new BandosEncounter(parseBandosOptions(options));
 }
 
 function createGreatOlmEncounter(options?: Record<string, unknown>): Encounter {
@@ -392,6 +410,31 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: buildGreatOlmControls(),
+  },
+  {
+    kind: BANDOS_KIND,
+    factory: createBandosEncounter,
+    descriptor: {
+      kind: BANDOS_KIND,
+      displayName: 'General Graardor',
+      description:
+        'Solo General Graardor from an in-room respawn: his three sergeants, and the altar-door method on the middle row.',
+      mapSquare: BANDOS_MAP_SQUARE,
+      mapLevel: BANDOS_MAP_LEVEL,
+      playerStart: [...BANDOS_PLAYER_START],
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      collision: { mode: 'auto', seed: [...BANDOS_COLLISION_SEED] },
+      credits: { authors: [{ name: 'Mango', github: 'Mangodrink' }] },
+      locInteractions: BANDOS_LOC_INTERACTIONS,
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'GENERAL GRAARDOR DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: buildBandosControls(),
   },
 ];
 

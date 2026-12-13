@@ -4,7 +4,7 @@ import type { NpcActor } from '../../actors/NpcActor';
 import type { DamageType } from '../../actors/types';
 import type { EncounterContext, EncounterTickResult } from '../../encounters/types';
 import { TickEvents } from '../../events/TickEvents';
-import { markNpcDead } from '../../npcDeath';
+import { markNpcDead, recordNpcLethalTransition, startNpcDeath } from '../../npcDeath';
 import { SimulationEngine } from '../../SimulationEngine';
 import { WorldState } from '../../WorldState';
 import type { CombatSystem } from '../CombatSystem';
@@ -452,5 +452,33 @@ describe('NPC retaliation from committed player attacks', () => {
         .filter((npc) => npc.archetypeId === 'retaliation-fixture')
         .map((npc) => npc.combat.lastAttackTick),
     ).toEqual([1, null]);
+  });
+});
+
+describe('the record of the player attacking an NPC', () => {
+  const hit = { sourceId: 'player', launchTick: 7, impactTick: 10, style: 'range' as const, accuracySucceeded: true };
+
+  it('stamps the launch tick as the attack is launched, before its reaction is due', () => {
+    const npc = createFixtureNpc();
+
+    notifyNpcOfPlayerAttack(npc, hit);
+
+    // The launch, not the impact: an arrow in the air already counts (npcCombatMovement.ts).
+    expect(npc.combat.retaliation).toMatchObject({ lastIncomingLaunchTick: 7, lastIncomingAttackTick: null });
+    notifyNpcOfPlayerAttack(npc, { ...hit, launchTick: 9, impactTick: 9 });
+    expect(npc.combat.retaliation?.lastIncomingLaunchTick).toBe(9);
+  });
+
+  it('leaves a dead NPC without one, and clears it as death starts', () => {
+    const dead = createFixtureNpc('dead');
+    dead.alive = false;
+    notifyNpcOfPlayerAttack(dead, hit);
+    expect(dead.combat.retaliation?.lastIncomingLaunchTick).toBeUndefined();
+
+    const dying = createFixtureNpc('dying');
+    notifyNpcOfPlayerAttack(dying, hit);
+    recordNpcLethalTransition(dying, 8, 'hit-queue');
+    startNpcDeath(dying);
+    expect(dying.combat.retaliation?.lastIncomingLaunchTick).toBeUndefined();
   });
 });

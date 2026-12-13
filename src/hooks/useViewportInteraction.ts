@@ -63,6 +63,8 @@ interface UseViewportInteractionReturn {
     npcAction?: NpcClickAction,
   ) => void;
   handleTakeGroundItem: (groundItemId: string) => void;
+  /** A click on one of the encounter's usable scenery objects (`EncounterLocInteractionTarget.key`). */
+  handleLocInteraction: (key: string) => void;
   /** Arms (or disarms, with null) a manual spell; refused while gameplay input is closed. */
   armSpell: (spellName: string | null) => void;
   introFadeFading: boolean;
@@ -340,9 +342,53 @@ export function useViewportInteraction({
     });
   };
 
+  /**
+   * A click on a usable scenery object: the player walks to the nearest tile it can be used from,
+   * and uses it on arriving. Queued like a Take: the walk click that drops whatever the player was
+   * doing, then the interaction, so one lag-buffered click reaches the engine as one input. The
+   * engine routes the walk; the destination here is only what the viewport marks.
+   */
+  const handleLocInteraction = (key: string) => {
+    if (replay.replayMode || graphicsHeld || isLearnerInputBlocked?.() || attemptReplaced()) return;
+    const interaction = { kind: 'locInteraction', key } as const;
+    const clickedDestination = engineRef.current.getLocInteractionDestination(key);
+    if (!clickedDestination || !engineRef.current.acceptsEncounterInput(interaction)) return;
+    // Training has no object click of its own yet: a lesson judges this as the walk it causes.
+    const dispatch = admitLearnerIntent(() => ({ kind: 'walk', to: [clickedDestination[0], clickedDestination[1]] }));
+    if (!dispatch) {
+      stepPastDroppedClick();
+      return;
+    }
+
+    if (armedSpell) setArmedSpell(null);
+
+    const retireTargetPreview = previewTargetTile(clickedDestination);
+    dispatch(() => {
+      // Where the walk ends is the engine's answer when the click arrives, not when it was made.
+      const destination = engineRef.current.getLocInteractionDestination(key);
+      if (!destination || !engineRef.current.acceptsEncounterInput(interaction)) {
+        retireTargetPreview();
+        return;
+      }
+      replay.recordAction({ type: 'ctrlClick', ctrlKey: false });
+      engineRef.current.setCtrlClickOverride(false);
+      setTargetTile(destination);
+      targetTileRef.current = destination;
+      retireTargetPreview();
+      // Clearing the attack target also drops an interaction already in flight, so the new one is
+      // queued after it, not before.
+      replay.recordAction({ type: 'attackTarget', targetId: null });
+      engineRef.current.applyAction({ type: 'attackTarget', targetId: null });
+      replay.recordAction({ type: 'locInteraction', key });
+      engineRef.current.applyAction({ type: 'locInteraction', key });
+      advanceManualTick(destination);
+    });
+  };
+
   return {
     handleTileClick,
     handleTakeGroundItem,
+    handleLocInteraction,
     armSpell,
     introFadeFading,
   };

@@ -107,10 +107,33 @@ export function canMoveInDirection(fromX: number, fromY: number, toX: number, to
 }
 
 export function findPath(start: Coordinate, end: Coordinate): Coordinate[] {
+  return findPathToFirstTile(start, end, null);
+}
+
+/**
+ * The route to whichever of `destinations` the search dequeues first, which is how the game routes a
+ * player to an object: the same breadth-first search as a walk click, ended by the first tile the
+ * object can be used from rather than by one clicked tile. Among equally near tiles that is the one
+ * the west, east, south, north, then diagonal expansion reaches first. Empty when the player already
+ * stands on one, or when none can be reached and nothing nearer the first can.
+ */
+export function findPathToAnyTile(start: Coordinate, destinations: readonly Coordinate[]): Coordinate[] {
+  const [first] = destinations;
+  if (!first) return [];
+  if (destinations.length === 1) return findPath(start, first);
+  return findPathToFirstTile(start, first, new Set(destinations.map(([x, y]) => `${x},${y}`)));
+}
+
+/** `destinations` null: the search ends on `end` alone. Otherwise on any listed tile, falling back toward `end`. */
+function findPathToFirstTile(
+  start: Coordinate,
+  end: Coordinate,
+  destinations: ReadonlySet<string> | null,
+): Coordinate[] {
   const [startX, startY] = start;
   const [endX, endY] = end;
 
-  if (startX === endX && startY === endY) {
+  if (destinations ? destinations.has(`${startX},${startY}`) : startX === endX && startY === endY) {
     return [];
   }
 
@@ -153,7 +176,7 @@ export function findPath(start: Coordinate, end: Coordinate): Coordinate[] {
     const localX = curX - baseX;
     const localY = curY - baseY;
 
-    if (curX === endX && curY === endY) {
+    if (destinations ? destinations.has(`${curX},${curY}`) : curX === endX && curY === endY) {
       resultX = curX;
       resultY = curY;
       reached = true;

@@ -32,6 +32,8 @@ import {
 } from '../../types/simulation';
 import { DEFAULT_SPELLBOOK, type SpellbookType } from '../../types/spellbook';
 import { VARDORVIS_AUDIO_EVENT, VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
+import { GRAARDOR_ACTOR_ID } from '../bandos/BandosEncounter';
+import { BANDOS_ALTAR_KEY, BANDOS_DOOR_KEY, BANDOS_PLAYER_START } from '../bandos/constants';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
 import {
   createSimulationEngineForNewRun,
@@ -240,7 +242,10 @@ function runScenario(scenario: Scenario): ScenarioRun {
       walkTarget = step.walk;
     }
     for (const action of step?.actions ?? []) {
-      if (action.type === 'attackTarget' || action.type === 'npcInteraction') walkTarget = null;
+      // An attack, a talk or an object click replaces the ground walk; the engine routes each itself.
+      if (action.type === 'attackTarget' || action.type === 'npcInteraction' || action.type === 'locInteraction') {
+        walkTarget = null;
+      }
       engine.applyAction(action);
     }
     const before = engine.currentTick;
@@ -290,7 +295,10 @@ function runThroughTakeover(
       walkTarget = script.walk;
     }
     for (const action of script?.actions ?? []) {
-      if (action.type === 'attackTarget' || action.type === 'npcInteraction') walkTarget = null;
+      // An attack, a talk or an object click replaces the ground walk; the engine routes each itself.
+      if (action.type === 'attackTarget' || action.type === 'npcInteraction' || action.type === 'locInteraction') {
+        walkTarget = null;
+      }
       apply(action);
     }
     const input = walkTarget ?? engine.getState().playerPosition;
@@ -410,6 +418,7 @@ const SCYTHE_OF_VITUR = 22325;
 const attack = (targetId: string): EngineAction => ({ type: 'attackTarget', targetId });
 const protect = (prayer: PrayerType | null): EngineAction => ({ type: 'protectionPrayer', prayer });
 const use = (inventoryIndex: number): EngineAction => ({ type: 'itemAction', inventoryIndex });
+const clickLoc = (key: string): EngineAction => ({ type: 'locInteraction', key });
 
 function dealtTo(run: ScenarioRun, target: string | RegExp): DamageHistoryEntry[] {
   return run.hits.filter(
@@ -994,6 +1003,48 @@ const SCENARIOS: readonly Scenario[] = [
       expect(headDirections.size, 'Olm turned its head during the run').toBeGreaterThan(1);
       expect(last(run).inventory[0]).toBeNull();
       expect(run.states.map((state) => state.playerPosition.join(','))).toContain('37,45');
+    },
+  },
+  {
+    // One altar-door lap from an in-room respawn (Graardor appears on tick 10): shots, both object
+    // clicks, a ground walk, and then a door click left to finish, with the sergeants attacking.
+    id: 'bandos/altar-door-lap',
+    kind: 'bandos',
+    mechanics: { infiniteHealth: true },
+    seeds: { encounterSeed: 0x6a0d0001 },
+    combatSeed: 0x6b0d0001,
+    startPosition: BANDOS_PLAYER_START,
+    equipment: { weapon: BOW_OF_FAERDHINEN },
+    ticks: 50,
+    script: {
+      11: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      12: { actions: [clickLoc(BANDOS_ALTAR_KEY)] },
+      15: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      16: { actions: [clickLoc(BANDOS_ALTAR_KEY)] },
+      23: { actions: [protect(PrayerType.ProtectRange), attack(GRAARDOR_ACTOR_ID)] },
+      24: { actions: [clickLoc(BANDOS_DOOR_KEY)] },
+      27: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      28: { walk: [54, 45] },
+      31: { actions: [attack(GRAARDOR_ACTOR_ID)] },
+      33: { actions: [clickLoc(BANDOS_DOOR_KEY)] },
+    },
+    verify(run) {
+      expectExchange(run, GRAARDOR_ACTOR_ID);
+      const tiles = run.states.map((state) => state.playerPosition.join(','));
+      // One of the altar's approach tiles, the ground walk's tile, and the door's approach tile. The
+      // bow has no cache stats here, so its shots are taken from beside him and the row is not kept.
+      expect(tiles.some((tile) => ['53,57', '54,57', '55,57'].includes(tile))).toBe(true);
+      expect(tiles).toContain('54,45');
+      expect(last(run).playerPosition).toEqual([48, 42]);
+      // Both objects were reached: each says so once.
+      const reached = run.events.flat().filter((event) => isCoreEvent(event, 'game_message'));
+      expect(reached.length, 'the altar and the door were both reached').toBeGreaterThanOrEqual(2);
+      expect(last(run).encounter.kind).toBe('bandos');
+      expect(
+        last(run)
+          .npcs.map((npc) => npc.id)
+          .sort(),
+      ).toEqual([GRAARDOR_ACTOR_ID, 'bandos-grimspike', 'bandos-steelwill', 'bandos-strongstack']);
     },
   },
 ];

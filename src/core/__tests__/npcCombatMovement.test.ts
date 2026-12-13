@@ -14,9 +14,10 @@ import { type Coordinate, createDefaultPrayerState } from '../../types/simulatio
 import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
 import { canNpcAttack } from '../combat/npcAttackRequest';
+import { createNpcRetaliation } from '../combat/retaliation';
 import { setArenaConfig } from '../constants';
 import { TickEvents } from '../events/TickEvents';
-import { isNpcMovementSuppressed, standardNpcCombatMove } from '../npcCombatMovement';
+import { isNpcMovementSuppressed, OBJECT_CLICK_HOLD_WINDOW_TICKS, standardNpcCombatMove } from '../npcCombatMovement';
 import type { NpcDefinitionContext } from '../npcs/types';
 import { WorldState } from '../WorldState';
 
@@ -449,6 +450,43 @@ describe('isNpcMovementSuppressed', () => {
 
     expect(requests).toEqual([]);
     expect(context.random).not.toHaveBeenCalled();
+  });
+
+  it('holds an NPC the player has just attacked while a pending object click is the red-X action, before RNG', () => {
+    const actor = makeNpc([10, 10], 3);
+    const player = makePlayer([11, 11]);
+    const context = makeContext(actor, player);
+    player.pendingLocInteraction = 'altar';
+    actor.combat.retaliation = { ...createNpcRetaliation(), lastIncomingLaunchTick: context.tick - 2 };
+
+    expect(standardNpcCombatMove(actor, context)).toEqual([]);
+    expect(context.random).not.toHaveBeenCalled();
+
+    // The same player with nothing pending is not held: the NPC rolls its step off them.
+    player.pendingLocInteraction = undefined;
+    expect(isNpcMovementSuppressed(actor, player, context.tick)).toBe(false);
+  });
+
+  it.each([
+    { name: 'an NPC the player never attacked', ticksSinceAttack: null, suppressed: false },
+    { name: 'an NPC attacked this tick', ticksSinceAttack: 0, suppressed: true },
+    { name: 'an NPC attacked six ticks ago, the longest captured hold', ticksSinceAttack: 6, suppressed: true },
+    { name: 'an NPC attacked at the end of the in-combat window', ticksSinceAttack: 8, suppressed: true },
+    { name: 'an NPC attacked a tick past the window', ticksSinceAttack: 9, suppressed: false },
+  ] as const)('object-click hold: $name', ({ ticksSinceAttack, suppressed }) => {
+    expect(OBJECT_CLICK_HOLD_WINDOW_TICKS).toBe(8);
+    const actor = makeNpc([10, 10], 3);
+    const player = makePlayer([11, 11]);
+    actor.combat.targetId = player.id;
+    player.pendingLocInteraction = 'door';
+    actor.combat.retaliation = createNpcRetaliation();
+    if (ticksSinceAttack !== null) actor.combat.retaliation.lastIncomingLaunchTick = 20 - ticksSinceAttack;
+
+    expect(isNpcMovementSuppressed(actor, player, 20)).toBe(suppressed);
+    // A pending Take is unchanged: it holds an NPC whether or not the player attacked it.
+    player.pendingLocInteraction = undefined;
+    player.pendingItemPickup = { groundItemId: 'item' };
+    expect(isNpcMovementSuppressed(actor, player, 20)).toBe(true);
   });
 
   it.each([

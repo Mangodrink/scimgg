@@ -196,6 +196,20 @@ export function buildMenuEntryTooltip(entry: {
   };
 }
 
+/** The hover text of an encounter-declared usable object: its option and name, as the menu shows them. */
+export function buildLocInteractionTooltip(target: { readonly name: string; readonly option: string }): TooltipContent {
+  return {
+    lines: [
+      {
+        spans: [
+          { text: `${target.option} `, color: TOOLTIP_COLORS.action },
+          { text: target.name, color: TOOLTIP_COLORS.loc },
+        ],
+      },
+    ],
+  };
+}
+
 export function buildLocTooltip(locType: LocType): TooltipContent | null {
   const name = locType.name || 'Object';
   if (name === 'null') return null;

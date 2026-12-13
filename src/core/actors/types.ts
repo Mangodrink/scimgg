@@ -71,6 +71,12 @@ export interface NpcCombatState {
     readonly mode: 'standard' | 'retarget' | 'one-tick';
     pending: { readonly tick: number; readonly sourceId: ActorId }[];
     lastIncomingAttackTick: number | null;
+    /**
+     * Launch tick of the player's latest attack on this NPC (a credited thrall's included), recorded
+     * as the attack is launched, before any reaction to it. The object-click hold reads it
+     * (`npcCombatMovement.ts`). Absent until the player attacks it, and after its death.
+     */
+    lastIncomingLaunchTick?: number;
   };
 }
 

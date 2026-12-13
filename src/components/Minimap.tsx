@@ -74,6 +74,8 @@ interface MinimapProps {
    * Default: the origin square alone.
    */
   arenaBlock?: readonly MapSquareBlockEntry[];
+  /** The map level whose terrain is drawn: the encounter's arena level. Default: level 0. */
+  mapLevel?: number;
   /** Initial camera yaw for first render. Use the imperative handle for updates. */
   initialCameraYaw?: number;
   speedMultiplier?: number;
@@ -353,6 +355,7 @@ export const Minimap = forwardRef<MinimapHandle, MinimapProps>(function Minimap(
     minimapNpcDotUrl,
     mapSquare,
     arenaBlock = ORIGIN_SQUARE_BLOCK,
+    mapLevel = 0,
     initialCameraYaw = 180,
     speedMultiplier = 1,
     arenaBounds,
@@ -536,14 +539,15 @@ export const Minimap = forwardRef<MinimapHandle, MinimapProps>(function Minimap(
 
   const blendedUnderlayHsls = useMemo(
     () =>
-      loadedSquares?.squares.map((data) => (data && underlayLoader ? blendUnderlays(data, underlayLoader, 0) : null)) ??
-      [],
-    [loadedSquares, underlayLoader],
+      loadedSquares?.squares.map((data) =>
+        data && underlayLoader ? blendUnderlays(data, underlayLoader, mapLevel) : null,
+      ) ?? [],
+    [loadedSquares, underlayLoader, mapLevel],
   );
 
   const tileLights = useMemo(
-    () => loadedSquares?.squares.map((data) => (data ? computeTileLights(data, 0) : null)) ?? [],
-    [loadedSquares],
+    () => loadedSquares?.squares.map((data) => (data ? computeTileLights(data, mapLevel) : null)) ?? [],
+    [loadedSquares, mapLevel],
   );
 
   const overlayHslMap = useMemo(
@@ -586,7 +590,7 @@ export const Minimap = forwardRef<MinimapHandle, MinimapProps>(function Minimap(
     const imgData = new ImageData(raster.width, raster.height);
     const pixels = new Uint32Array(imgData.data.buffer);
 
-    const level = 0;
+    const level = mapLevel;
 
     raster.squares.forEach((square, index) => {
       const mapData = loadedSquares.squares[index];
@@ -610,7 +614,7 @@ export const Minimap = forwardRef<MinimapHandle, MinimapProps>(function Minimap(
     });
 
     return imgData;
-  }, [raster, loadedSquares, blendedUnderlayHsls, tileLights, overlayHslMap]);
+  }, [raster, loadedSquares, blendedUnderlayHsls, tileLights, overlayHslMap, mapLevel]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

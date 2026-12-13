@@ -78,6 +78,12 @@ export interface PlayerActor extends ActorBase {
    */
   pendingItemPickup: PendingItemPickup | null;
   pendingNpcInteraction?: ActorId;
+  /**
+   * The scenery object the player is walking to use, by its encounter key
+   * (`EncounterLocInteractionTarget.key`). Like a pending Take it is a red-X interaction that holds an
+   * NPC the player stands under, and any walk, attack, talk or Take click replaces it.
+   */
+  pendingLocInteraction?: string;
   activeEffects: EffectTimer[];
   /** Whether the quick-prayer set is engaged (OSRS varbit 4103, `QUICKPRAYER_ACTIVE`). */
   quickPrayersActive: boolean;

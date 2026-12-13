@@ -1,4 +1,5 @@
 import type { LocWithType } from '../../cache/CacheManager';
+import type { EncounterLocInteractionTarget } from '../../core/encounters/types';
 import { isEquipInventoryAction } from '../../data/equipInventoryActions';
 import { resolveEquipmentItemName, resolveInventoryActions } from '../../data/equipmentCatalog';
 import type { ItemActionOption } from '../../data/itemEffects';
@@ -121,6 +122,55 @@ export function rayFindInteractiveLocWithCoord(
   return null;
 }
 
+/**
+ * World Z of the ground at a point of the arena (`-osrsHeight / 128`), on the arena's own map
+ * level. Absent means flat ground at 0, the level-0 arenas the cache locs' boxes assume.
+ */
+export type ViewportGroundZ = (x: number, y: number) => number;
+
+/**
+ * The declared object the ray hits, in declaration order. Its box is the object's own footprint
+ * from just under its ground to `LOC_AABB_HEIGHT` above it: the box the cache locs use, lifted to
+ * the object's ground so it sits on the object whatever map level the arena is on.
+ */
+export function rayFindLocInteraction(
+  ray: Ray3D,
+  targets: readonly EncounterLocInteractionTarget[] | undefined,
+  groundZAt?: ViewportGroundZ,
+): EncounterLocInteractionTarget | null {
+  for (const target of targets ?? []) {
+    const [x, y] = target.position;
+    const groundZ = groundZAt?.(x + target.sizeX / 2, y + target.sizeY / 2) ?? 0;
+    if (
+      rayIntersectsAABB(
+        ray,
+        x,
+        y,
+        groundZ + AABB_FLOOR_OFFSET,
+        x + target.sizeX,
+        y + target.sizeY,
+        groundZ + LOC_AABB_HEIGHT,
+      )
+    ) {
+      return target;
+    }
+  }
+  return null;
+}
+
+/** The declared object whose footprint holds `tile`, for the menu opened without a ray. */
+function tileFindLocInteraction(
+  tile: Coordinate,
+  targets: readonly EncounterLocInteractionTarget[] | undefined,
+): EncounterLocInteractionTarget | null {
+  return (
+    (targets ?? []).find(
+      ({ position: [x, y], sizeX, sizeY }) =>
+        tile[0] >= x && tile[0] < x + sizeX && tile[1] >= y && tile[1] < y + sizeY,
+    ) ?? null
+  );
+}
+
 export interface ViewportEntityContext {
   npcPosition?: Coordinate;
   npcSize?: number;
@@ -128,6 +178,15 @@ export interface ViewportEntityContext {
   npcId?: number;
   npcActorId?: string;
   locs?: LocWithType[];
+  /**
+   * The encounter's usable scenery objects (`EncounterDescriptor.locInteractions`). A hit on one
+   * offers its option as a red-X interaction through `onLocInteraction`, in place of the cache
+   * loc's own cosmetic entries.
+   */
+  locInteractions?: readonly EncounterLocInteractionTarget[];
+  /** The ground under those objects, for their click boxes; absent on flat level-0 ground. */
+  locGroundZ?: ViewportGroundZ;
+  onLocInteraction?: (key: string) => void;
   /** Every NPC under the cursor, nearest first — one right-click menu block each. */
   pickNpcs?: (ray: Ray3D, screenPx: { x: number; y: number }) => PickedNpc[];
   /** Actor the player is currently attacking — its menu entries get a `*` before the name. */
@@ -708,17 +767,38 @@ function buildLocEntriesForRay(
   ctx: ViewportEntityContext,
   onTileClick?: (coord: Coordinate) => void,
 ): ContextMenuEntry[] {
-  if (!ctx.locs || ctx.locs.length === 0) return [];
-
   const entries: ContextMenuEntry[] = [];
 
-  for (const locWithType of ctx.locs) {
+  // An object the encounter lets the player use: its option walks the player to it and uses it.
+  const interaction = ray
+    ? rayFindLocInteraction(ray, ctx.locInteractions, ctx.locGroundZ)
+    : tile
+      ? tileFindLocInteraction(tile, ctx.locInteractions)
+      : null;
+  if (interaction) {
+    const { key, name, option } = interaction;
+    const use = ctx.onLocInteraction;
+    entries.push(
+      {
+        action: option,
+        target: name,
+        targetColor: TARGET_COLORS.loc,
+        onClick: use ? () => use(key) : undefined,
+        clickType: use ? ('red' as const) : undefined,
+      },
+      { action: 'Examine', target: name, targetColor: TARGET_COLORS.loc },
+    );
+  }
+
+  for (const locWithType of ctx.locs ?? []) {
     const { location, locType } = locWithType;
     if (location.level !== 0) continue;
     if (!locType.isInteractive) continue;
 
     const locX = location.localX;
     const locY = location.localY;
+    // The encounter's own entry already stands for this object.
+    if (interaction && interaction.position[0] === locX && interaction.position[1] === locY) continue;
     const rotation = location.rotation;
     const effectiveSizeX = rotation === 1 || rotation === 3 ? locType.sizeY : locType.sizeX;
     const effectiveSizeY = rotation === 1 || rotation === 3 ? locType.sizeX : locType.sizeY;

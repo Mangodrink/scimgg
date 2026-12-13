@@ -2,7 +2,7 @@ import type { MechanicsConfig } from '../../types/simulation';
 import type { EncounterCollisionSpec } from '../arena/collisionSpec';
 import type { EncounterMapSquareOffsets } from './mapFootprint';
 import type { EncounterSetupNoteRule } from './setupNotes';
-import type { Encounter, EncounterVariant } from './types';
+import type { Encounter, EncounterLocInteractionTarget, EncounterVariant } from './types';
 
 type EncounterFactory = (config?: Record<string, unknown>) => Encounter;
 
@@ -19,6 +19,12 @@ export interface EncounterDescriptor {
    * docs/architecture/encounters.md (Map footprint).
    */
   mapSquareOffsets?: EncounterMapSquareOffsets;
+  /**
+   * The map level (plane, 0 to 3) the arena is on; omitted means 0. The collision bake reads this
+   * level's flags and locs, and actors stand on its heights. Which levels are drawn is still the
+   * render config's `locRender.levels`. General Graardor's room is on level 2.
+   */
+  mapLevel?: number;
   playerStart: [number, number];
   /**
    * Arena collision spec. Defaults to `{ mode: 'auto' }` when omitted: collision
@@ -59,6 +65,12 @@ export interface EncounterDescriptor {
    */
   readonly defaultPreset?: (mechanics: Readonly<Partial<MechanicsConfig>>) => string;
   isWorkInProgress?: boolean;
+  /**
+   * The scenery objects the player can use, for the viewport's click targets and menu entries
+   * before and without a live fight. The same list the live encounter answers from
+   * `Encounter.getLocInteractionTargets`; `encounterModules.test.ts` fails on drift.
+   */
+  readonly locInteractions?: readonly EncounterLocInteractionTarget[];
   readonly victory?: EncounterVictoryDescriptor;
   /** The people credited for the encounter in its picker and configurer. */
   readonly credits?: EncounterCredits;

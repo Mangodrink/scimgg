@@ -37,6 +37,7 @@ export type PendingInputOp =
   | { readonly type: 'run_toggle' }
   | { readonly type: 'attack_target'; readonly targetId: ActorId | null; readonly manualCastSpell: string | null }
   | { readonly type: 'npc_interaction'; readonly targetId: ActorId }
+  | { readonly type: 'loc_interaction'; readonly key: string }
   | { readonly type: 'pickup_ground_item'; readonly groundItemId: string }
   | { readonly type: 'cast_thrall'; readonly spellName: string };
 

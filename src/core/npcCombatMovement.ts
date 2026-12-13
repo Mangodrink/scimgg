@@ -3,6 +3,7 @@ import type { ActorBase } from './actors/ActorBase';
 import { isNpcBound, type NpcActor } from './actors/NpcActor';
 import type { PlayerActor } from './actors/PlayerActor';
 import { isUnderNpc } from './combat/distance';
+import { NPC_COMBAT_TIMEOUT_TICKS } from './combat/flinch';
 import { hasNpcAttackReach } from './combat/npcAttackRequest';
 import { contextDecisions, uniformOptions } from './decisionRandom';
 import type { NpcMovementRequest } from './encounters/types';
@@ -11,12 +12,27 @@ import { canNpcTakeStep } from './npcMovementCollision';
 import { createNpcStepOccupancyPredicate, npcFootprintsOverlap } from './npcOccupancy';
 import type { NpcDefinitionContext } from './npcs/types';
 
-// Whether the player's current red-X interaction holds `npc`: any one does unless it targets another
-// NPC. A pending Take is the newest interaction (an attack or talk click clears it, and the UI drops
-// the attack before queueing it); talking and attacking clear each other. An attack canceled by
-// eating/equipping/drinking is no longer active; a walk click clears them all.
-function redXInteractionHolds(player: PlayerActor, npc: NpcActor): boolean {
+/**
+ * Ticks after the player's latest attack on an NPC was launched during which an object click still
+ * holds it: the in-combat window. Captured holds reach 6 ticks; the window's end is simulator policy
+ * (docs/architecture/npc-combat-movement.md).
+ */
+export const OBJECT_CLICK_HOLD_WINDOW_TICKS = NPC_COMBAT_TIMEOUT_TICKS;
+
+// Engagement is tracked by an NPC's retaliation record, so an NPC without one is never held this way.
+function playerRecentlyAttacked(npc: NpcActor, tick: number): boolean {
+  const launchTick = npc.combat.retaliation?.lastIncomingLaunchTick;
+  return launchTick !== undefined && tick - launchTick <= OBJECT_CLICK_HOLD_WINDOW_TICKS;
+}
+
+// Whether the player's current red-X interaction holds `npc`. A pending Take holds any NPC; a pending
+// object click holds only one the player has recently attacked; a talk-to or an attack holds only its
+// own target. A Take or object click is the newest interaction (an attack or talk click clears it, and
+// the UI drops the attack before queueing it); talking and attacking clear each other. An attack
+// canceled by eating/equipping/drinking is no longer active; a walk click clears them all.
+function redXInteractionHolds(player: PlayerActor, npc: NpcActor, tick: number): boolean {
   if (player.pendingItemPickup !== null) return true;
+  if (player.pendingLocInteraction !== undefined) return playerRecentlyAttacked(npc, tick);
   if (player.pendingNpcInteraction !== undefined) return player.pendingNpcInteraction === npc.id;
   return player.attackTarget === npc.id && player.attackInteractionActive;
 }
@@ -29,7 +45,7 @@ export function isNpcMovementSuppressed(npc: NpcActor, player: PlayerActor | nul
       npc.movesWithAttackerUnder !== true &&
       isUnderNpc(player.position, npc.position, npc.size) &&
       npc.combat.targetId === player.id &&
-      redXInteractionHolds(player, npc))
+      redXInteractionHolds(player, npc, tick))
   );
 }
 

@@ -1,5 +1,5 @@
 import type { Coordinate } from '../types/simulation';
-import { findPath, findPathToNpc } from './pathfinder';
+import { findPath, findPathToAnyTile, findPathToNpc } from './pathfinder';
 
 export interface MovementResult {
   position: Coordinate;
@@ -60,6 +60,18 @@ export function playerMoveAutopath(
   isRunning: boolean = true,
 ): MovementResult {
   return walkBfsPath(currentPos, findPath(currentPos, targetTile), isRunning);
+}
+
+/**
+ * One tick of walk/run movement toward an object: the route ends on the first of its approach tiles
+ * the search reaches (`findPathToAnyTile`), recomputed from the player's tile each tick as a walk is.
+ */
+export function playerMoveToApproachTiles(
+  currentPos: Coordinate,
+  approachTiles: readonly Coordinate[],
+  isRunning: boolean = true,
+): MovementResult {
+  return walkBfsPath(currentPos, findPathToAnyTile(currentPos, approachTiles), isRunning);
 }
 
 export function playerMoveToNpc(

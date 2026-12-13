@@ -99,6 +99,7 @@ interface GridProvidersSimulationProps {
   handleUseItem: UseSimulationWiringReturn['handleUseItem'];
   handleDropItem: (inventoryIndex: number) => void;
   handleTakeGroundItem: (groundItemId: string) => void;
+  handleLocInteraction: (key: string) => void;
   instantInventoryResetToken: number;
   inputPresentation: UseSimulationWiringReturn['inputPresentation'];
   inventoryTagState: InventoryTagState;
@@ -324,6 +325,7 @@ export function GridProviders({
     handleUseItem,
     handleDropItem,
     handleTakeGroundItem,
+    handleLocInteraction,
     instantInventoryResetToken,
     inputPresentation,
     inventoryTagState,
@@ -611,6 +613,7 @@ export function GridProviders({
       onUseItem: handleUseItem,
       onDropItem: handleDropItem,
       onTakeGroundItem: handleTakeGroundItem,
+      onLocInteraction: handleLocInteraction,
       onMarkTile: (tile) => addMarker(tile[0], tile[1]),
       onMarkLine: (ref) => addLineEdge(ref),
       onUnmarkLine: (ref) => removeLineEdge(ref),
@@ -729,6 +732,7 @@ export function GridProviders({
       handleUseItem,
       handleDropItem,
       handleTakeGroundItem,
+      handleLocInteraction,
       instantInventoryResetToken,
       inventoryTagLastColor,
       inventoryTags,

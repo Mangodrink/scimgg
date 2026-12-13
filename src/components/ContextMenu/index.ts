@@ -17,11 +17,13 @@ export {
   type Ray3D,
   rayFindInteractiveLoc,
   rayFindInteractiveLocWithCoord,
+  rayFindLocInteraction,
   rayHitsNpc,
   resolveViewportRightClick,
   type TileMarkerContext,
   type TileMarkerMenuCallbacks,
   type ViewportEntityContext,
+  type ViewportGroundZ,
   type ViewportRightClickResolution,
 } from './contextMenuBuilders';
 export {

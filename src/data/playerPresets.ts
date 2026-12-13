@@ -2101,6 +2101,45 @@ EQUIPMENT_PRESETS.vardorvis = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+// General Graardor, solo ranged with the altar-door method, cited against https://oldschool.runescape.wiki/w/General_Graardor/Strategies (retrieved 2026-12-11). Worn, from the Solo Ranged equipment table, each row's first choice with the bow of Faerdhinen in full crystal armour (the table's footnote, off task): Crystal helm, Dizana's quiver, Necklace of rupture, Bow of Faerdhinen, Crystal body and legs, Zaryte vambraces, Avernic treads (max), Ring of suffering (i) and a War blessing. Inventory, from the list under that table as far as the simulator supports it: the Toxic blowpipe (the table's special attack, for the mage sergeant), 2 Divine ranging potions (2-4 listed), 8 Saradomin brews and 4 Cooked karambwan (4-8 of either listed), and 6 Super restores for the brews and for Protect from Missiles, which the method prays throughout. The list's Blood Barrage runes and magic switch, Bones to peaches tablets and Explorer's ring are left out: the first is a second style this practice setup does not use, and the others are not in the item catalog. Rows of four: the special weapon and potions, then restores, brews and karambwan, with the bottom row free.
+const bandosInventory = parseInventoryFromSetup([
+  { id: 12926 }, // Toxic blowpipe (special attack)
+  { id: 23733 }, // Divine ranging potion(4)
+  { id: 23733 }, // Divine ranging potion(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 }, // Super restore(4)
+  ...Array.from({ length: 4 }, () => ({ id: 3024 })), // Super restore(4)
+  ...Array.from({ length: 8 }, () => ({ id: 6685 })), // Saradomin brew(4)
+  ...Array.from({ length: 4 }, () => KARAMBWAN), // Cooked karambwan
+]);
+
+EQUIPMENT_PRESETS.bandos = {
+  bowfa: {
+    name: 'Max (Bow of Faerdhinen)',
+    equipment: {
+      head: 23971, // Crystal helm
+      cape: 28951, // Dizana's quiver
+      amulet: 33639, // Necklace of rupture
+      weapon: 25865, // Bow of Faerdhinen (two-handed, so no shield)
+      body: 23975, // Crystal body
+      legs: 23979, // Crystal legs
+      hands: 26235, // Zaryte vambraces
+      boots: 31097, // Avernic treads (max)
+      ring: 19710, // Ring of suffering (i)
+    },
+    inventory: bandosInventory,
+    supplies: {
+      equippedAmmo: { id: 20232 }, // War blessing: the bow of Faerdhinen uses no ammunition
+      quiverAmmo: null,
+      runePouch: null,
+      blowpipe: { id: 11230 }, // Dragon dart (assumed; the page does not name the darts)
+      selectedSpell: null,
+      spellbook: 'standard',
+    },
+  },
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 // Derive every real set's requirements from the items it uses (see itemRequirements.ts),
 // so a set is only selectable when the player can wield/wear all of its gear. The
 // No-Equipment fallback stays requirement-free by design.

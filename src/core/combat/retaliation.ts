@@ -20,6 +20,9 @@ export function createNpcRetaliation(
 
 export function notifyNpcOfPlayerAttack(npc: NpcActor, hit: PlayerHitTiming): void {
   if (!npc.alive || !npc.combat.retaliation) return;
+  // Engagement begins at the launch, whatever tick the reaction falls on: the object-click hold
+  // reads this (npcCombatMovement.ts).
+  npc.combat.retaliation.lastIncomingLaunchTick = hit.launchTick;
   let tick: number;
   switch (npc.combat.retaliation.mode) {
     case 'standard':

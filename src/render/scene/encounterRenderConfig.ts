@@ -121,6 +121,11 @@ export interface EncounterRenderConfig {
    */
   arenaMapSquareOffsets?: MapSquareOffsets;
   /**
+   * The map level actors stand on (the descriptor's `mapLevel`): the actor height grid is this
+   * level's heights, and viewport loc picking reads this level's locs. Omitted: level 0.
+   */
+  arenaLevel?: number;
+  /**
    * Per-encounter loc-render filter, choosing how cache locs (walls, scenery,
    * pillars) around the playable area are clipped. Omit for self-contained
    * arena encounters where the playable area IS the scene (default: clip to
@@ -137,7 +142,7 @@ export interface EncounterRenderConfig {
 /** An encounter's authored render config (`ENCOUNTER_RENDER_CONFIGS`): the map footprint is the core descriptor's alone. */
 export type AuthoredEncounterRenderConfig = Omit<
   EncounterRenderConfig,
-  'terrainMapSquare' | 'mapSquareOffsets' | 'arenaMapSquareOffsets'
+  'terrainMapSquare' | 'mapSquareOffsets' | 'arenaMapSquareOffsets' | 'arenaLevel'
 >;
 
 /**
@@ -165,6 +170,7 @@ export function getEncounterRenderConfig(encounterKind: string): EncounterRender
       terrainMapSquare: footprint.origin,
       mapSquareOffsets: footprint.sceneOffsets,
       arenaMapSquareOffsets: footprint.arenaOffsets,
+      ...(descriptor.mapLevel === undefined ? {} : { arenaLevel: descriptor.mapLevel }),
     };
   }
   RESOLVED_BY_KIND.set(encounterKind, resolved);

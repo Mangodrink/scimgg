@@ -67,6 +67,12 @@ export interface MechanicsConfig {
   olmSpecials?: boolean;
   olmMageHandDead?: boolean;
   olmShowFov?: boolean;
+  /** General Graardor: his attacks. Off leaves him chasing without swinging. */
+  bandosBossAttacks?: boolean;
+  /** General Graardor: whether the three sergeants appear. A run-start setup choice. */
+  bandosSergeants?: boolean;
+  /** General Graardor: the tile he appears on ('spawn' | 'south_east' | 'north_west' | 'mixed'). */
+  bandosGraardorAppearance?: string;
   /**
    * Death Charge pays out on two kills per cast instead of one. In OSRS this is the **rite of
    * vile transference**, a permanent account unlock rather than anything carried into the fight,
@@ -127,6 +133,8 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'olmSpecials',
   'olmMageHandDead',
   'olmShowFov',
+  'bandosBossAttacks',
+  'bandosSergeants',
 ] as const;
 
 export const BOOLEAN_MECHANICS_KEY_SET: ReadonlySet<string> = new Set(BOOLEAN_MECHANICS_KEYS);

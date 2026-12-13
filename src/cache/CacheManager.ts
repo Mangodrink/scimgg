@@ -1055,8 +1055,11 @@ export class CacheManager {
     mapSquareOffsets?: MapSquareOffsets;
     extraLocs?: readonly CollisionLocInput[];
     excludedStaticLocIds?: ExcludedStaticLocIds;
+    /** The map level whose collision is baked (`EncounterDescriptor.mapLevel`); omitted means 0. */
+    level?: number;
   }): Promise<ArenaConfig> {
     const { mapX, mapY, seedX, seedY, extraLocs, excludedStaticLocIds, mapSquareOffsets } = request;
+    const level = request.level ?? 0;
     profiler.start('CacheManager.buildArenaConfig');
     const emptyConfig: ArenaConfig = { bounds: null, walkableTiles: null, collisionMap: null };
     if (!this.mapLoader) {
@@ -1085,7 +1088,7 @@ export class CacheManager {
           mapData,
           locations ?? undefined,
           locCollisionLoader,
-          0,
+          level,
           extraLocs,
           excludedStaticLocIds,
         );
@@ -1115,10 +1118,10 @@ export class CacheManager {
         // Every square's collision goes into the block before any walkable tile is read, so a loc on
         // a seam blocks on both sides of it: a large object's far tiles, a wall's reciprocal flag.
         for (const square of squares) {
-          applyMapSquareCollision(blockMap, square, locCollisionLoader, 0, excludedStaticLocIds);
+          applyMapSquareCollision(blockMap, square, locCollisionLoader, level, excludedStaticLocIds);
         }
         walkableTiles = new Set<string>();
-        for (const square of squares) collectWalkableTiles(blockMap, square, 0, walkableTiles);
+        for (const square of squares) collectWalkableTiles(blockMap, square, level, walkableTiles);
         collisionMap = blockMap;
       }
 

@@ -123,3 +123,57 @@ describe('the multi-square collision bake across a playable seam', () => {
     expect(arena.walkableTiles?.has('50,64')).toBe(false);
   });
 });
+
+describe('the collision bake on an upper map level', () => {
+  const LEVELS = 4;
+  /** Open floor on every level, so each level is walkable where nothing stands on it. */
+  function tower(mapX: number, mapY: number): MapSquareData {
+    const levels = <T>(make: () => T): T[][] =>
+      Array.from({ length: LEVELS }, () => Array.from({ length: 64 }, () => make()));
+    return {
+      mapX,
+      mapY,
+      tileHeights: levels(() => new Int32Array(65)),
+      tileUnderlays: levels(() => new Uint16Array(64).fill(1)),
+      tileOverlays: levels(() => new Int16Array(64)),
+      tileShapes: levels(() => new Uint8Array(64)),
+      tileRotations: levels(() => new Uint8Array(64)),
+      tileRenderFlags: levels(() => new Uint8Array(64)),
+      tileLightOcclusions: levels(() => new Uint8Array(64)),
+    };
+  }
+  const GROUND_PILLAR: CollisionLocInput = { ...loc(WALL, 12, 12, LocModelType.NORMAL), level: 0 };
+  const UPPER_PILLAR: CollisionLocInput = { ...loc(WALL, 14, 14, LocModelType.NORMAL), level: 2 };
+
+  async function bake(level: number | undefined) {
+    const manager = new CacheManager();
+    Reflect.set(manager, 'mapLoader', {
+      loadMapSquare: async (mapX: number, mapY: number) => tower(mapX, mapY),
+      loadLocations: async (mapX: number, mapY: number): Promise<MapSquareLocations> => ({
+        mapX,
+        mapY,
+        locations: [GROUND_PILLAR, UPPER_PILLAR],
+      }),
+    });
+    Reflect.set(manager, 'locTypeLoader', {
+      load: (id: number) => LOC_TYPES[id] ?? { clipType: 0, sizeX: 1, sizeY: 1 },
+    });
+    return manager.buildArenaConfig({ mapX: ORIGIN.x, mapY: ORIGIN.y, seedX: 5, seedY: 5, level });
+  }
+
+  it('bakes level 0 when no level is asked for: the ground object blocks, the upper one does not', async () => {
+    const arena = await bake(undefined);
+    expect(arena.collisionMap?.hasFlag(12, 12, CollisionFlag.OBJECT)).toBe(true);
+    expect(arena.collisionMap?.getFlag(14, 14)).toBe(0);
+    expect(arena.walkableTiles?.has('12,12')).toBe(false);
+    expect(arena.walkableTiles?.has('14,14')).toBe(true);
+  });
+
+  it("bakes the asked level's own objects: on level 2 the upper object blocks, the ground one does not", async () => {
+    const arena = await bake(2);
+    expect(arena.collisionMap?.hasFlag(14, 14, CollisionFlag.OBJECT)).toBe(true);
+    expect(arena.collisionMap?.getFlag(12, 12)).toBe(0);
+    expect(arena.walkableTiles?.has('14,14')).toBe(false);
+    expect(arena.walkableTiles?.has('12,12')).toBe(true);
+  });
+});

@@ -189,6 +189,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
         attackKind: firstHit.attackKind,
         accurate: accuracySucceeded,
         rolledDamage: firstHit.damage,
+        ...(input.spellId === undefined ? {} : { spellId: input.spellId }),
       });
     },
   };

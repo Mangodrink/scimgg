@@ -28,6 +28,23 @@ function terrainSquare(map: MapSquareData, tileOffsetX = 0, tileOffsetY = 0) {
 }
 
 describe('SceneSurfaceHeightResolver', () => {
+  it('stands a floor tile on its floor LOC top, over the bridge surface under it, on the ground plane only', () => {
+    const map = createSquare();
+    map.tileHeights[0][10][20] = -144;
+    map.tileHeights[1][10][20] = -248;
+    map.tileRenderFlags[1][10][20] = 2;
+    const resolver = new SceneSurfaceHeightResolver();
+    resolver.setTerrain([terrainSquare(map)]);
+    resolver.setFloorOverrides(new Map([['10,20', -329]]));
+
+    expect(resolver.resolve(10.5, 20.5)).toBe(-329);
+    expect(resolver.resolve(11.5, 20.5)).not.toBe(-329);
+    expect(resolver.resolve(10.5, 20.5, 1)).not.toBe(-329);
+    resolver.clear();
+    resolver.setTerrain([terrainSquare(map)]);
+    expect(resolver.resolve(10.5, 20.5)).not.toBe(-329);
+  });
+
   it.each([
     { underlay: 1, overlay: 0, expected: 0 },
     { underlay: 0, overlay: 1, expected: 0 },

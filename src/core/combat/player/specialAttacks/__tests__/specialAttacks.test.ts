@@ -4,9 +4,15 @@ import { getEquipmentCombatBaseId } from '../../../../../data/equipmentCombatFam
 import { findWeaponCategoryKey } from '../../../../../types/attackStyles';
 import { createEmptyStats } from '../../../../../types/equipmentStats';
 import { createDefaultTimers } from '../../../../../types/playerState';
+import type { EncounterEngineContext, EncounterEngineRules } from '../../../../encounters/types';
+import { ordinaryPoisonDamage } from '../../../../timers';
 import { BURN_PERIOD_TICKS } from '../../../burnStacks';
 import { hitChance } from '../../../formulas';
-import { projectFirstPartyPlayerAttack } from '../../firstPartyPlayerAttack';
+import {
+  planFirstPartyPlayerAttack,
+  projectFirstPartyPlayerAttack,
+  resolveFirstPartyPlayerAttack,
+} from '../../firstPartyPlayerAttack';
 import { getSpecialAttackDef, hasSpecialAttack, SPECIAL_ATTACK_REGISTRY } from '../registry';
 import type { SpecialAttackDef, SpecialAttackEffect } from '../types';
 
@@ -697,5 +703,122 @@ describe('ranged specials: Armadyl Eye, Evoke and Division', () => {
       graphicId,
       postHitEffects: [{ effect: 'drain_defence_by_magic', targetMagicLevelRatio: { numerator: 1, denominator: 8 } }],
     });
+  });
+});
+
+describe('Webweaver bow (27655) — Swarm', () => {
+  it('costs 50%, plays its own clip and graphic, and may poison each hit from 4 damage', () => {
+    // RuneLite gameval AnimationID.HUMAN_SPECIAL01_WEBWEAVER and SpotanimID.FX_WEBWEAVER01_LAUNCH_SPOTANIM.
+    const swarm = getSpecialAttackDef(27655);
+    expect(swarm).toEqual({
+      energyCost: 50,
+      attackType: 'range',
+      profile: 'swarm',
+      hitDelayTicks: 2,
+      animationId: 9964,
+      graphicId: 2354,
+      postHitEffects: [{ effect: 'poison', severity: 20, chancePercent: 12.5 }],
+    });
+    const poison = swarm?.postHitEffects?.[0];
+    expect(poison?.effect === 'poison' && ordinaryPoisonDamage(poison.severity)).toBe(4);
+    // Uncharged, the bow cannot fire, so it has no special.
+    expect(hasSpecialAttack(27652)).toBe(false);
+  });
+});
+
+describe('Swarm damage', () => {
+  /** A Swarm at a high-defence target, with `encounterRules` in force. */
+  function swarmInput(encounterRules: EncounterEngineRules = {}) {
+    return {
+      player: {
+        stats: {
+          attack: { current: 99, max: 99 },
+          strength: { current: 99, max: 99 },
+          defence: { current: 99, max: 99 },
+          ranged: { current: 112, max: 99 },
+          magic: { current: 99, max: 99 },
+          prayer: { current: 99, max: 99 },
+          hitpoints: { current: 99, max: 99 },
+          agility: { current: 99, max: 99 },
+        },
+        equipment: { weapon: 27655 },
+        equipmentStats: { ...createEmptyStats(), rangedAttack: 200, rangedStrength: 91 },
+        activePrayer: null,
+        boostPrayers: [],
+        selectedAttackStyleIndex: 1,
+        combatTimers: createDefaultTimers(),
+      },
+      target: {
+        id: 'boss',
+        size: 7,
+        npcTypeId: 1,
+        formulaStats: {
+          levels: { attack: 1, strength: 1, defence: 400, ranged: 1, magic: 1 },
+          offensive: { atk: 0, str: 0, ranged: 0, rangedStr: 0, magic: 0, magicStr: 0 },
+          defensive: { stab: 0, slash: 0, crush: 0, rangedLight: 300, rangedStandard: 300, rangedHeavy: 300, magic: 0 },
+        },
+      },
+      formulaStyle: 'ranged',
+      resources: { kind: 'none', source: 'none' },
+      attackSpeedTicks: 3,
+      delivery: { style: 'range', attackKind: 'range_arrow', impactDelayTicks: 2 },
+      application: { outgoingDamageMultiplier: 1, specialAttackDamageMultiplier: 1 },
+      manualCast: false,
+      isSpecialAttack: true,
+      standardAccuracyMode: 'single_roll',
+      encounterRules,
+      encounterContext: {} as EncounterEngineContext,
+    } as Parameters<typeof planFirstPartyPlayerAttack>[0];
+  }
+  function swarmPlan(encounterRules?: EncounterEngineRules) {
+    const input = swarmInput(encounterRules);
+    const plan = planFirstPartyPlayerAttack(input);
+    if (plan === null || plan.kind === 'unsupported') throw new Error('Swarm has no plan');
+    const maxHit = projectFirstPartyPlayerAttack(input)?.profileMaxHit ?? 0;
+    expect(maxHit).toBeGreaterThan(20);
+    return { plan, maxHit, damages: (random: () => number) => resolveFirstPartyPlayerAttack(plan, random).hits };
+  }
+  const alwaysAccurate: EncounterEngineRules = { playerAttackAlwaysAccurate: (attack) => attack.style === 'range' };
+
+  it('deals up to 40% of the max hit, rounded up, with each of its four hits', () => {
+    // "each dealing up to 40%, rounded up, of the player's max hit" (/w/Webweaver_bow § Special attack).
+    for (const rules of [undefined, alwaysAccurate]) {
+      const { maxHit } = swarmPlan(rules);
+      const cap = Math.ceil((maxHit * 2) / 5);
+      expect(cap).toBeLessThan(maxHit);
+      const projected = projectFirstPartyPlayerAttack(swarmInput(rules))?.hits.map((hit) => hit.maximumRolledDamage);
+      expect(projected).toEqual([cap, cap, cap, cap]);
+    }
+    // An encounter that only makes it accurate leaves the cap: every hit lands, none above it.
+    const { maxHit, damages } = swarmPlan(alwaysAccurate);
+    const cap = Math.ceil((maxHit * 2) / 5);
+    const highest = damages(() => 0.999_999);
+    expect(highest.map((hit) => hit.damage)).toEqual([cap, cap, cap, cap]);
+    expect(highest.map((hit) => hit.impactDelayTicks)).toEqual([2, 3, 3, 3]);
+    // Rounded up: a max hit of 33 caps at 14 (13.2), not 13.
+    expect(Math.ceil((33 * 2) / 5)).toBe(14);
+  });
+
+  it("rolls each hit to the full max hit by an encounter's own damage roll, which replaces the cap", () => {
+    // The Leviathan's pathfinder area: never misses, two rolls from 20% of the max, keeping the higher.
+    const { maxHit, damages } = swarmPlan({
+      ...alwaysAccurate,
+      playerDamageRoll: (attack) => (attack.style === 'range' ? { minimumPercent: 20, rolls: 2 } : null),
+    });
+    const minimum = Math.floor((maxHit * 20) / 100);
+    expect(damages(() => 0.999_999).map((hit) => hit.damage)).toEqual([maxHit, maxHit, maxHit, maxHit]);
+    for (const random of [() => 0, () => 0.3, () => 0.999_999]) {
+      for (const hit of damages(random)) {
+        expect(hit.accurate).toBe(true);
+        expect(hit.damage).toBeGreaterThanOrEqual(minimum);
+      }
+    }
+    expect(damages(() => 0).map((hit) => hit.damage)).toEqual([minimum, minimum, minimum, minimum]);
+    // Halfway through the draw, the higher of two rolls sits at the √½ point from the minimum, not the ½ one roll gives.
+    const values = maxHit - minimum + 1;
+    const twoRolls = minimum + Math.ceil(Math.sqrt(0.5) * values) - 1;
+    const oneRoll = minimum + Math.floor(0.5 * values);
+    expect(twoRolls).toBeGreaterThan(oneRoll);
+    expect(damages(() => 0.5).map((hit) => hit.damage)).toEqual([twoRolls, twoRolls, twoRolls, twoRolls]);
   });
 });

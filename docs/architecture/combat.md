@@ -78,5 +78,5 @@ to "roll minus the floored blocked share": existing `reduce` rates (currently al
 calibrated to this arithmetic ([contract mechanics](../encounters/yama-facts-spec.md#5-phase-3-damage-numbers)). Rates must be whole
 percents; `0.125` silently becomes 13%.
 
-`bypass` (`BYPASS_PROTECTION_PRAYER`) is for mechanic damage the encounter already decided connects.
+`bypass` (`BYPASS_PROTECTION_PRAYER`) is for mechanic damage the encounter already decided connects. Protection bypass decided at the prayer check, where the hit stays an NPC hit (Elysian, recoil, NPC-hit hooks), belongs to `EncounterEngineRules.npcHitProtectionOverride` instead, which can also let only a share through (`reduce`).
 Typeless hits are never mitigated, and their `hit_applied.prayedCorrectly` is `null`.

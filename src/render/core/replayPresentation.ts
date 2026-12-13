@@ -37,7 +37,7 @@ export function recordedPlayerVisual(motion: RecordedPlayerMotion, progress: num
     simIsMoving: visual.isVisuallyMoving,
     isRunning: visual.isVisuallyMoving && motion.running,
     isTurning: false,
-    locomotionState: null,
+    locomotionState: visual.locomotionState ?? null,
   };
 }
 

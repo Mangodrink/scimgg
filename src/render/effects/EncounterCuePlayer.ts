@@ -5,6 +5,7 @@ import { type ActorCueLife, ActorCueLives } from '../core/actorCueLife';
 import { encounterCueId, type ScheduledEncounterClip } from '../core/encounterCueIndex';
 import type { ReplayEffectDestination, ReplayEffectIndex } from '../core/replayEffectIndex';
 import { getTerrainHeightInterpolated } from '../shared/renderUtils';
+import type { SurfaceHeightResolver } from './controllers/ProjectileController';
 import {
   type EncounterEffectFilter,
   NpcProjectileFlights,
@@ -23,6 +24,8 @@ export type EncounterCueFrame = NpcProjectileFrame & {
   readonly resolveAttachment: (actorId: string) => SpotAnimTransform | null;
   /** Whether the encounter still owns a scheduled projectile or graphic. */
   readonly retainEffect?: EncounterEffectFilter;
+  /** Where a tile graphic stands, when the scene draws them on its surface (`groundGraphicsOnSurface`); else the terrain. */
+  readonly resolveGroundGraphicHeight?: SurfaceHeightResolver;
 };
 
 /** The actors a live frame shows, after its tick: what its cues' actor lives are worked out from. */
@@ -247,7 +250,8 @@ export class EncounterCuePlayer {
         worldX: x,
         worldY: y,
         heightOffset: cue.height,
-        resolvedOsrsZ: getTerrainHeightInterpolated(frame.terrainHeights, x, y),
+        resolvedOsrsZ:
+          frame.resolveGroundGraphicHeight?.(x, y) ?? getTerrainHeightInterpolated(frame.terrainHeights, x, y),
       });
       transform.position[0] = point.x;
       transform.position[1] = point.y;

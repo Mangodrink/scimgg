@@ -199,6 +199,10 @@ const ITEM_ANIMATION_OVERRIDES: Record<number, WeaponAnimationSet> = {
   // 445 pose sets of the Blazing blowpipe in 65 recordings and 43 of the Toxic in 6. The Blazing one
   // shares this row through its combat family; its swing is its own (`weaponCombatVisuals.ts`).
   12926: { ...STAFF_ANIMS, attack: 5061 },
+  // Webweaver bow: the generated table has the uncharged bow's set only (27652: default poses, main
+  // attack 426, RuneLite gameval AnimationID.HUMAN_BOW). The charged bow's ordinary shot was never
+  // observed and is assumed to swing the same.
+  27655: { ...DEFAULT_ANIMATION_SET, attack: 426 },
 
   // Elder maul (21003) — the 'blunt' category has no attack anim and its generated
   // attackStyle1 is -1, so without this row the swing falls back to the unarmed punch.

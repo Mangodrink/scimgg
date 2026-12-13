@@ -18,6 +18,7 @@ export const PLUGIN_DESCRIPTIONS = {
   // The loaded encounter's plugins (data/encounterPlugins.ts).
   colosseumAdditions: "Marks the tiles under the Colosseum's pillars, and can hide them.",
   infernoAdditions: "Marks the tiles under the Inferno's pillars, and can hide them.",
+  leviathanAdditions: "Outlines the Leviathan's tornado and the area around its abyssal pathfinder.",
   tzhaarHpTracker: "Writes each monster's hitpoints over it and marks it alive or dead.",
   setTimer: "Times Zuk's sets by hand.",
   vardorvisAdditions: "Hides Vardorvis' pillars and floor clutter, and restyles his head's projectiles.",

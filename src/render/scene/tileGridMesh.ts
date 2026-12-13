@@ -11,8 +11,11 @@ export interface TileGridBounds {
 
 export interface TileGridMeshInput {
   readonly bounds: TileGridBounds;
-  /** Ground world Z at an integer tile corner. */
-  readonly cornerHeight: (x: number, y: number) => number;
+  /**
+   * Ground world Z at the two ends of the one-tile edge from `ax, ay` to `bx, by`. Edges meeting at a corner may give
+   * it different heights where two floors meet; each line follows its own.
+   */
+  readonly edgeHeights: (ax: number, ay: number, bx: number, by: number) => readonly [number, number];
   readonly hslColor: number;
   /** 0–1, uniform across the whole grid. */
   readonly opacity: number;
@@ -34,7 +37,7 @@ export function tileGridMeshId(bounds: TileGridBounds, hslColor: number, opacity
 
 /**
  * One translucent mesh with a line along every tile edge in `bounds`, following
- * the terrain corner heights.
+ * the ground heights at each edge's ends.
  *
  * It is drawn as a depth-tested ground decal (`depth: 'read'`, blended), so it
  * lands in the renderer's transparent pass, ahead of the other translucent
@@ -48,7 +51,7 @@ export function tileGridMeshId(bounds: TileGridBounds, hslColor: number, opacity
  * edge of each east-west line they cross.
  */
 export function buildTileGridMesh(input: TileGridMeshInput): NpcMesh3DCommand | null {
-  const { bounds, cornerHeight, hslColor, opacity, lineWidth } = input;
+  const { bounds, edgeHeights, hslColor, opacity, lineWidth } = input;
   const x0 = bounds.minX;
   const x1 = bounds.maxX + 1;
   const y0 = bounds.minY;
@@ -58,7 +61,10 @@ export function buildTileGridMesh(input: TileGridMeshInput): NpcMesh3DCommand | 
   if (tilesX <= 0 || tilesY <= 0 || !(lineWidth > 0 && lineWidth < 1)) return null;
 
   const hw = lineWidth / 2;
-  const h = (x: number, y: number) => cornerHeight(x, y) + TILE_GRID_HEIGHT_OFFSET;
+  const h = (ax: number, ay: number, bx: number, by: number): readonly [number, number] => {
+    const [a, b] = edgeHeights(ax, ay, bx, by);
+    return [a + TILE_GRID_HEIGHT_OFFSET, b + TILE_GRID_HEIGHT_OFFSET];
+  };
 
   // East-west: a cap at each end plus one quad per tile. North-south: one quad per tile.
   const quadCount = (tilesY + 1) * (tilesX + 2) + (tilesX + 1) * tilesY;
@@ -101,19 +107,18 @@ export function buildTileGridMesh(input: TileGridMeshInput): NpcMesh3DCommand | 
     quad(xa, y - hw, za, xb, y - hw, zb, xb, y + hw, zb, xa, y + hw, za);
 
   for (let y = y0; y <= y1; y++) {
-    const west = h(x0, y);
+    const row = Array.from({ length: tilesX }, (_, i) => h(x0 + i, y, x0 + i + 1, y));
+    // The caps carry on from the row's first and last segments.
+    const west = row[0][0];
     eastWest(x0 - hw, x0, y, west, west);
-    for (let x = x0; x < x1; x++) {
-      eastWest(x, x + 1, y, h(x, y), h(x + 1, y));
-    }
-    const east = h(x1, y);
+    for (const [i, [za, zb]] of row.entries()) eastWest(x0 + i, x0 + i + 1, y, za, zb);
+    const east = row[tilesX - 1][1];
     eastWest(x1, x1 + hw, y, east, east);
   }
 
   for (let x = x0; x <= x1; x++) {
     for (let y = y0; y < y1; y++) {
-      const south = h(x, y);
-      const north = h(x, y + 1);
+      const [south, north] = h(x, y, x, y + 1);
       // Heights along the edge, where this segment meets the east-west lines.
       const za = south + (north - south) * hw;
       const zb = south + (north - south) * (1 - hw);

@@ -31,11 +31,15 @@ commitment (e.g. Yama ranged/magic commit at release, melee at its cue).
 | Seam | Side | Effect |
 |---|---|---|
 | `EncounterEngineRules.playerMinimumHit` | player | floors an accurate roll; maximum unchanged |
+| `EncounterEngineRules.playerDamageRoll` | player | per attack (style and target): each hit rolls `rolls` times from `minimumPercent` of its max hit to the max and keeps the highest, instead of lifting lower rolls to the minimum (exceptions on the hook). Swarm's 40% cap gives way to it (`playerAttackProfileSelection.ts`); the other specials keep their own damage rules under it |
+| `EncounterEngineRules.playerAttackAlwaysAccurate` | player | per attack (style and target), ORed with the target's `alwaysAccuratePlayerHit`; a forced miss or an immunity still wins |
 | `NpcAttackRequest.damageBonusPercent` | NPC | `roll + floor(roll × pct / 100)` on an accurate roll, before prayer |
 
-Current consumer: Yama Bloodied Blows' Wretched Strength uses both off one quantity
+Current consumer: Yama Bloodied Blows' Wretched Strength uses `playerMinimumHit` and `damageBonusPercent` off one quantity
 ([`wretchedStrength.ts`](../../src/npcs/yama/wretchedStrength.ts)). They are two measured shapes,
 not one mechanic wired twice: [contract mechanics §2.5](../encounters/yama-facts-spec.md#25-bloodied-blows).
+
+The player seams are read at launch, so the DPS projection reads them too and agrees with the live roll. The Awakened Leviathan uses `playerAttackAlwaysAccurate` and `playerDamageRoll` for ranged inside its pathfinder's area and at its wound ([policy](../encounters/leviathan-policy.md)). A best-of roll is planned as one weighted draw over its distribution (`highestOfUniformRolls`, as the charged Obligator's Thrust is), so it consumes one random number, not one per roll.
 
 ## Known gaps
 

@@ -17,7 +17,7 @@ import { WATCH_INPUT_GATED_ATTR } from '../../tutorial/runtime/tutorialInputBoun
 import type { EntityHiderOptions } from '../../types/entityHider';
 import type { LineMarker } from '../../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../../types/lineMarkers';
-import type { NpcHighlightEntry } from '../../types/npcHighlight';
+import type { SceneNpcHighlight } from '../../types/npcHighlight';
 import type { PillarAdditionsPlugins } from '../../types/pillarAdditions';
 import type { SceneDisplayEdits } from '../../types/sceneDisplayEdits';
 import type { Coordinate, SimulationState } from '../../types/simulation';
@@ -85,7 +85,7 @@ interface RenderViewportProps {
   tileMarkers?: TileMarker[];
   tileIndicatorConfig?: TileIndicatorConfig;
   showNpcHighlights?: boolean;
-  npcHighlights?: NpcHighlightEntry[];
+  npcHighlights?: SceneNpcHighlight[];
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
   showLineMarkers?: boolean;

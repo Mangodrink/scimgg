@@ -2132,6 +2132,23 @@ describe('PlayerAnimationController flinch (block) arbitration', () => {
     expect(controller.getFrameState()?.seqId).toBe('attack');
   });
 
+  it("gates a push's stumble as a flinch: an attack keeps the slot, a flinch gives it up (R3 ticks 184 and 205)", async () => {
+    const stumble = createSequence('stumble', 3, 3000, 5);
+    const attacking = createFlinchController(createFlinchAnimationSet());
+    attacking.triggerAttack();
+    await advanceTicks(attacking, makeInput(), 1);
+    attacking.triggerStumble(stumble);
+    await advanceTicks(attacking, makeInput(), 1);
+    expect(attacking.getFrameState()?.seqId).toBe('attack');
+
+    const flinching = createFlinchController(createFlinchAnimationSet());
+    flinching.triggerBlock();
+    await advanceTicks(flinching, makeInput(), 1);
+    flinching.triggerStumble(stumble);
+    await advanceTicks(flinching, makeInput(), 1);
+    expect(flinching.getFrameState()?.seqId).toBe('stumble');
+  });
+
   it('ignores the flinch when the equipped weapon resolved no block clip', async () => {
     const animationSet = createFlinchAnimationSet();
     animationSet.block = null;

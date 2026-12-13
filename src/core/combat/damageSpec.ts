@@ -42,6 +42,21 @@ export function sampleDamageSpec(
   }
 }
 
+/**
+ * The highest of `rolls` independent uniform rolls from `minimum` to `maximum`. With `n` values, the highest is at most
+ * the `i`th (from 0) with chance `((i + 1) / n) ** rolls`, so exactly the `i`th weighs `(i + 1) ** rolls - i ** rolls`.
+ */
+export function highestOfUniformRolls(minimum: number, maximum: number, rolls: number): DamageSpec {
+  const low = Math.max(0, minimum);
+  const outcomes = Array.from({ length: Math.max(low, maximum) - low + 1 }, (_, index) => ({
+    damage: low + index,
+    weight: (index + 1) ** rolls - index ** rolls,
+  }));
+  const [first, ...rest] = outcomes;
+  if (first === undefined) throw new RangeError('A damage roll needs at least one outcome');
+  return { kind: 'weighted', outcomes: [first, ...rest] };
+}
+
 function floorScale(damage: number, ratio: FloorRatio): number {
   return Math.floor((damage * ratio.numerator) / ratio.denominator);
 }

@@ -156,6 +156,7 @@ describe('weapons with accepted limitations', () => {
       '25882',
       '26374',
       '27610',
+      '27655',
       '28049',
       '28922',
       '29000',
@@ -411,6 +412,21 @@ describe('weapons with accepted limitations', () => {
     expect(getEquipmentVerificationStatus(weapon(id))).toBe('verified-with-limitations');
     expect(describeWeaponVerificationGaps(id)).toEqual(['Can autocast any spellbook, not only standard spells.']);
     expect(getSpecialAttackDef(id)).toBeUndefined();
+  });
+
+  it('accepts the charged Webweaver bow with Swarm simulated, and not the uncharged bow', () => {
+    expect(findWeaponCategoryKey(27655)).toBe('bow');
+    expect(getEquipmentVerificationStatus(weapon(27655))).toBe('verified-with-limitations');
+    expect(describeWeaponVerificationGaps(27655)).toEqual([
+      'Revenant ether not tracked; always charged.',
+      'Wilderness passive not modeled.',
+      'Ordinary shot not observed; arrow and launch graphic assumed from cache names (WILD_CAVE_BOW_ARROW_*02).',
+      'Ordinary shot animation and sound assumed.',
+    ]);
+    expect(selectPlayerAttackProfile({ weaponId: 27655, targetSize: 1, isSpecialAttack: true })?.kind).toBe(
+      'independentHits',
+    );
+    expect(getEquipmentVerificationStatus(weapon(27652))).toBe('unverified');
   });
 
   it.each([

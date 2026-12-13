@@ -84,6 +84,7 @@ import { getPresetsForEncounter } from './data/tilePackPresets';
 import { canonicalEncounterKind } from './encounters/catalog';
 import { INFERNO_KIND } from './encounters/inferno/constants';
 import { infernoSetupQuery } from './encounters/inferno/setupLink';
+import { leviathanMarkers } from './encounters/leviathan/markers';
 import { encounterControlsForKind } from './encounters/modules';
 import { EncounterRunPrompt, encounterModifierPresentation } from './encounters/practiceChrome';
 import { encounterRegistry } from './encounters/registry';
@@ -435,6 +436,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     infernoAdditions,
     colosseumAdditionsEnabled,
     colosseumAdditions,
+    leviathanAdditionsEnabled,
+    leviathanAdditions,
     vardorvisAdditionsEnabled,
     vardorvisAdditions,
     touchLongPressMs,
@@ -700,6 +703,14 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         : null,
     [activeInfernoAdditions, activeColosseumAdditions],
   );
+  const activeLeviathanAdditions = encounterPluginOptions(
+    'leviathanAdditions',
+    settledEncounterKind,
+    leviathanAdditionsEnabled,
+    leviathanAdditions,
+  );
+  // Drawn beside the player's own NPC Highlights by the same rule as an encounter's declared outlines (`sceneNpcHighlights`).
+  const pluginNpcHighlights = useMemo(() => leviathanMarkers(activeLeviathanAdditions), [activeLeviathanAdditions]);
   // The same object while the choice holds (vardorvisDisplayEdits).
   const displayEdits = vardorvisDisplayEdits(
     encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
@@ -3137,6 +3148,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             loaders,
                             mapLocs,
                             npcHighlightState,
+                            pluginNpcHighlights,
                             removeMarker: markerEdits.removeMarker,
                             replay: effectiveReplay,
                             onReplayViewportStateGetterChange: handleReplayViewportStateGetterChange,
@@ -3692,6 +3704,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onColosseumAdditionsToggle={() => updateSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)}
             colosseumAdditions={colosseumAdditions}
             onColosseumAdditionsChange={(options) => updateSetting('colosseumAdditions', options)}
+            leviathanAdditionsEnabled={leviathanAdditionsEnabled}
+            onLeviathanAdditionsToggle={() => updateSetting('leviathanAdditionsEnabled', !leviathanAdditionsEnabled)}
+            leviathanAdditions={leviathanAdditions}
+            onLeviathanAdditionsChange={(options) => updateSetting('leviathanAdditions', options)}
             vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
             onVardorvisAdditionsToggle={() => updateSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)}
             vardorvisAdditions={vardorvisAdditions}

@@ -30,6 +30,20 @@ function makeLoader(name: string | undefined, opts?: { throws?: boolean }): NpcT
 }
 
 describe('useSeedBossHighlights', () => {
+  it('seeds nothing for an encounter that opts out', () => {
+    const seedBossDefault = vi.fn();
+    renderHook(() =>
+      useSeedBossHighlights({
+        encounterKind: 'leviathan',
+        disabled: true,
+        npcs: [npc({ npcTypeId: 12215, role: 'boss' })],
+        npcTypeLoader: makeLoader('The Leviathan'),
+        seedBossDefault,
+      }),
+    );
+    expect(seedBossDefault).not.toHaveBeenCalled();
+  });
+
   it('seeds a boss-role NPC with its resolved name', () => {
     const seedBossDefault = vi.fn();
     renderHook(() =>

@@ -2068,6 +2068,125 @@ EQUIPMENT_PRESETS.duke = {
   naked: { ...NO_EQUIPMENT_FALLBACK, inventory: unarmedDukeInventory },
 };
 
+// Awakened Leviathan, from https://oldschool.runescape.wiki/w/The_Leviathan/Strategies?oldid=15429719.
+// The page has no Awakened gear table; its Awakened mode section prefers the Twisted bow ("the boss's
+// magic level is significantly increased"), and recommends bringing Masori and elite Void and swapping
+// to Void before the enrage. Worn: the Normal mode "Range" tab's first choice for each slot (Masori (f),
+// Necklace of rupture, Dizana's quiver, Zaryte vambraces, Avernic treads (max), Venator ring), with the
+// tab's arrows, Seeking dragon arrows. Inventory: the Awakened mode inventory with four Anglerfish
+// replaced by the elite Void switch, as its note says for the Masori/Void setup, and its rune pouch.
+// Two substitutions: a second Bastion potion(4) for the Divine bastion potion(4), and a free slot for
+// the Awakener's orb; the catalog has neither.
+const leviathanWikiEquipment = {
+  head: 27235, // Masori mask (f)
+  cape: 28951, // Dizana's quiver
+  amulet: 33639, // Necklace of rupture
+  weapon: 20997, // Twisted bow
+  body: 27238, // Masori body (f)
+  legs: 27241, // Masori chaps (f)
+  hands: 26235, // Zaryte vambraces
+  boots: 31097, // Avernic treads (max)
+  ring: 28310, // Venator ring
+};
+// The Void switch zig-zags through slots 1, 5, 2 and 6 in worn-slot order (its set bonus needs all
+// four); the Webweaver bow's special follows in row 3. Restores take column 4 from row 2; each
+// Cooked karambwan sits under an Anglerfish for a combo eat; utilities are bottom-right.
+const leviathanWikiInventory = parseInventoryFromSetup([
+  { id: 11664 }, // Void ranger helm
+  { id: 13073 }, // Elite void robe
+  { id: 22461 }, // Bastion potion(4)
+  { id: 22461 }, // Bastion potion(4), for the listed Divine bastion potion(4)
+  { id: 13072 }, // Elite void top
+  { id: 8842 }, // Void knight gloves
+  { id: 31638 }, // Extended stamina potion(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 27655 }, // Webweaver bow: two Swarm specials to open the enrage
+  { id: 13441 }, // Anglerfish
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 }, // Super restore(4)
+  ...Array.from({ length: 8 }, () => ({ id: 13441 })), // Anglerfish
+  ...Array.from({ length: 4 }, () => ({ id: 3144 })), // Cooked karambwan
+  { id: 13441 }, // Anglerfish
+  null, // Free, where the Awakener's orb goes
+  { id: 28327 }, // Ring of shadows
+  { id: 27281 }, // Divine rune pouch
+]);
+
+// A contributor's Awakened setup, shared 2026-11-30, kept as given like a maintainer setup
+// (docs/design/loadout-presets.md), so it is exempt from the inventory layout rules: worn gear and
+// rune pouch from a RuneLite Inventory Setups export, inventory as listed, later carrying the
+// Ascension crossbows for the enrage. The original export string was not kept, so
+// `leviathanPlayerPresets.test.ts` pins the set to its own export. The original's locked divine rune
+// pouch (27509) is not in the catalog; the plain one stands in. Twisted bow worn with Seeking dragon
+// arrows in the max cape's quiver.
+const leviathanAscensionEquipment = {
+  head: 27235, // Masori mask (f)
+  cape: 28906, // Dizana's max cape (l)
+  amulet: 33639, // Necklace of rupture
+  weapon: 20997, // Twisted bow
+  body: 27238, // Masori body (f)
+  legs: 27241, // Masori chaps (f)
+  hands: 26235, // Zaryte vambraces
+  boots: 31097, // Avernic treads (max)
+  ring: 28310, // Venator ring
+};
+const leviathanAscensionInventory = parseInventoryFromSetup([
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 12625 }, // Stamina potion(4)
+  { id: 23733 }, // Divine ranging potion(4)
+  { id: 27655 }, // Webweaver bow: two specs to open the enrage
+  { id: 34681 }, // Ascension crossbows
+  ...Array.from({ length: 5 }, () => ({ id: 13441 })), // Anglerfish
+  ...Array.from({ length: 4 }, () => ({ id: HALIBUT_ITEM_ID })),
+  ...Array.from({ length: 4 }, () => ({ id: 13441 })), // Anglerfish
+  ...Array.from({ length: 4 }, () => ({ id: HALIBUT_ITEM_ID })),
+  null, // Awakener's orb, left empty
+  { id: 28327 }, // Ring of shadows
+  { id: 13441 }, // Anglerfish
+  { id: 27281 }, // Divine rune pouch
+]);
+
+// Both sets stun with Shadow Rush (chaos, death, soul and air), which the Wiki says stuns as well as
+// Shadow Barrage at a third of the cost. It is cast by hand beside a bow, so no autocast is selected,
+// which also keeps each set exactly what an Inventory Setups export carries.
+EQUIPMENT_PRESETS.leviathan = {
+  max_tbow: {
+    name: 'Max (Twisted bow)',
+    equipment: leviathanWikiEquipment,
+    inventory: leviathanWikiInventory,
+    supplies: {
+      equippedAmmo: { id: 33595 }, // Seeking dragon arrow
+      quiverAmmo: null,
+      runePouch: {
+        kind: 'divine',
+        slots: [{ id: RUNE.death }, { id: RUNE.chaos }, { id: RUNE.soul }, { id: RUNE.air }],
+      },
+      blowpipe: null,
+      selectedSpell: null,
+      spellbook: 'ancient',
+    },
+  },
+  max_tbow_ascension: {
+    name: 'Max (Twisted bow / Ascension crossbows)',
+    equipment: leviathanAscensionEquipment,
+    inventory: leviathanAscensionInventory,
+    supplies: {
+      equippedAmmo: { id: 34696 }, // Diamond ascension bolts (e), for the crossbows
+      quiverAmmo: { id: 33595 }, // Seeking dragon arrow, for the twisted bow
+      runePouch: {
+        kind: 'divine',
+        slots: [{ id: RUNE.chaos }, { id: RUNE.death }, { id: RUNE.soul }, { id: RUNE.air }],
+      },
+      blowpipe: null,
+      selectedSpell: null,
+      spellbook: 'ancient',
+    },
+  },
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 // Awakened Vardorvis, a chosen single-style melee practice setup, cited against https://oldschool.runescape.wiki/w/Vardorvis/Strategies?oldid=15404623. Worn, from the melee equipment table: Infernal cape (Back), Amulet of rancour (Neck; the Equipment section strongly recommends it in Awakened), Ferocious gloves (Hands), Avernic treads (max) (Feet), Bellator ring (Ring) and the Soulreaper axe (Weapon; the Equipment section calls it the best weapon). The helm, chest and legs are the Radiant oathplate shared with the Duke preset, where the table lists the plain Oathplate pieces. Inventory, from the Inventory section's Awakened list: Dragon claws (its special attack weapon), 2 Super combat potions and 1 Divine super combat potion (the list has 1 Super combat), 3 Super restores (2-3 listed), 4 Saradomin brews, 9 Anglerfish (7-9 listed) and 4 Halibut as the combo food in place of the listed Cooked karambwan, the Ring of shadows to teleport out, the Book of the dead and the Divine rune pouch, whose thralls come from YAMA_SUPPLIES. Rows of four: the special weapon and combat potions; the restores and an Anglerfish; four Anglerfish; the brews; four Anglerfish with four Halibut directly below them, so a double eat clicks an Anglerfish and then the Halibut under it; and the utilities bottom-right, beside the free slot the listed Awakener's orb takes. There is no switch cluster.
 const vardorvisEquipment = {
   ...dukeEquipment,

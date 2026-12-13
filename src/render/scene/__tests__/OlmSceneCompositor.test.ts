@@ -915,4 +915,30 @@ describe('OlmSceneCompositor stale cues', () => {
     expect(afterDeath(OLM_SPOTANIMS.magicAuto, 2)).toBe(true);
     expect(afterDeath(OLM_SPOTANIMS.exitCrystalShatter, 2)).toBe(true);
   });
+
+  it('paints the 2D hazard overlay of a recording made before the Acid phase, which lacks its fields', () => {
+    const engine = new SimulationEngine({
+      encounter: new GreatOlmEncounter(456),
+      startPos: [32, 44],
+      mechanics: { infiniteHealth: true, olmAttacks: false, olmSide: 'west', olmStartPhase: '1' },
+    });
+    engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-acid-drip' });
+    engine.advanceTick([32, 44]);
+    const state = engine.getState();
+    if (!isGreatOlmSnapshot(state.encounter)) throw new Error('not a Great Olm snapshot');
+    const { acidPools, acidDripTicks, element, ...older } = state.encounter.state;
+    const compositor = new OlmSceneCompositor();
+    // The pool's tile, [32, 44], painted as a 2D polygon from its south-west corner.
+    const poolPolygons = (frame: typeof state) => {
+      const queue = createQueue();
+      compositor['renderEncounterDebugOverlays'](queue, DUMMY_PROJECTION, frame, 0, true, {});
+      return queue.commands.filter(
+        (cmd) => cmd.kind === 'poly2d' && cmd.points[0]?.x === 320 && cmd.points[0]?.y === 440,
+      );
+    };
+    expect(acidPools).toHaveLength(1);
+    expect(poolPolygons(state)).toHaveLength(1);
+    expect(poolPolygons({ ...state, encounter: { ...state.encounter, state: older } })).toEqual([]);
+    compositor.dispose();
+  });
 });

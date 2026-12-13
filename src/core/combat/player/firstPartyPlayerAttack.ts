@@ -41,7 +41,7 @@ export type FirstPartyPlayerAttackInput = {
   > &
     Readonly<Partial<Pick<PlayerActor, 'id' | 'vitals' | 'soulreaper'>>>;
   readonly target: Readonly<Pick<NpcActor, 'size' | 'npcTypeId' | 'formulaStats' | 'debuffs'>> &
-    Readonly<Partial<Pick<NpcActor, 'vitals' | 'defenceDrainFloor' | 'lastDamagedBy' | 'incomingHitCap'>>>;
+    Readonly<Partial<Pick<NpcActor, 'id' | 'vitals' | 'defenceDrainFloor' | 'lastDamagedBy' | 'incomingHitCap'>>>;
   readonly formulaStyle: CombatFormulaStyle;
   readonly resources: ResolvedAttackResources;
   readonly attackSpeedTicks: number;
@@ -185,7 +185,15 @@ export function planFirstPartyPlayerAttack(
     scytheMaximumFractions,
   }: FirstPartyPlayerAttackOptions = {},
 ): PlayerAttackPlan | null {
+  const encounterContext = input.encounterContext;
+  // The encounter's per-attack rules name the swing by its style and target; a target with no id has none.
+  const attack = input.target.id === undefined ? undefined : { style: input.delivery.style, targetId: input.target.id };
+  const damageRoll =
+    attack === undefined || encounterContext === undefined
+      ? null
+      : (input.encounterRules?.playerDamageRoll?.(attack, encounterContext) ?? null);
   const profile = selectPlayerAttackProfile({
+    encounterDamageRoll: damageRoll !== null,
     weaponId: input.player.equipment.weapon,
     headId: input.player.equipment.head,
     bodyId: input.player.equipment.body,
@@ -246,7 +254,6 @@ export function planFirstPartyPlayerAttack(
   if (runtimePlan === null || runtimePlan.kind === 'unsupported') return runtimePlan;
   const plan = maximumHitScale === undefined ? runtimePlan : scalePlayerAttackMaximum(runtimePlan, maximumHitScale);
 
-  const encounterContext = input.encounterContext;
   const minimumDamageRule = input.encounterRules?.playerMinimumHit;
   const targetStats = input.target.formulaStats;
   const deliveryStyle = input.delivery.style;
@@ -264,12 +271,17 @@ export function planFirstPartyPlayerAttack(
     (consumeGuaranteedMaximum &&
       encounterContext !== undefined &&
       (input.encounterRules?.consumePlayerGuaranteedMaxHit?.(encounterContext) ?? false));
+  const encounterGuaranteesAccuracy =
+    attack !== undefined &&
+    encounterContext !== undefined &&
+    (input.encounterRules?.playerAttackAlwaysAccurate?.(attack, encounterContext) ?? false);
   return transformPlayerAttackPlan(plan, {
-    guaranteedAccuracy: input.target.formulaStats?.alwaysAccuratePlayerHit === true,
+    guaranteedAccuracy: targetStats?.alwaysAccuratePlayerHit === true || encounterGuaranteesAccuracy,
     guaranteedMaximum,
     ...(minimumDamageRule === undefined || encounterContext === undefined
       ? {}
       : { minimumDamage: (maximumRolledDamage: number) => minimumDamageRule(maximumRolledDamage, encounterContext) }),
+    ...(damageRoll === null ? {} : { damageRoll }),
   });
 }
 

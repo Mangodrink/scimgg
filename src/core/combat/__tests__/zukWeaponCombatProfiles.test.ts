@@ -255,7 +255,7 @@ describe('Zuk preset generated weapon visuals', () => {
 
     expect(supportedBaseIds).toEqual([
       9185, 11235, 11785, 11905, 11907, 12899, 12926, 20997, 21012, 22288, 22292, 22323, 22516, 23983, 24123, 25865,
-      25867, 26374, 27275, 27610, 27665, 28922, 29000, 29591, 31113, 34681,
+      25867, 26374, 27275, 27610, 27655, 27665, 28922, 29000, 29591, 31113, 34681,
     ]);
     for (const weaponId of supportedIds) {
       expect(getWeaponCombatVisuals(weaponId, 11212)?.projectileId, String(weaponId)).toBeGreaterThanOrEqual(0);
@@ -303,6 +303,7 @@ describe('Zuk preset generated weapon visuals', () => {
     { family: 'self-contained bow', weaponId: 25865, unrelatedAmmoId: 11212, projectileId: 1887 },
     { family: 'self-contained bow', weaponId: 23983, unrelatedAmmoId: 11212, projectileId: 249 },
     { family: 'self-contained bow', weaponId: 24123, unrelatedAmmoId: 11212, projectileId: 249 },
+    { family: 'self-contained bow', weaponId: 27655, unrelatedAmmoId: 11212, projectileId: 2282 },
     { family: 'atlatl', weaponId: 29000, unrelatedAmmoId: 882, projectileId: 2795 },
     { family: 'powered staff', weaponId: 11907, unrelatedAmmoId: 11212, projectileId: 1252 },
     { family: 'powered staff', weaponId: 12899, unrelatedAmmoId: 11212, projectileId: 1040 },

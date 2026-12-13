@@ -107,6 +107,23 @@ describe('weapon effect timing', () => {
     });
   });
 
+  // Observed in game (community encounter recordings): 2354 at height 0 on 7/7 Swarms, no projectile.
+  it('plays the Swarm graphic on the player and fires nothing', () => {
+    const effects = describePlayerEffects(shot(27655, true));
+    expect(effects).toContainEqual(expect.objectContaining({ kind: 'graphic', spotAnimId: 2354, height: 0 }));
+    expect(effects.some((effect) => effect.kind === 'projectile')).toBe(false);
+  });
+
+  // RuneLite gameval SpotanimID.WILD_CAVE_BOW_ARROW_{LAUNCH,TRAVEL}02, on the bow category's timing.
+  it('fires the Webweaver bow its own arrow and launch graphic, whatever ammunition is worn', () => {
+    const effects = describePlayerEffects(shot(27655, false));
+    expect(effects).toContainEqual(expect.objectContaining({ kind: 'graphic', spotAnimId: 2283, height: 96 }));
+    expect(effects.find((effect) => effect.kind === 'projectile')).toMatchObject({
+      visuals: { attackAnimation: 426, projectileId: 2282, projectileStartHeight: 163, projectileEndHeight: 146 },
+      timing: getProjectileTiming(27655, false),
+    });
+  });
+
   it.each([
     [30434, 3201],
     [27610, 2007],

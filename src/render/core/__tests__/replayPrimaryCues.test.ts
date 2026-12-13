@@ -62,6 +62,13 @@ describe('player forced-move cues', () => {
     expect(cues[1]).toEqual({ tick: 10, kind: 'forced_move', sequenceIds: [1114] });
   });
 
+  it("marks a stumble's sequence apart, so an attack playing keeps its animation", () => {
+    const events = [
+      { type: 'player_forced_move', eventId: 1, tick: 10, from: [0, 0], to: [1, 0], sequenceId: 1114, stumble: true },
+    ] as GameEvent[];
+    expect(describePlayerPrimaryEvents(events, {})).toEqual([{ tick: 10, kind: 'stumble', sequenceIds: [1114] }]);
+  });
+
   it('starts nothing for a forced move without a sequence', () => {
     const events = [{ type: 'player_forced_move', eventId: 1, tick: 10, from: [0, 0], to: [1, 0] }] as GameEvent[];
     expect(describePlayerPrimaryEvents(events, {})).toEqual([]);

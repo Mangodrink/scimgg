@@ -246,6 +246,8 @@ describe('notifyCreditedAttackStarted', () => {
       via: 'thrall',
     };
     engine.notifyCreditedAttackStarted(info);
-    expect(encounter.started).toEqual([{ info, contextKeys: ['despawnNpc', 'spawnNpc', 'tickEvents', 'world'] }]);
+    expect(encounter.started).toEqual([
+      { info, contextKeys: ['despawnNpc', 'resetPlayerAttackDelay', 'spawnNpc', 'tickEvents', 'world'] },
+    ]);
   });
 });

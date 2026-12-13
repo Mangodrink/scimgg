@@ -661,6 +661,35 @@ describe('NpcAnimationController', () => {
       expect(controller.getFrameState()?.seqId).toBe(range.seqId);
     });
 
+    it('lets an interrupting clip take the slot from a higher-priority one, live and in a replay', () => {
+      // The Leviathan's stun idle (10294, priority 4) over its throw end (10280, priority 5).
+      const throwEnd = createFrameClip('throwEnd', [40, 41, 42], [10, 10, 10]);
+      throwEnd.seqType.forcedPriority = 5;
+      const stun = createFrameClip('stun', [50, 51], [60, 60]);
+      stun.seqType.forcedPriority = 4;
+      const controller = new NpcAnimationController({
+        animationSet: createMockAnimSet(),
+        modelAdapter: createMockAdapter(),
+      });
+      controller.triggerAttack({ clip: throwEnd });
+      controller.update(makeInput());
+      controller.triggerAttack({ clip: stun, interrupts: true });
+      controller.update(makeInput());
+      expect(controller.getFrameState()?.seqId).toBe(stun.seqId);
+
+      const timeline = new ReplayPrimaryIndex<PrimarySpec<AnimClipRef>, AnimClipRef>([
+        { frameIndex: 0, tick: 0, value: npcPrimarySpec(throwEnd) },
+        { frameIndex: 0, tick: 0, cycle: 1, value: npcPrimarySpec(stun, { interrupts: true }) },
+      ]);
+      const animationSet = createMockAnimSet();
+      expect(timeline.sample({ cycle: 2, throughFrameIndex: 0 }, animationSet, (cue) => cue).primary?.clip).toBe(stun);
+      const plain = new ReplayPrimaryIndex<PrimarySpec<AnimClipRef>, AnimClipRef>([
+        { frameIndex: 0, tick: 0, value: npcPrimarySpec(throwEnd) },
+        { frameIndex: 0, tick: 0, cycle: 1, value: npcPrimarySpec(stun) },
+      ]);
+      expect(plain.sample({ cycle: 2, throughFrameIndex: 0 }, animationSet, (cue) => cue).primary?.clip).toBe(throwEnd);
+    });
+
     it('plays the defend clip once the attack clip has retired', () => {
       const animationSet = createMockAnimSet();
       const { range, defend } = createJadClips();

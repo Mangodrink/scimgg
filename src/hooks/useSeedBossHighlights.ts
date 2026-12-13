@@ -5,6 +5,8 @@ import type { NpcSnapshot } from '../types/simulation';
 interface UseSeedBossHighlightsArgs {
   /** Active encounter kind; the lobby is excluded from auto-seeding. */
   encounterKind: string;
+  /** The encounter opts out (`noDefaultNpcHighlights`). */
+  disabled?: boolean;
   npcs: NpcSnapshot[];
   npcTypeLoader: NpcTypeLoader | undefined;
   seedBossDefault: (npcTypeId: number, npcName: string) => void;
@@ -22,6 +24,7 @@ interface UseSeedBossHighlightsArgs {
  */
 export function useSeedBossHighlights({
   encounterKind,
+  disabled = false,
   npcs,
   npcTypeLoader,
   seedBossDefault,
@@ -38,7 +41,7 @@ export function useSeedBossHighlights({
   }, [npcs]);
 
   useEffect(() => {
-    if (encounterKind === 'lobby') return;
+    if (disabled || encounterKind === 'lobby') return;
     if (!npcTypeLoader) return;
     if (combatNpcTypeIdKey === '') return;
 
@@ -52,5 +55,5 @@ export function useSeedBossHighlights({
       }
       seedBossDefault(npcTypeId, name);
     }
-  }, [encounterKind, combatNpcTypeIdKey, npcTypeLoader, seedBossDefault]);
+  }, [encounterKind, disabled, combatNpcTypeIdKey, npcTypeLoader, seedBossDefault]);
 }

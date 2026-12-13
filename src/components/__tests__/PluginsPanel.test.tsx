@@ -226,6 +226,10 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onColosseumAdditionsToggle: noop,
   colosseumAdditions: PERSISTED_SETTINGS_DEFAULTS.colosseumAdditions,
   onColosseumAdditionsChange: noop,
+  leviathanAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.leviathanAdditionsEnabled,
+  onLeviathanAdditionsToggle: noop,
+  leviathanAdditions: PERSISTED_SETTINGS_DEFAULTS.leviathanAdditions,
+  onLeviathanAdditionsChange: noop,
   vardorvisAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled,
   onVardorvisAdditionsToggle: noop,
   vardorvisAdditions: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions,
@@ -874,6 +878,35 @@ describe('PluginsPanel Inferno and Colosseum Additions', () => {
       hidePillars: true,
       markPillarTiles: false,
     });
+  });
+});
+
+describe('PluginsPanel Leviathan Additions', () => {
+  it('shows only at the Leviathan, with its defaults, and reports one changed option', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <PluginsPanel {...baseProps} encounterKind="leviathan" onLeviathanAdditionsChange={onChange} />,
+    );
+    expect(outline(container).slice(0, 3)).toEqual(['# Leviathan', 'Leviathan Additions', '# General']);
+    const row = expandPluginRow(container, 'Leviathan Additions');
+    const tornado = within(row).getByRole('combobox', { name: 'Tornado' }) as HTMLSelectElement;
+    const pathfinder = within(row).getByRole('combobox', { name: 'Pathfinder area' }) as HTMLSelectElement;
+    const [tornadoColor, pathfinderColor] = row.querySelectorAll<HTMLInputElement>('input[type="color"]');
+
+    expect([tornado.value, pathfinder.value]).toEqual(['trueTile', 'trueTile']);
+    expect(Array.from(tornado.options, (option) => option.textContent)).toEqual(['Off', 'True tile', 'Tile']);
+    expect([tornadoColor.value, pathfinderColor.value]).toEqual(['#ffd400', '#b04dff']);
+
+    fireEvent.change(tornado, { target: { value: 'tile' } });
+    fireEvent.change(pathfinder, { target: { value: 'off' } });
+    fireEvent.change(pathfinderColor, { target: { value: '#00FF00' } });
+
+    const defaults = PERSISTED_SETTINGS_DEFAULTS.leviathanAdditions;
+    expect(onChange.mock.calls).toEqual([
+      [{ ...defaults, tornadoMarker: 'tile' }],
+      [{ ...defaults, pathfinderArea: 'off' }],
+      [{ ...defaults, pathfinderColor: '#00ff00' }],
+    ]);
   });
 });
 
@@ -1539,6 +1572,7 @@ describe('PluginsPanel groups', () => {
     for (const name of [
       'Colosseum Additions',
       'Inferno Additions',
+      'Leviathan Additions',
       'TzHaar HP Tracker',
       'Zuk Set Timer',
       'Vardorvis Additions',
@@ -1817,6 +1851,7 @@ describe('PluginsPanel settings-search anchors', () => {
       ).container,
     );
     collect(render(<PluginsPanel {...baseProps} encounterKind="sol_heredit" fixedLayout />).container);
+    collect(render(<PluginsPanel {...baseProps} encounterKind="leviathan" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="vardorvis" />).container);
     return anchors;
   }

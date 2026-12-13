@@ -528,6 +528,31 @@ class AutoAttackPauseProbeEncounter extends TrackingNpcEncounter {
   }
 }
 
+/** Four-tick attacks, with the player's attack delay reset by the attack started on `resetOnTick`, if any. */
+class AttackDelayResetProbeEncounter extends TrackingNpcEncounter {
+  constructor(
+    npc: NpcActor,
+    private readonly resetOnTick: number | null,
+    private readonly resetOnResolve = false,
+  ) {
+    super(npc);
+  }
+
+  getEngineRules() {
+    return {
+      modifyPlayerCombatParams: () => ({ attackSpeed: 4, attackRange: 1 }),
+    };
+  }
+
+  onPlayerAttackStarted(info: EncounterPlayerAttackStartedInfo, ctx: EncounterPlayerAttackContext): void {
+    if (info.tick === this.resetOnTick && !this.resetOnResolve) ctx.resetPlayerAttackDelay();
+  }
+
+  onPlayerAttackResolved(info: EncounterPlayerAttackInfo, ctx: EncounterPlayerAttackResolvedContext): void {
+    if (this.resetOnResolve && info.tick === this.resetOnTick) ctx.resetPlayerAttackDelay();
+  }
+}
+
 class SurvivingPostTickEncounter extends TrackingNpcEncounter {
   override processPostTick(): EnvironmentalDamage[] {
     return [{ baseDamage: 4, attackType: 'typeless', source: 'TookDamage' }];
@@ -768,7 +793,14 @@ describe('SimulationEngine', () => {
       expect(processAttackSpy).toHaveBeenCalledOnce();
       expect(encounter.resolvedPlayerAttacks).toEqual([
         {
-          contextKeys: ['despawnNpc', 'pausePlayerAutoAttack', 'spawnNpc', 'tickEvents', 'world'],
+          contextKeys: [
+            'despawnNpc',
+            'pausePlayerAutoAttack',
+            'resetPlayerAttackDelay',
+            'spawnNpc',
+            'tickEvents',
+            'world',
+          ],
           info: {
             tick: 1,
             sourceId: 'player',
@@ -783,6 +815,60 @@ describe('SimulationEngine', () => {
         },
       ]);
       expect(encounter.phaseOrder).toEqual(['attackResolved', 'processPostTick']);
+    });
+
+    it.each([
+      { resetOnTick: null, expected: [1, 5, 9], label: 'holds the weapon delay without a reset' },
+      // The reset lands after the attack's own delay is written, so it wins: the next attack is tick + 1, then the
+      // weapon's delay applies again.
+      { resetOnTick: 1, expected: [1, 2, 6], label: 'lets the player attack on the next tick after a reset' },
+    ])('$label', ({ resetOnTick, expected }) => {
+      const npc = createTrackingNpc([10, 10], 0);
+      npc.vitals = { hp: 1000, maxHp: 1000 };
+      const testEngine = new SimulationEngine({
+        encounter: new AttackDelayResetProbeEncounter(npc, resetOnTick),
+        startPos: [10, 11],
+      });
+      testEngine.setAttackTarget(npc.id);
+      const attackTicks: number[] = [];
+      for (let i = 0; i < 9; i++) {
+        testEngine.advanceTick([10, 11]);
+        for (const event of testEngine.getLastTickEvents()) {
+          if (isCoreEvent(event, 'attack_started') && event.sourceId === 'player') attackTicks.push(event.tick);
+        }
+      }
+      expect(attackTicks).toEqual(expected);
+    });
+
+    it('never delays an attack that is already due when the reset is called from the attack-resolved hook', () => {
+      // A hit resolving on tick 5 runs ahead of the autoattack band, on the very tick the attack (1, 5, 9) is due.
+      const npc = createTrackingNpc([10, 10], 0);
+      npc.vitals = { hp: 1000, maxHp: 1000 };
+      const testEngine = new SimulationEngine({
+        encounter: new AttackDelayResetProbeEncounter(npc, 5, true),
+        startPos: [10, 11],
+      });
+      testEngine.setAttackTarget(npc.id);
+      const attackTicks: number[] = [];
+      for (let i = 0; i < 9; i++) {
+        testEngine.advanceTick([10, 11]);
+        if (testEngine.currentTick === 1) {
+          enqueueEnginePendingHit(testEngine, {
+            sourceId: 'player',
+            targetId: npc.id,
+            style: 'range',
+            attackKind: 'range_arrow',
+            launchTick: 1,
+            impactTick: 5,
+            rolledDamage: 77,
+            accuracySucceeded: true,
+          });
+        }
+        for (const event of testEngine.getLastTickEvents()) {
+          if (isCoreEvent(event, 'attack_started') && event.sourceId === 'player') attackTicks.push(event.tick);
+        }
+      }
+      expect(attackTicks).toEqual([1, 5, 9]);
     });
 
     it('applies the due hit before the attack, so the pause it raises blocks that same tick', () => {
@@ -852,7 +938,14 @@ describe('SimulationEngine', () => {
       // Then: the miss still resolves once with unchanged post-damage HP before processPostTick.
       expect(encounter.resolvedPlayerAttacks).toEqual([
         {
-          contextKeys: ['despawnNpc', 'pausePlayerAutoAttack', 'spawnNpc', 'tickEvents', 'world'],
+          contextKeys: [
+            'despawnNpc',
+            'pausePlayerAutoAttack',
+            'resetPlayerAttackDelay',
+            'spawnNpc',
+            'tickEvents',
+            'world',
+          ],
           info: {
             tick: 1,
             sourceId: 'player',

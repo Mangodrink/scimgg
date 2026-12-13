@@ -421,8 +421,10 @@ const DRAGON_WARHAMMER_WEAPONS = weaponFamily(13576);
  * Brutal Swing likewise: observed in game (community encounter recordings), 18/18 of the recording
  * player's crimson kisten specials share no server sound, and each plays 14255's own frame sounds
  * (11874, 11875, 11997 at cycles 13, 22 and 31; pinned cache 2772). docs/research/crimson-kisten.md.
+ * The Webweaver bow's Swarm sends no server sound of its own either, observed in game (community encounter
+ * recordings), so it must not fall through to the bow's shot sound. docs/research/webweaver-bow.md#visuals-and-sounds.
  */
-const SILENT_SPEC_WEAPONS = weaponFamily(26219, 33631);
+const SILENT_SPEC_WEAPONS = weaponFamily(26219, 33631, 27655);
 const TRIDENT_WEAPONS = weaponFamily(11905, 11907, 22288, 12899, 22292);
 /**
  * The Sanguinesti staff's built-in cast, observed in game (community encounter recordings): 178 at

@@ -83,7 +83,11 @@ export interface EngineRunBootstrap {
 // (the amethyst-dart presets among them), which was ignored before. Version 24 plays back only.
 // Version 26: NPC registration starts natural HP regeneration, using the NPC's interval or the
 // shared default. Version 25 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 26;
+// Version 27: the charged Webweaver bow (27655) fires and has Swarm; an imported setup could already
+// carry it, which attacked as if unarmed before. Version 26 plays back only.
+// Version 28: a charged Dizana's quiver adds its Sunfire bonus to arrows and bolts fired from the
+// ammunition slot too, not only from the quiver's own slot. Version 27 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 28;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

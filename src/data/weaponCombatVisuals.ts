@@ -229,6 +229,25 @@ const VENATOR_BOW_VISUALS: WeaponCombatVisuals = {
   sourceName: 'Venator bow',
 };
 
+/**
+ * The Webweaver bow's own arrow, which no recording shows, so assumed: RuneLite gameval (commit
+ * 31bc6440) SpotanimID.WILD_CAVE_BOW_ARROW_TRAVEL02/_LAUNCH02, flown as every launched arrow here
+ * (the Twisted bow's dragon arrow). Why that pair: docs/research/webweaver-bow.md#visuals-and-sounds.
+ */
+const WEBWEAVER_BOW_VISUALS: WeaponCombatVisuals = {
+  attackAnimation: 426,
+  castSpotanim: 2283,
+  castSpotanimHeight: 96,
+  projectileId: 2282,
+  projectileStartHeight: 163,
+  projectileEndHeight: 146,
+  projectileSlope: 15,
+  projectileStartDelay: 41,
+  hitSpotanim: -1,
+  hitSpotanimHeight: 0,
+  sourceName: 'Webweaver bow',
+};
+
 /** Looked up by exact id first, then by the family base, so a cosmetic variant can differ. */
 const PACKET_CAPTURED_VISUALS: Record<number, WeaponCombatVisuals> = {
   11905: TRIDENT_OF_THE_SEAS_VISUALS,
@@ -259,6 +278,7 @@ const PACKET_CAPTURED_VISUALS: Record<number, WeaponCombatVisuals> = {
   // 31bc6440). Everything else is the plain bow's shot, which no public source distinguishes.
   30434: { ...VENATOR_BOW_VISUALS, projectileId: 3201, sourceName: 'Echo venator bow' },
   22516: dawnbringerVisuals(1543, 1544, 1545),
+  27655: WEBWEAVER_BOW_VISUALS,
 };
 
 // capture blowpipe-spec-bowfa-attacks-packet-data.txt:65-75.
@@ -379,6 +399,10 @@ const SPECIAL_ATTACK_VISUALS: Readonly<Record<number, WeaponCombatVisuals>> = {
     hitSpotanim: 2908,
     hitSpotanimHeight: 0,
   },
+  // Swarm fires no arrow and has no impact graphic, observed in game (community encounter
+  // recordings): its only graphic is the player's FX_WEBWEAVER01_LAUNCH_SPOTANIM (2354), from the
+  // registry. docs/research/webweaver-bow.md#visuals-and-sounds.
+  27655: { ...WEBWEAVER_BOW_VISUALS, attackAnimation: 9964, castSpotanim: -1, castSpotanimHeight: 0, projectileId: -1 },
 };
 
 function meleeMotionVisuals(attackAnimation: number, castSpotanim: number): WeaponCombatVisuals {

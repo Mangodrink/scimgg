@@ -1603,6 +1603,94 @@
   },
   {
     "ids": [
+      12214
+    ],
+    "name": "The Leviathan",
+    "version": "Awakened",
+    "size": 7,
+    "levels": {
+      "hitpoints": 2700,
+      "attack": 525,
+      "strength": 630,
+      "defence": 287,
+      "magic": 280,
+      "ranged": 280
+    },
+    "offensive": {
+      "attack": 200,
+      "strength": 22,
+      "magic": 160,
+      "magicDamage": 58,
+      "ranged": 300,
+      "rangedStrength": 26
+    },
+    "defensive": {
+      "stab": 260,
+      "slash": 190,
+      "crush": 230,
+      "magic": 280,
+      "ranged": 0,
+      "rangedLight": 50,
+      "rangedStandard": 50,
+      "rangedHeavy": 25,
+      "flatArmour": 0
+    },
+    "attributes": [],
+    "immunities": {
+      "burn": null,
+      "cannon": false,
+      "thrall": false,
+      "poison": 0,
+      "venom": 0,
+      "freeze": 0
+    }
+  },
+  {
+    "ids": [
+      12214
+    ],
+    "name": "The Leviathan",
+    "version": "Post-quest",
+    "size": 7,
+    "levels": {
+      "hitpoints": 900,
+      "attack": 300,
+      "strength": 360,
+      "defence": 250,
+      "magic": 160,
+      "ranged": 160
+    },
+    "offensive": {
+      "attack": 200,
+      "strength": 22,
+      "magic": 160,
+      "magicDamage": 58,
+      "ranged": 300,
+      "rangedStrength": 26
+    },
+    "defensive": {
+      "stab": 260,
+      "slash": 190,
+      "crush": 230,
+      "magic": 280,
+      "ranged": 0,
+      "rangedLight": 50,
+      "rangedStandard": 50,
+      "rangedHeavy": 25,
+      "flatArmour": 0
+    },
+    "attributes": [],
+    "immunities": {
+      "burn": null,
+      "cannon": false,
+      "thrall": false,
+      "poison": 0,
+      "venom": 0,
+      "freeze": 0
+    }
+  },
+  {
+    "ids": [
       12223,
       12426
     ],

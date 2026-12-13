@@ -93,6 +93,40 @@ describe('replay presentation', () => {
     });
   });
 
+  it.each([
+    [0, [10, 10]],
+    [300, [10.5, 9.5]],
+  ])('slides a stumble at playhead %s in the walk pose against its kept facing', (ms, position) => {
+    const base = new SimulationEngine({ encounter: new LobbyEncounter() }).getState();
+    const state: SimulationState = {
+      ...base,
+      currentTick: 50,
+      playerPreviousPosition: [11, 9],
+      playerPosition: [11, 9],
+      playerMovementPath: [],
+      playerForcedMove: { from: [10, 10], to: [11, 9], stumble: true },
+      playerFacingAngle: 512,
+    };
+    const frames = [
+      { state, events: [] },
+      { state: { ...state, currentTick: 51, playerForcedMove: undefined }, events: [] },
+    ];
+    const store = new ReplayFrameStore();
+    store.setHistory(frames);
+    store.set(ms, undefined);
+
+    const sample = getReplayPresentation(store.getSnapshot(), { ...frames[0], frameIndex: 0 });
+
+    expect(sample.playerVisual).toMatchObject({
+      position,
+      isVisuallyMoving: true,
+      simIsMoving: true,
+      isRunning: false,
+      facingAngle: 512,
+      locomotionState: 'turnLeft',
+    });
+  });
+
   it('holds motion at the end of a tick that ran late, so the render clock never runs back', () => {
     const { frames } = recording();
     const timed = [

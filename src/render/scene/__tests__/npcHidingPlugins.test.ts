@@ -5,8 +5,9 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import { LobbyEncounter } from '../../../encounters/lobby/LobbyEncounter';
 import { LOBBY_BOSS_NPCS } from '../../../encounters/lobby/metadata';
 import { INFERNO_WAVE_NPC_IDS } from '../../../npcs/inferno/constants';
+import { ZULRAH_RANGED_NPC_ID } from '../../../npcs/zulrah/constants';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions } from '../../../types/entityHider';
-import type { NpcHighlightEntry } from '../../../types/npcHighlight';
+import type { NpcHighlightEntry, SceneNpcHighlight } from '../../../types/npcHighlight';
 import { type NpcState, PrayerType, type SimulationState } from '../../../types/simulation';
 import {
   DEFAULT_TZHAAR_HP_TRACKER_OPTIONS,
@@ -68,7 +69,7 @@ function buildFrame(
   npcs: NpcState[],
   plugins: HidingPluginOptions,
   events: GameEvent[] = [],
-  npcHighlights: NpcHighlightEntry[] = [],
+  npcHighlights: SceneNpcHighlight[] = [],
 ): RenderQueue {
   const context: RenderContext = {
     simulationState: { ...baseState, currentTick: 5, npcs, activePrayer: PrayerType.ProtectMagic },
@@ -215,6 +216,34 @@ describe('SceneCompositor NPC hiding plugins', () => {
     expect(isHidden?.('healer', INFERNO_WAVE_NPC_IDS.jad_healer, true)).toBe(false);
     // A corpse outliving its snapshot entry is judged as dead by type.
     expect(isHidden?.('gone', MAGER, true)).toBe(true);
+  });
+
+  it("keeps the player's tag on a hidden NPC, as on submerged Zulrah, and drops an outline declared not to draw then", () => {
+    const compositor = scene as unknown as {
+      createOutlineMesh3D: (x1: number, y1: number, x2: number, y2: number, packedHsl: number) => unknown;
+      hexToPackedHsl: (hex: string) => number;
+    };
+    const outline = vi.spyOn(compositor, 'createOutlineMesh3D');
+    const outlined = (color: string) => {
+      const packed = compositor.hexToPackedHsl(color);
+      return outline.mock.calls.filter(([, , , , hsl]) => hsl === packed).map(([x, y]) => [x, y]);
+    };
+    const zulrah = npc('zulrah', { npcTypeId: ZULRAH_RANGED_NPC_ID, archetypeId: 'zulrah', size: 5, hidden: true });
+    const tag: NpcHighlightEntry = {
+      npcName: 'Zulrah',
+      npcTypeId: ZULRAH_RANGED_NPC_ID,
+      mode: 'trueTile',
+      color: '#00ffff',
+    };
+    const declared: SceneNpcHighlight = { ...tag, mode: 'swTile', color: '#ffd400', drawWhileHidden: false };
+
+    buildFrame(scene, baseState, [zulrah], {}, [], [tag, declared]);
+    expect(outlined('#00ffff')).toEqual([[10, 10]]);
+    expect(outlined('#ffd400')).toEqual([]);
+
+    outline.mockClear();
+    buildFrame(scene, baseState, [{ ...zulrah, hidden: undefined }], {}, [], [tag, declared]);
+    expect(outlined('#ffd400')).toEqual([[10, 10]]);
   });
 });
 

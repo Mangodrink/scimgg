@@ -44,7 +44,7 @@ Retrieved from the OSRS Wiki's public Bucket API by
 added (its other rows came out unchanged; `equipment.json` and `itemAliases.json` were not
 re-synced).
 
-The Duke Sucellus entries in `monsters.json` were retrieved on 2026-11-25.
+The Duke Sucellus entries in `monsters.json` were retrieved on 2026-11-25. The Leviathan entries were retrieved on 2026-11-30 (the other rows came out unchanged).
 
 The Vardorvis entries in `monsters.json` were retrieved on 2026-11-28.
 

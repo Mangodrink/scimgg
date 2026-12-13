@@ -52,10 +52,12 @@ Licensed under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3
   [below](#spellsjson). [`docs/legal/data-provenance.md`](./docs/legal/data-provenance.md) records
   each file's fields and the changes made to them.
 - **`src/data/playerPresets.ts`**: the loadouts that follow the Wiki's Inferno, Fortis Colosseum,
-  Yama, Duke Sucellus, Zulrah, Great Olm and General Graardor strategy guides, each citing its page. The Zulrah sets keep the
-  Wiki's Inventory Setups slot for slot, with the substitutions listed beside them. The file's other
-  Inferno presets copy community players' published setups, each cited by screenshot and date, and
-  are not Wiki-derived.
+  Yama, Duke Sucellus, Vardorvis, The Leviathan, Zulrah, Great Olm and General Graardor strategy
+  guides, each citing its page. The Zulrah sets keep the Wiki's Inventory Setups slot for slot, with
+  the substitutions listed beside them. The file's other presets are not Wiki-derived: the Inferno
+  replicas copy community players' published setups, each cited by screenshot and date, and the
+  Colosseum's `Max (Shadow)` and the Leviathan's `Max (Twisted bow / Ascension crossbows)` copy
+  RuneLite Inventory Setups exports, from the maintainers and a contributor, with no public source.
 - **`src/encounters/zulrah/rotation.ts`**: Zulrah's four rotation tables (form, spot, attack count
   and special order per phase), transcribed from the Wiki's Zulrah/Strategies page. Values that
   were later corrected from gameplay captures are marked as such beside them.
@@ -149,8 +151,8 @@ RuneLite's `SpotanimID.java`.
 Both tile packs were checked tile for tile against the upstream file at the pinned revision, and
 each license was read at that revision. The remaining packs in `tilePackPresets.ts` are the two
 Wiki packs [above](#osrs-wiki-derived-data), a tutorial lane of this project's own, community
-packs credited beside each pack to the video and paste they were published in, and the Duke pack, a
-user-supplied RuneLite export with no public source.
+packs credited beside each pack to the video and paste they were published in, and the Duke and
+Leviathan packs, user-supplied RuneLite exports with no public source.
 
 ## Committed binaries
 

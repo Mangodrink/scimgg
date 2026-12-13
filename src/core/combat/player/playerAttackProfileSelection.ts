@@ -84,6 +84,8 @@ const ABYSSAL_DAGGER_ACCURACY: FormulaRatio = { numerator: 5, denominator: 4 };
 const ABYSSAL_DAGGER_MAX_HIT: FormulaRatio = { numerator: 17, denominator: 20 };
 const THREE_HALVES: FormulaRatio = { numerator: 3, denominator: 2 };
 const DOUBLE: FormulaRatio = { numerator: 2, denominator: 1 };
+/** Each Swarm hit deals "up to 40%, rounded up, of the player's max hit" (/w/Webweaver_bow § Special attack, rev 15309891). */
+const SWARM_MAXIMUM_FRACTION: FormulaRatio = { numerator: 2, denominator: 5 };
 const BGS_MAX_HIT: FormulaRatio = { numerator: 121, denominator: 100 };
 const AGS_MAX_HIT: FormulaRatio = { numerator: 11, denominator: 8 };
 const EYE_OF_AYAK_MAX_HIT: FormulaRatio = { numerator: 13, denominator: 10 };
@@ -392,6 +394,11 @@ export type PlayerAttackProfileSelectionInput = {
   readonly obligatorRangeTiles?: number | undefined;
   /** This target's shares of a Scythe swing after secondary targets have been selected. */
   readonly scytheMaximumFractions?: ScytheMaximumFractions | undefined;
+  /**
+   * Whether the encounter imposes its own damage roll on this attack (`EncounterEngineRules.playerDamageRoll`), which
+   * replaces Swarm's 40% cap. Unknown is false.
+   */
+  readonly encounterDamageRoll?: boolean | undefined;
 };
 
 export function selectPlayerAttackProfile(selection: PlayerAttackProfileSelectionInput): PlayerAttackProfile | null {
@@ -588,6 +595,8 @@ function selectSpecialAttackProfile(input: PlayerAttackProfileSelectionInput): P
       return tonalzticsProfile(input);
     case 'backstab':
       return backstabProfile(input.targetLastDamagedByPlayer === true);
+    case 'swarm':
+      return swarmProfile(input);
     case 'sweep':
       return sweepProfile(input.targetSize);
     case 'pulsate':
@@ -829,6 +838,37 @@ function sanguinestiLeech(input: PlayerAttackProfileSelectionInput): Pick<HitRol
     input.resources?.kind !== 'spell'
     ? { accurateHitBonus: { chance: SANGUINESTI_PROC_CHANCE, damage: SANGUINESTI_PROC_DAMAGE } }
     : {};
+}
+
+/**
+ * Swarm: "hits an enemy four times in succession with doubled accuracy" (/w/Webweaver_bow § Special
+ * attack, rev 15309891), each roll separate ("It doubles the value used for the accuracy roll on all
+ * four. Yes, they're rolled separately", Mod Ash, 8 April 2023, cited there), "each dealing up to
+ * 40%, rounded up, of the player's max hit" (the same page; no recorded Swarm tests it). An
+ * encounter's own damage roll (`EncounterEngineRules.playerDamageRoll`) replaces that cap: each hit
+ * then rolls to the ordinary max hit by the encounter's roll. Observed in game, every recorded Swarm
+ * was cast inside the Awakened Leviathan's pathfinder area, whose roll it is, and 23 of their first
+ * 28 hits were above the 40% (`LEVIATHAN_AREA_RANGED_HITS`). The first hit lands at the special's own
+ * hit delay (`hitDelayTicks`, registry.ts) and the other three a tick later. docs/research/webweaver-bow.md.
+ */
+function swarmProfile(input: PlayerAttackProfileSelectionInput): PlayerAttackProfile {
+  const stages = ordinaryModifierStages(toOrdinaryModifierInput(input));
+  const hit = (impactDelayOffsetTicks: number): HitRollProfile => ({
+    ...(impactDelayOffsetTicks === 0 ? {} : { impactDelayOffsetTicks }),
+    accuracy: { kind: 'standard', attackRollStages: [...stages.attackRollStages, DOUBLE] },
+    damage: input.encounterDamageRoll
+      ? { kind: 'uniformToMaxHit' }
+      : {
+          kind: 'uniformMaxHitFractionBounds',
+          minimum: { ratio: NONE, rounding: 'floor' },
+          maximum: { ratio: SWARM_MAXIMUM_FRACTION, rounding: 'ceiling' },
+        },
+  });
+  return {
+    kind: 'independentHits',
+    maxHit: toMaxHitProfile(stages.maxHitStages),
+    hits: [hit(0), hit(1), hit(1), hit(1)],
+  };
 }
 
 /**

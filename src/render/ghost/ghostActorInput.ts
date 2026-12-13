@@ -76,7 +76,7 @@ export interface GhostFrame {
 
 /** One animation the tick starts: the cue the replay plays for the player, with its candidate sequences. */
 export interface GhostAnimationCue {
-  readonly kind: 'attack' | 'consume' | 'block' | 'forced_move';
+  readonly kind: 'attack' | 'consume' | 'block' | 'forced_move' | 'stumble';
   /** Candidate sequence ids, most specific first; the first frame-based one in the cache plays. */
   readonly sequenceIds: readonly number[];
 }

@@ -32,6 +32,11 @@ export interface EncounterNpcTypeRenderConfig {
   /** See {@link import('../npc/animationTypes').NpcAnimationSet.idlePlayMode}. */
   idlePlayMode?: AnimPlayMode;
   attackClips?: Record<string, number>;
+  /**
+   * `attackClips` keys that take the sequence slot whatever is playing, skipping the forced-priority check: a clip the
+   * game sets by clearing the NPC's animation first (e.g. a stun's pose), which nothing playing can refuse.
+   */
+  interruptClips?: readonly string[];
   deathSeqId?: number;
   /**
    * One-shot clip every instance plays from its snapshot `spawnTick`, then returns to its
@@ -136,6 +141,22 @@ export interface EncounterRenderConfig {
    * according to the cache planes that belong in the scene.
    */
   locRender?: LocRenderOptions;
+  /**
+   * Cache LOCs that are the floor actors stand on, for an arena whose visible floor is scenery raised
+   * above the terrain (`topHeight` units above the LOC's tile). Actors, projectiles and graphics on a
+   * tile holding one stand on its top instead of the terrain or bridge surface under it. `onTile` limits an entry to
+   * the tiles it accepts (scene tile coordinates).
+   */
+  floorLocs?: readonly {
+    readonly locId: number;
+    readonly topHeight: number;
+    readonly onTile?: (x: number, y: number) => boolean;
+  }[];
+  /**
+   * Stand graphics aimed at a tile on the scene's surface, as projectiles are (a bridge's upper floor where there is
+   * one), rather than on the terrain. For an arena whose floor is partly bridge tiles.
+   */
+  groundGraphicsOnSurface?: boolean;
   createSceneObjectController?: EncounterSceneObjectControllerFactory;
 }
 

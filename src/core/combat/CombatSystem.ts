@@ -213,6 +213,18 @@ export interface TargetHitParams {
   readonly attackKind: AttackKind;
   readonly damage: number;
   readonly accurate: boolean;
+  /**
+   * The tick the hit's attack launched: every splat of one launch shares it (the Twinflame staff's two
+   * spells), so an encounter can match a hit to its launch; an undelayed hit's is the tick it lands.
+   */
+  readonly launchTick: number;
+}
+
+/** A queued NPC hit on the player at its prayer check, as `EncounterEngineRules.npcHitProtectionOverride` sees it. */
+export interface NpcHitPrayerCheck {
+  readonly attackerId: ActorId;
+  readonly style: DamageType;
+  readonly launchTick: number;
 }
 
 export type TargetHitResolution =
@@ -228,6 +240,8 @@ export interface CombatBridge {
   specDamageMultiplier?: number;
   /** The encounter's `EncounterEngineRules.resolveTargetHitDamage`, bound to its context. */
   resolveTargetHitDamage?(hit: TargetHitParams): TargetHitResolution;
+  /** The encounter's `EncounterEngineRules.npcHitProtectionOverride`, bound to its context. */
+  npcHitProtectionOverride?(hit: NpcHitPrayerCheck): PrayerReduction | null;
   getAttackSpeed?(attacker: ActorBase): number;
   resolveAttack?(world: WorldState, attacker: ActorBase, target: ActorBase): Partial<AttackResolution>;
   onDamageApplied?(info: DamageAppliedInfo): void;
@@ -343,6 +357,20 @@ export class CombatSystem {
     if (current === undefined || reduction <= 0) return;
     const earliestActionableTick = currentTick + 1;
     this.nextAttackTickByActor.set(actorId, Math.min(current, Math.max(earliestActionableTick, current - reduction)));
+  }
+
+  /**
+   * Brings the actor's next-attack tick forward to `tick`: the encounter-driven reset of the player's attack delay.
+   * It never delays: an attack already due or overdue (a next-attack tick at or before `tick`) is left where it is,
+   * and an actor with no cooldown yet gets `tick`. When the tick does move, the Yama speedup bookkeeping is cleared,
+   * since the cooldown it described is gone; when it does not, that bookkeeping is untouched.
+   */
+  resetNextAttackTick(actorId: ActorId, tick: number): void {
+    const current = this.nextAttackTickByActor.get(actorId);
+    if (current !== undefined && current <= tick) return;
+    this.nextAttackTickByActor.set(actorId, tick);
+    this.scheduledAttackCycleByActor.delete(actorId);
+    this.appliedAttackSpeedupByActor.delete(actorId);
   }
 
   /**
@@ -791,6 +819,14 @@ export class CombatSystem {
       // attack's `DelayedAction` at the bottom of it (`World.tickRegion`).
       if (this.prayerCheckTick(pendingHit) === world.tick) {
         pendingHit.judgedProtectionPrayer = this.getActivePrayer(target);
+        if (this.isNpcActor(runtime.source) && this.isPlayerActor(target) && bridge.npcHitProtectionOverride) {
+          const override = bridge.npcHitProtectionOverride({
+            attackerId: pendingHit.sourceId,
+            style: pendingHit.style,
+            launchTick: pendingHit.launchTick,
+          });
+          if (override) pendingHit.protectionOverride = override;
+        }
       }
 
       if (pendingHit.impactTick > world.tick) {
@@ -814,7 +850,7 @@ export class CombatSystem {
           impactDelayTicks: Math.max(0, pendingHit.impactTick - pendingHit.launchTick),
           damageBonusPercent: pendingHit.damageBonusPercent,
           applyPoison: pendingHit.applyPoison,
-          prayerReduction: runtime.prayerReduction,
+          prayerReduction: pendingHit.protectionOverride ?? runtime.prayerReduction,
           usingSpecialAttack: pendingHit.usingSpecialAttack,
           onKillEffect: pendingHit.onKillEffect,
           postHitEffects: pendingHit.postHitEffects,
@@ -833,6 +869,7 @@ export class CombatSystem {
         pendingHit.damageCapAtCalculation,
         'standard',
         runtime.sourceLife,
+        pendingHit.launchTick,
       );
       if (npc === null) continue;
       if (killedThisPass) servicedAfterKill = true;
@@ -1137,6 +1174,8 @@ export class CombatSystem {
      * later life of the same actor.
      */
     sourceLife: number = lifeGenerationOf(source),
+    /** The tick the hit launched: a queued hit's own, else this tick (an undelayed hit). */
+    launchTick: number = world.tick,
   ): void {
     if (!target.alive) {
       this.applyZeroImpact(world, source, target, attack, bridge);
@@ -1174,6 +1213,7 @@ export class CombatSystem {
         attackKind: attack.attackKind,
         damage: baseDamage,
         accurate: attack.accuracySucceeded,
+        launchTick,
       });
       if (targetHit.kind === 'heal') {
         this.applyHealingImpact(world, source, target, attack, bridge, targetHit.amount);

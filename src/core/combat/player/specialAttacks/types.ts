@@ -126,6 +126,7 @@ export type SpecialAttackProfileKey =
   | 'evoke'
   | 'division'
   | 'backstab'
+  | 'swarm'
   | 'sweep'
   | 'pulsate';
 

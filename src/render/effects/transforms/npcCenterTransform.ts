@@ -1,4 +1,4 @@
-import { getLocCenterHeight } from '../../shared/renderUtils';
+import { npcGroundZ } from '../../shared/renderUtils';
 import type { SpotAnimTransform, TransformSource } from '../spotAnimTypes';
 
 export interface NpcCenterTransformState {
@@ -26,8 +26,7 @@ export function createNpcCenterTransformSource(options: NpcCenterTransformOption
       const position: [number, number, number] = [
         state.swX + state.size / 2,
         state.swY + state.size / 2,
-        (state.z ?? getLocCenterHeight(terrainHeights, state.swX, state.swY, state.size, state.size)) +
-          (options.zOffset ?? 0),
+        (state.z ?? npcGroundZ(terrainHeights, state.swX, state.swY, state.size)) + (options.zOffset ?? 0),
       ];
 
       if (state.yaw2048 === undefined) {

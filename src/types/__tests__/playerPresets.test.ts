@@ -98,7 +98,7 @@ describe('shipped preset equipment coverage', () => {
     });
   });
 
-  it('resolves every initially equipped slot in all 45 real encounter presets', () => {
+  it('resolves every initially equipped slot in all 47 real encounter presets', () => {
     const unresolved: string[] = [];
     let realPresetCount = 0;
 
@@ -114,7 +114,7 @@ describe('shipped preset equipment coverage', () => {
       }
     }
 
-    expect(realPresetCount).toBe(45);
+    expect(realPresetCount).toBe(47);
     expect(unresolved).toEqual([]);
   });
 

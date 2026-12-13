@@ -5,7 +5,7 @@ import type { GameEvent } from '../../../core/events/types';
 import type { WeaponCombatVisuals } from '../../../data/weaponCombatVisuals.generated';
 import type { SpotAnimModelLoader } from '../../../rs/model/SpotAnimModelLoader';
 import type { ReplayActorSampler } from '../../core/replayActorHistory';
-import { getLocCenterHeight, getTerrainHeightInterpolated } from '../../shared/renderUtils';
+import { getTerrainHeightInterpolated, npcGroundZ } from '../../shared/renderUtils';
 import { ProjectileFlight } from '../ProjectileFlight';
 import type { PlayerTravelDescriptor } from '../playerEffectDescriptors';
 import { type ActorVisualPositionResolver, ProjectileAim } from '../projectileAim';
@@ -342,7 +342,7 @@ export class ProjectileController {
                 position: [
                   target.sw[0] + target.size / 2,
                   target.sw[1] + target.size / 2,
-                  getLocCenterHeight(this.terrainHeights, target.sw[0], target.sw[1], target.size, target.size) +
+                  npcGroundZ(this.terrainHeights, target.sw[0], target.sw[1], target.size) +
                     (impact.useNpcCenterHeight ? target.height : 0) +
                     impact.heightOffset,
                 ],

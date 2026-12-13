@@ -4,6 +4,7 @@ import {
   getLocCenterHeight,
   getTerrainHeight,
   getTerrainHeightInterpolated,
+  npcGroundZ,
 } from '../renderUtils';
 
 /** One map square's 65x65 corner heights: `value` on every tile corner, 0 on the shared far edge as the map data leaves it. */
@@ -76,6 +77,30 @@ describe('composeTerrainHeights', () => {
         { tileOffsetX: 0, tileOffsetY: -64, heights: square(-50) },
       ]),
     ).toThrow('south or west');
+  });
+});
+
+describe('npcGroundZ', () => {
+  // Ground that falls with the square of x (heights grow downward), so a footprint's centre and corners disagree.
+  const heights = Array.from({ length: 16 }, (_, x) => new Int32Array(16).fill(16 * x * x));
+
+  it("stands a multi-tile NPC on the ground under its centre, not its footprint's corner average", () => {
+    // Centre x 11.5, between 1936 and 2304: 2120. Corners x 10 and 13 (1600 and 2704) average 2152.
+    expect(npcGroundZ(heights, 10, 4, 3)).toBe(-2120 / 128);
+    expect(getLocCenterHeight(heights, 10, 4, 3, 3)).toBe(-2152 / 128);
+  });
+
+  it('stands a one-tile NPC on a tile where the corner average does', () => {
+    for (let x = 0; x < 15; x++)
+      expect(npcGroundZ(heights, x, 3, 1), `x ${x}`).toBe(getLocCenterHeight(heights, x, 3, 1, 1));
+  });
+
+  it('follows the ground smoothly between tiles, as the model does mid-step', () => {
+    expect(npcGroundZ(heights, 10.25, 4, 1)).toBe(-getTerrainHeightInterpolated(heights, 10.75, 4.5) / 128);
+  });
+
+  it('is 0 without terrain', () => {
+    expect(npcGroundZ(null, 10, 4, 5)).toBe(-0);
   });
 });
 

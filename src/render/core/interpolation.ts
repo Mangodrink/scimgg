@@ -52,9 +52,34 @@ interface ForcedGlide {
   toY: number;
   elapsedMs: number;
   durationMs: number;
+  /** Slides in the walk pose (`PlayerForcedMove.stumble`). */
+  stumble: boolean;
 }
 
 export type PlayerLocomotionState = 'walk' | 'turnRight' | 'turnLeft' | 'walkBack';
+
+/** The directional walk pose for moving towards `moveAngle` while facing `facingAngle`. */
+function locomotionFor(moveAngle: number, facingAngle: number): PlayerLocomotionState {
+  const angleDiff = (moveAngle - facingAngle) & ANGLE_MASK;
+  const signedDiff = angleDiff > ANGLE_HALF ? angleDiff - ANGLE_FULL : angleDiff;
+  if (signedDiff >= -256 && signedDiff <= 256) return 'walk';
+  if (signedDiff > 256 && signedDiff < 768) return 'turnRight';
+  if (signedDiff < -256 && signedDiff >= -768) return 'turnLeft';
+  return 'walkBack';
+}
+
+/**
+ * The walk pose of a stumble (`PlayerForcedMove.stumble`) from `from` to `to`: the actor keeps its facing and slides, so the pose is
+ * the direction of the slide against that facing. Recorded (R3 ticks 184 and 205, 2026-12-01 ticks 113 and 486): a
+ * push away from the boss plays the walk-backwards pose (823) throughout the slide.
+ */
+export function forcedMoveLocomotion(
+  from: Readonly<Coordinate>,
+  to: Readonly<Coordinate>,
+  facingAngle: number,
+): PlayerLocomotionState {
+  return locomotionFor(calculateAngleFromDelta(to[0] - from[0], to[1] - from[1], facingAngle), facingAngle);
+}
 
 export interface PlayerVisualState {
   position: [number, number];
@@ -204,8 +229,9 @@ export class PlayerVisualTracker {
    * animation time (a tick at 1x speed, less whatever part of it is already drawn). Any route still
    * queued is finished first (it ends on the move's start), then the actor slides straight there on
    * the standing pose: not walking, facing left alone, and never held back by a primary animation.
+   * A `stumble` is the same slide in the walk pose for its direction.
    */
-  startForcedMove([tileX, tileY]: Readonly<Coordinate>, durationMs: number): void {
+  startForcedMove([tileX, tileY]: Readonly<Coordinate>, durationMs: number, stumble = false): void {
     const end = this.pathLength > 0 ? this.pathQueue[this.pathQueue.length - 1] : null;
     if (end) this.placeAt(end.x * TILE_UNITS, end.y * TILE_UNITS);
     this.pathQueue = [];
@@ -219,6 +245,7 @@ export class PlayerVisualTracker {
       toY: tileY * TILE_UNITS,
       elapsedMs: 0,
       durationMs,
+      stumble,
     };
     if (!(durationMs > 0)) this.finishForcedGlide();
   }
@@ -228,11 +255,16 @@ export class PlayerVisualTracker {
    * `remainingMs` of it still to run onto `to`. A replay step can span time from before the move
    * began, which a glide timed from its first frame would spend on the move.
    */
-  syncForcedMove([x, y]: readonly [number, number], to: Readonly<Coordinate>, remainingMs: number): void {
+  syncForcedMove(
+    [x, y]: readonly [number, number],
+    to: Readonly<Coordinate>,
+    remainingMs: number,
+    stumble = false,
+  ): void {
     this.pathQueue = [];
     this.pathHead = 0;
     this.placeAt(x * TILE_UNITS, y * TILE_UNITS);
-    this.startForcedMove(to, remainingMs);
+    this.startForcedMove(to, remainingMs, stumble);
   }
 
   private advanceForcedGlide(deltaMs: number): void {
@@ -504,10 +536,11 @@ export class PlayerVisualTracker {
 
   private buildState(): PlayerVisualState {
     const turnTarget = this.currentTurnTarget();
+    const stumbling = this.forcedGlide?.stumble === true;
     return {
       position: [this.worldXFloat / TILE_UNITS, this.worldYFloat / TILE_UNITS],
-      isVisuallyMoving: this._isMoving,
-      simIsMoving: this.pathLength > 0,
+      isVisuallyMoving: this._isMoving || stumbling,
+      simIsMoving: this.pathLength > 0 || stumbling,
       locomotionState: this.computeLocomotionState(),
       isRunning: this._isRunning,
       facingAngle: this._renderAngle,
@@ -521,23 +554,13 @@ export class PlayerVisualTracker {
   }
 
   private computeLocomotionState(): PlayerLocomotionState | null {
+    const glide = this.forcedGlide;
+    if (glide?.stumble)
+      return forcedMoveLocomotion([glide.fromX, glide.fromY], [glide.toX, glide.toY], this._renderAngle);
     if (this.pathLength === 0) {
       return null;
     }
-
-    const angleDiff = (this.currentTurnTarget() - this._renderAngle) & ANGLE_MASK;
-    const signedDiff = angleDiff > ANGLE_HALF ? angleDiff - ANGLE_FULL : angleDiff;
-
-    if (signedDiff >= -256 && signedDiff <= 256) {
-      return 'walk';
-    }
-    if (signedDiff > 256 && signedDiff < 768) {
-      return 'turnRight';
-    }
-    if (signedDiff < -256 && signedDiff >= -768) {
-      return 'turnLeft';
-    }
-    return 'walkBack';
+    return locomotionFor(this.currentTurnTarget(), this._renderAngle);
   }
 }
 
@@ -646,7 +669,7 @@ export class NpcVisualTracker {
  * The player's pose `tickProgress` (0..1) through the tick a snapshot closes: walked along
  * `movementPath`, or, for a forced move (`SimulationState.playerForcedMove`), glided straight from
  * its `from` to its `to` over the tick (`exactmove` delay 0 to 30 cycles) on the standing pose,
- * keeping `fallbackAngle`.
+ * keeping `fallbackAngle`. A stumble moves visibly, in the pose `locomotionState` names.
  */
 export function calculateVisualPlayerPosition(
   previousPos: Readonly<Coordinate> | undefined,
@@ -655,14 +678,21 @@ export function calculateVisualPlayerPosition(
   tickProgress: number,
   fallbackAngle = 0,
   forcedMove?: PlayerForcedMove,
-): { position: [number, number]; isVisuallyMoving: boolean; facingAngle: number } {
+): {
+  position: [number, number];
+  isVisuallyMoving: boolean;
+  facingAngle: number;
+  locomotionState?: PlayerLocomotionState;
+} {
   if (forcedMove) {
     const progress = Math.max(0, Math.min(tickProgress, 1));
     const { from, to } = forcedMove;
+    const stumbling = forcedMove.stumble === true && progress < 1;
     return {
       position: [from[0] + (to[0] - from[0]) * progress, from[1] + (to[1] - from[1]) * progress],
-      isVisuallyMoving: false,
+      isVisuallyMoving: stumbling,
       facingAngle: fallbackAngle,
+      ...(stumbling ? { locomotionState: forcedMoveLocomotion(from, to, fallbackAngle) } : {}),
     };
   }
   if (!previousPos || !movementPath || movementPath.length === 0) {

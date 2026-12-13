@@ -225,6 +225,22 @@ export const TRIPLE_CRYSTAL_BANDS = {
   ],
 } as const;
 
+/**
+ * The floor indices (numbered as {@link TRIPLE_CRYSTAL_BANDS}) the head aims Acid Spray, Crystal Bomb
+ * and Life Siphon at, by the mouth's row: the rows it faces plus the next row's first tile. With `N`
+ * targets and stride `s = ceil((hi - lo) / N)`, target `k` (in ascending order) lies in
+ * `[lo + k * s, min(lo + (k + 1) * s - 1, hi)]`, the triples' rule over their whole floor (`[0, 170]`,
+ * 3 targets, `s = 57`). Every scale-1 cast fits: in live kills 197/197 sprays (1,637 spits), 183/183
+ * bomb casts and 41/41 Life Siphons (82 pools); in RSProx `sub-843`, `sub-3282` and `sub-3285` 6/6
+ * sprays, 4/4 bomb casts and 2/2 Life Siphons. On the extra rows (45, 50, 52) only `x = 28` is ever hit
+ * (23 live spits).
+ */
+export const FACED_FLOOR_INDEX_RANGES: Readonly<Record<42 | 44 | 46, readonly [lo: number, hi: number]>> = {
+  42: [0, 100],
+  44: [40, 150],
+  46: [90, 170],
+};
+
 export interface CapturedCrystalWave {
   /** Ticks after `LkQFdwRQ@4011`. */
   readonly offset: number;

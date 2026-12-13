@@ -72,10 +72,11 @@ scaled group raids do not give base-scale (solo) values. Timing, cadence, and me
 
 4. **Head attack roll, Prayer Sphere frequency & cooldown (implemented: `1/3` / `1/2` special roll + `1/12` Sphere fallback on `20t` CD)**:
    - *Implemented*: Every head attack first rolls `1/3` (P1/P2) or `1/2` (P3/Head) for the special
-     pool (elemental phase-specific attacks gated by a shared `20t` cooldown and a 3-attack phase-start
-     lockout, plus Head Phase `Life Siphon` on its independent `80t` cooldown / `76t` lockout). On a
-     failed roll or while no special is eligible, the standard-attack branch rolls **`1/12`** for a
-     Prayer Sphere when its own `20t` cooldown is off.
+     pool (elemental phase-specific attacks gated by a shared 3-attack cooldown and a 3-attack
+     phase-start lockout, cooldowns counted in head attacks). On a failed roll or while no elemental
+     attack is eligible, Head Phase `Life Siphon` fires with `1/10` when off its own 10-attack cooldown,
+     starting the shared cooldown (item 30); otherwise the standard-attack branch rolls
+     **`1/12`** for a Prayer Sphere when its own `20t` cooldown is off.
    - *Evidence*:
      - **Base special roll**: Mod Ash ([`1434921194860519431`](https://twitter.com/JagexAsh/status/1434921194860519431),
        [`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) confirmed `1/3`
@@ -531,12 +532,9 @@ small recurring gains, separate from the pre-final head damage restoration in it
     graphic, sequence, projectile, LOC change and chat line in the 33 Olm recording views (22 full
     group views, one partial solo P1 view; counts are per view, not per raid) against full simulated
     runs left these gaps:
-    - **Elemental phase attacks (follow-up PRs)**: the largest gap. Recorded head projectiles:
-      acid `1354` (204 cast ticks, 10 of them solo), flame wall `1347` with the delayed `1348`
-      (82 casts of two projectiles each), burn `1349` (77 casts), crystal bomb `1357` (107 casts,
-      171 projectiles) and the separate targeted-crystal stream `1352` → `1353` with launch sound
-      `324`. The simulator has none of them: an eligible elemental slot uses the shared cooldown
-      and fires a standard auto instead (`GreatOlmEncounter.ts`, head attack selection).
+    - **Elemental phase attacks (follow-up PRs)**: Acid (`1354`, Acid Drip/Spray) is implemented;
+      Flame (Flame Wall `1347`/`1348`, Deep Burn `1349`) and Crystal (Crystal Bomb `1357`,
+      Targeted Falling Crystals `1352` → `1353` with launch sound `324`) remain for follow-up PRs.
     - **Armour-dependent block sounds (shared, pending a decision)**: 298 of 355 isolated
       zero-damage head autos played an equipment-specific block sound, not `511`
       (`LkQFdwRQ@3433`: `2843`; `NnQw7JNV@3937`: `2767`). With no shield, an Oathplate chest gave
@@ -552,3 +550,49 @@ small recurring gains, separate from the pre-final head damage restoration in it
       (`terminalDialog.ts`) prefers death and shows the death screen.
     - **P1 rise**: practice starts already risen and skips the Mystical Barrier entry and rise
       (item 7).
+
+30. **Acid phase (partly provisional)**: the timings, lifetimes, damage, sounds and tile rules in
+    [the facts](./great-olm-facts-spec.md) are settled by RSProx and live kills; these parts are not:
+    - **Acid Spray's count, and the tile pick inside a stratum**: the stratified pick over the faced
+      floor indices ([facts](./great-olm-facts-spec.md)) fits every scale-1 spray, bomb and Life Siphon
+      cast, but whether the pick is uniform inside each stratum is assumed: with 9-spit south sprays the
+      range's last index (100) never comes in 20 casts where about 4 would be expected, while other
+      counts do reach it. The 13–15 spit sprays of `sub-820` run past the range, so the rule is not
+      capped at `hi` for large counts. The count is 7–10 in the 16 scale-1 solo casts (the simulator's
+      weights), up to 12 in group raids at hidden scales 2–15 and up to 15 (mostly 13) in `sub-820` at
+      hidden scale 53. It probably grows with the hidden scale, but how is not known, and the scale-1
+      sample is small.
+    - **The drip's last tick**: RSProx splits. `sub-3285@16906` and `sub-3282@7488` pool the
+      player's tiles on cast + 24, but in `sub-3285@16802` a run on cast + 23 is not pooled on
+      cast + 24, so that drip ends by cast + 23. Nothing captured shows what decides it; the
+      simulator keeps cast + 24 as policy.
+    - **Pool lifetimes**: drip pools stand 15 ticks and spray pools 14 in every capture; whether that
+      is one server lifetime seen through different packet timing is not known.
+    - **Repeats within a phase**: Mod Ash
+      ([`1562157994384805888`](https://twitter.com/JagexAsh/status/1562157994384805888)) says Olm
+      "tries to remember which it already did, so as not to do that one again in the phase". In live
+      kills the per-attack cooldowns (6 and 10 head attacks) account for it: among eligible attacks the
+      pick fits uniform, the last attack is repeated as often as uniform predicts (38 of 76 in P1/P2),
+      and an attack already used in the phase is picked no less often (92 of 158 in P3, 84 expected).
+      The simulator keeps no other memory.
+    - **How Life Siphon is chosen**: the simulator fires it as a `1/10` fallback when the elemental roll
+      fails or none is eligible. Live Head Phases (31, 673 attacks) rule out the even pick it used to
+      join, but two other rules fit them as well (log-likelihood within 2): Life Siphon rolled first
+      at about `1/13`, or kept in the even pick while an elemental attack is eligible and rolled at
+      about `1/10` otherwise. `1/12`, the Prayer Sphere's chance, also fits. With the fallback the
+      simulator gives 0.59 Life Siphons per 100 Head Phase ticks against 0.55 live, first at a median
+      64 ticks into the Head Phase against 56, and none in 21% of 21-attack stretches against 6 of 31
+      live Head Phases (measured with Acid as the only element so far).
+    - **Life Siphon's own cooldown**: 10 head attacks like the long tier, but the closest pair in live
+      kills is 11 attacks (88 ticks) apart, from only 7 pairs, so 11 is not ruled out.
+    - **The phase-start lockout**: the simulator locks out the first 3 head attacks of a phase. In 4 of
+      the 10 live P1s whose first attack came at rise + 13 instead of + 6, an elemental attack was the
+      second attack, at rise + 29, as if the lockout counted the beat at rise + 5 that had no attack.
+      None of the 20 P1s that opened at + 6 had one earlier than the fourth attack. The simulator's
+      first attack always comes at rise + 7, so this does not show in it.
+    - **A late special**: in P3 and the Head Phase, an elemental attack eligible for 4 attacks in a
+      row without one comes more often than `1/2` on the next (20 of 24 and 9 of 12). P1/P2 shows no
+      such rise (68 of 230, against `1/3`), and the samples are small; the simulator keeps a flat
+      chance.
+    - **Trimmed cache**: LOC `30032`, spotanim `1354` and sound `3308` are new roots; the trimmed cache
+      must be re-trimmed (`fetch-cache`) before they show and play in a build.

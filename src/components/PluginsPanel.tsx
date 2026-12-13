@@ -28,6 +28,11 @@ import {
   type EntityHiderOptions,
 } from '../types/entityHider';
 import {
+  DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
+  LEVIATHAN_MARKER_STYLES,
+  type LeviathanAdditionsOptions,
+} from '../types/leviathanAdditions';
+import {
   DEFAULT_LINE_MARKER_WIDTH,
   LINE_MARKER_WIDTH_MAX,
   LINE_MARKER_WIDTH_MIN,
@@ -362,6 +367,10 @@ interface PluginsPanelProps {
   onColosseumAdditionsToggle: () => void;
   colosseumAdditions: PillarAdditionsOptions;
   onColosseumAdditionsChange: (options: PillarAdditionsOptions) => void;
+  leviathanAdditionsEnabled: boolean;
+  onLeviathanAdditionsToggle: () => void;
+  leviathanAdditions: LeviathanAdditionsOptions;
+  onLeviathanAdditionsChange: (options: LeviathanAdditionsOptions) => void;
   vardorvisAdditionsEnabled: boolean;
   onVardorvisAdditionsToggle: () => void;
   vardorvisAdditions: VardorvisAdditionsOptions;
@@ -737,6 +746,65 @@ function PillarAdditionsSettings({
   );
 }
 
+/** Leviathan Additions' options: each changes only what is drawn. */
+function LeviathanAdditionsSettings({
+  options,
+  onChange,
+}: {
+  options: LeviathanAdditionsOptions;
+  onChange: (options: LeviathanAdditionsOptions) => void;
+}) {
+  const defaults = DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS;
+  const row = (key: keyof LeviathanAdditionsOptions) => ({
+    isModified: options[key] !== defaults[key],
+    onReset: () => onChange({ ...options, [key]: defaults[key] }),
+  });
+  const section = (
+    title: string,
+    styleKey: 'tornadoMarker' | 'pathfinderArea',
+    colorKey: 'tornadoColor' | 'pathfinderColor',
+    colorLabel: string,
+  ) => (
+    <div className="plugin-group" data-search-id={pluginSearchId('leviathanAdditions', title)}>
+      <div className="plugin-group-label">{title}</div>
+      {/* Anchored on its group, so a reveal marks the title with it. */}
+      <SettingRow searchId={null} {...row(styleKey)}>
+        <select
+          value={options[styleKey]}
+          onChange={(event) => {
+            const style = LEVIATHAN_MARKER_STYLES.find((option) => option.value === event.target.value)?.value;
+            if (style) onChange({ ...options, [styleKey]: style });
+          }}
+          className="select-input"
+          aria-label={title}
+        >
+          {LEVIATHAN_MARKER_STYLES.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </SettingRow>
+      <SettingRow searchId={pluginSearchId('leviathanAdditions', colorLabel)} {...row(colorKey)}>
+        <div className="plugin-setting-row">
+          <span className="plugin-setting-label">Color:</span>
+          <TileIndicatorColorInput
+            color={options[colorKey]}
+            onCommit={(next) => onChange({ ...options, [colorKey]: next.toLowerCase() })}
+            onMouseDown={blockNonLeftClick}
+          />
+        </div>
+      </SettingRow>
+    </div>
+  );
+  return (
+    <>
+      {section('Tornado', 'tornadoMarker', 'tornadoColor', 'Tornado color')}
+      {section('Pathfinder area', 'pathfinderArea', 'pathfinderColor', 'Pathfinder color')}
+    </>
+  );
+}
+
 /** Vardorvis Additions' options: each changes only what is drawn. */
 function VardorvisAdditionsSettings({
   options,
@@ -1039,6 +1107,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onColosseumAdditionsToggle,
   colosseumAdditions,
   onColosseumAdditionsChange,
+  leviathanAdditionsEnabled,
+  onLeviathanAdditionsToggle,
+  leviathanAdditions,
+  onLeviathanAdditionsChange,
   vardorvisAdditionsEnabled,
   onVardorvisAdditionsToggle,
   vardorvisAdditions,
@@ -1086,9 +1158,15 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showInfernoAdditions = isEncounterPluginShown('infernoAdditions', encounterKind);
   const showColosseumAdditions = isEncounterPluginShown('colosseumAdditions', encounterKind);
   const showSetTimer = !!setTimer && isEncounterPluginShown('setTimer', encounterKind);
+  const showLeviathanAdditions = isEncounterPluginShown('leviathanAdditions', encounterKind);
   const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
   const hasEncounterPlugins =
-    showHpTracker || showInfernoAdditions || showColosseumAdditions || showSetTimer || showVardorvisAdditions;
+    showHpTracker ||
+    showInfernoAdditions ||
+    showColosseumAdditions ||
+    showSetTimer ||
+    showLeviathanAdditions ||
+    showVardorvisAdditions;
   const encounterSectionName = hasEncounterPlugins ? encounterPluginSectionName(encounterKind) : null;
   // A pick made before the layout changed would otherwise sit armed behind the disabled slots and
   // complete a swap on the first click after switching back.
@@ -1210,6 +1288,20 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   options={infernoAdditions}
                   onChange={onInfernoAdditionsChange}
                 />
+              </PluginRow>
+            )}
+
+            {showLeviathanAdditions && (
+              <PluginRow
+                label="Leviathan Additions"
+                pluginKey="leviathanAdditions"
+                scope={ENCOUNTER_PLUGINS.leviathanAdditions.label}
+                isOn={leviathanAdditionsEnabled}
+                onToggle={onLeviathanAdditionsToggle}
+                expanded={expandedPlugins.leviathanAdditions}
+                onToggleExpand={() => toggleExpand('leviathanAdditions')}
+              >
+                <LeviathanAdditionsSettings options={leviathanAdditions} onChange={onLeviathanAdditionsChange} />
               </PluginRow>
             )}
 

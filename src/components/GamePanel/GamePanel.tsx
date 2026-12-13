@@ -1072,8 +1072,9 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             onClick: () => setSpellReordering((v) => !v),
           },
           {
+            // The client's tab op (clientscript 907): "Enable spell filtering" / "Disable spell filtering".
             action: spellFiltering ? 'Disable' : 'Enable',
-            target: 'spellbook filtering',
+            target: 'spell filtering',
             onClick: () => setSpellFiltering((v) => !v),
           },
           { action: 'Cancel' },

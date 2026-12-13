@@ -32,7 +32,7 @@ import { subscribeWatchInputGate, WATCH_INPUT_GATED_ATTR } from '../../tutorial/
 import type { EntityHiderOptions } from '../../types/entityHider';
 import type { LineMarker } from '../../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../../types/lineMarkers';
-import type { NpcHighlightEntry } from '../../types/npcHighlight';
+import type { SceneNpcHighlight } from '../../types/npcHighlight';
 import type { PillarAdditionsPlugins } from '../../types/pillarAdditions';
 import type { PlayerConfig } from '../../types/player';
 import type { SceneDisplayEdits } from '../../types/sceneDisplayEdits';
@@ -231,7 +231,7 @@ interface RenderViewport3DProps {
   tileMarkers?: TileMarker[];
   tileIndicatorConfig?: TileIndicatorConfig;
   showNpcHighlights?: boolean;
-  npcHighlights?: NpcHighlightEntry[];
+  npcHighlights?: SceneNpcHighlight[];
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
   showLineMarkers?: boolean;
@@ -1004,6 +1004,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         .then(() => {
           if (cancelled || sceneLoadVersionRef.current !== loadVersion) return;
           log.info('Renderer', 'Locs loaded successfully');
+          // Floor LOCs (`EncounterRenderConfig.floorLocs`) lift the height grid once the locs load: pick tiles on it.
+          if (sceneBuilder.isTerrainLoaded()) {
+            projection3DRef.current.setTerrainHeights(sceneBuilder.getTerrainHeights?.() ?? null);
+          }
           tryFireSceneReadyRef.current();
         })
         .catch((error: Error) => {
@@ -1918,7 +1922,11 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         tracker.enqueueTickMovement(currentState.currentTick, movementPath, currentState.playerIsRunning);
         // A forced move glides through the rest of its tick instead of snapping.
         if (currentState.playerForcedMove)
-          tracker.startForcedMove(currentState.playerForcedMove.to, (1 - tickProgress) * OSRS_TICK_MS);
+          tracker.startForcedMove(
+            currentState.playerForcedMove.to,
+            (1 - tickProgress) * OSRS_TICK_MS,
+            currentState.playerForcedMove.stumble,
+          );
         teleported = tracker.snapToUnwalkedPlacement(currentState.playerPosition, currentState.playerFacingAngle);
         if (movementPath.length === 0) {
           tracker.setTargetAngle(currentState.playerFacingAngle);
@@ -1944,6 +1952,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
           replayPresentation.playerVisual.position,
           forcedMove.to,
           (1 - replayPresentation.tickProgress) * OSRS_TICK_MS,
+          forcedMove.stumble,
         );
       }
       const playerVisual = replayPresentation

@@ -24,7 +24,7 @@ import { log } from '../../../util/Logger';
 import type { Projection2D } from '../../core/camera';
 import type { RenderQueue } from '../../core/commands';
 import type { FightStartCountdownPhase, SceneObjectFrameContext } from '../../graphics/sceneObjectTypes';
-import { PRIMARY_NPC_ACTOR_ID } from '../../npc/NpcInstanceManager';
+import { NpcInstanceManager, PRIMARY_NPC_ACTOR_ID } from '../../npc/NpcInstanceManager';
 import type { SceneCompositor } from '../SceneCompositor';
 import type { SceneOptions } from '../types';
 import { YamaSceneCompositor } from '../YamaSceneCompositor';
@@ -72,6 +72,23 @@ describe('YamaSceneCompositor practice spawns', () => {
     );
     expect(fireballGlyphs.length).toBeGreaterThan(0);
     expect(flareCommands).toHaveLength(5);
+    yama.dispose();
+  });
+});
+
+describe("YamaSceneCompositor Yama's centre", () => {
+  it('anchors effects, before his model exists, at the height his model will stand at: the ground under his centre', () => {
+    // Ground that falls with the square of x, so his centre's height and his footprint's corner average differ.
+    const heights = Array.from({ length: 16 }, (_, x) => new Int32Array(16).fill(64 * x * x));
+    const yama = new YamaSceneCompositor();
+    yama['terrainHeights'] = heights;
+    const size = yama['getPrimaryNpcRenderConfig']().size;
+    const manager = new NpcInstanceManager();
+    manager.setTerrainHeights(heights);
+    const matrix = new Float32Array(16);
+    manager['computeModelMatrixInto'](matrix, [3, 4], size, 0);
+
+    expect(yama['resolvePrimaryNpcCenter']([3, 4])).toEqual([matrix[12], matrix[13], matrix[14]]);
     yama.dispose();
   });
 });

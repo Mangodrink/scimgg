@@ -8,7 +8,9 @@ const LIFT = 0.01;
 const bounds = { minX: 2, maxX: 4, minY: 5, maxY: 6 };
 // Not planar, so a vertex given the wrong corner's height shows up.
 const cornerHeight = (x: number, y: number) => -(x * x + 3 * y) / 16;
-const input: TileGridMeshInput = { bounds, cornerHeight, hslColor: 1234, opacity: 0.4, lineWidth: 0.1 };
+const edgeHeights = (ax: number, ay: number, bx: number, by: number) =>
+  [cornerHeight(ax, ay), cornerHeight(bx, by)] as const;
+const input: TileGridMeshInput = { bounds, edgeHeights, hslColor: 1234, opacity: 0.4, lineWidth: 0.1 };
 const hw = input.lineWidth / 2;
 
 function build(overrides: Partial<TileGridMeshInput> = {}): NpcMesh3DCommand {
@@ -97,6 +99,28 @@ describe('buildTileGridMesh', () => {
     }
     // The end caps keep the outer corner's height.
     expect(has(bounds.minX - hw, bounds.minY + hw, cornerHeight(bounds.minX, bounds.minY) + LIFT)).toBe(true);
+  });
+
+  it("gives each edge its own ends' heights, so lines meeting where two floors meet can differ", () => {
+    // Every north-south edge on x 3 is raised by 1; every other edge, east-west ones through x 3 included, is flat.
+    const raised = build({
+      edgeHeights: (ax, _ay, bx) => (ax === 3 && bx === 3 ? [1, 1] : [0, 0]),
+    });
+    const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+    const zsWhere = (command: NpcMesh3DCommand, test: (x: number, y: number) => boolean) =>
+      new Set(
+        vertices(command)
+          .filter(([x, y]) => test(x, y))
+          .map(([, , z]) => Math.round((z - LIFT) * 1e4) / 1e4),
+      );
+
+    // The north-south strips on x 3 (their sides at 3 ± hw), against the east-west line from x 3 to 4 on y 5.
+    expect(zsWhere(raised, (x) => near(Math.abs(x - 3), hw))).toEqual(new Set([1]));
+    expect(zsWhere(raised, (x, y) => (x === 3 || x === 4) && near(Math.abs(y - 5), hw))).toEqual(new Set([0]));
+    // The west cap keeps the height of the segment it starts.
+    const capped = build({ edgeHeights: (ax, ay, bx) => (ay === 5 && ax === 2 && bx === 3 ? [2, 0] : [0, 0]) });
+    // (On its south side: the north-south strip from the corner starts at y 5 + hw.)
+    expect(zsWhere(capped, (x, y) => near(x, 2 - hw) && near(y, 5 - hw))).toEqual(new Set([2]));
   });
 
   it('never overlaps two quads, so a translucent grid has one alpha everywhere', () => {

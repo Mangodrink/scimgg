@@ -35,6 +35,11 @@ import {
 import { migrateDukeMechanics } from '../types/duke';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions, parseEntityHiderOptions } from '../types/entityHider';
 import {
+  DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
+  type LeviathanAdditionsOptions,
+  parseLeviathanAdditionsOptions,
+} from '../types/leviathanAdditions';
+import {
   DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   type PillarAdditionsOptions,
   parsePillarAdditionsOptions,
@@ -544,6 +549,9 @@ export interface PersistedSettings {
   /** Colosseum Additions plugin: the same options for the Colosseum's pillars. Presentation only. */
   colosseumAdditionsEnabled: boolean;
   colosseumAdditions: PillarAdditionsOptions;
+  /** Leviathan Additions plugin: the tornado's and the pathfinder's outlines. Presentation only. */
+  leviathanAdditionsEnabled: boolean;
+  leviathanAdditions: LeviathanAdditionsOptions;
   /** Vardorvis Additions plugin: DT2 Boss Utilities' pillar hiding and Vardorvis Projectiles' swap, at Vardorvis. Presentation only. */
   vardorvisAdditionsEnabled: boolean;
   /** Its options: pillars, head projectiles and ground clutter. */
@@ -846,6 +854,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   infernoAdditions: DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   colosseumAdditionsEnabled: false,
   colosseumAdditions: DEFAULT_PILLAR_ADDITIONS_OPTIONS,
+  leviathanAdditionsEnabled: true,
+  leviathanAdditions: DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
   vardorvisAdditionsEnabled: false,
   vardorvisAdditions: DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
   zukSetTimerPosition: DEFAULT_ZUK_SET_TIMER_POSITION,
@@ -1374,6 +1384,8 @@ const PersistedSettingsShape = {
   infernoAdditions: z.unknown().transform(parsePillarAdditionsOptions),
   colosseumAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.colosseumAdditionsEnabled),
   colosseumAdditions: z.unknown().transform(parsePillarAdditionsOptions),
+  leviathanAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.leviathanAdditionsEnabled),
+  leviathanAdditions: z.unknown().transform(parseLeviathanAdditionsOptions),
   vardorvisAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled),
   vardorvisAdditions: z.unknown().transform(parseVardorvisAdditionsOptions),
   zukSetTimerPosition: z.unknown().transform(parseStoredPosition),

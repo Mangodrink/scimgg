@@ -1,3 +1,4 @@
+import { highestOfUniformRolls } from './damageSpec';
 import {
   type CombatFormulaStyle,
   calculateMaxHit,
@@ -472,25 +473,10 @@ function compileDamage(profile: DamageRollProfile, context: PlanningContext): Da
         maximumInclusive: profile.maximumInclusive,
       };
     case 'highestOfUniformToMaxHit':
-      return highestOfUniformRolls(context.maxHit, profile.rolls);
+      return highestOfUniformRolls(0, context.maxHit, profile.rolls);
     default:
       return profile;
   }
-}
-
-/**
- * The highest of `rolls` uniform rolls from 0 to `maxHit` is at most `x` with chance
- * `((x + 1) / (maxHit + 1)) ** rolls`, so exactly `x` weighs `(x + 1) ** rolls - x ** rolls`.
- */
-function highestOfUniformRolls(maxHit: number, rolls: number): DamageSpec {
-  const top = Math.max(0, maxHit);
-  const outcomes = Array.from({ length: top + 1 }, (_, damage) => ({
-    damage,
-    weight: (damage + 1) ** rolls - damage ** rolls,
-  }));
-  const [first, ...rest] = outcomes;
-  if (first === undefined) throw new RangeError('A damage roll needs at least one outcome');
-  return { kind: 'weighted', outcomes: [first, ...rest] };
 }
 
 function applyMaxHitProfile(baseMaxHit: number, profile: MaxHitProfile): number {

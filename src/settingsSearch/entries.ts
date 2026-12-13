@@ -113,6 +113,10 @@ const IN_COLOSSEUM = {
   whenUnavailable: { reason: 'Available in the Colosseum.' },
   availability: 'In the Colosseum',
 } as const;
+const AT_LEVIATHAN = {
+  whenUnavailable: { reason: 'Available at the Leviathan.' },
+  availability: 'At the Leviathan',
+} as const;
 const AT_VARDORVIS = {
   whenUnavailable: { reason: 'Available at Vardorvis.' },
   availability: 'At Vardorvis',
@@ -697,6 +701,31 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     pillars: "the Inferno's pillars",
     keywords: ['inferno', 'inferno pillars', 'rocky support', 'zuk'],
   }),
+  plugin('leviathanAdditions', 'Leviathan Additions', {
+    ...AT_LEVIATHAN,
+    keywords: ['leviathan', 'dt2', 'desert treasure', 'tornado', 'pathfinder', 'true tile', 'radius markers'],
+  }),
+  pluginOption('leviathanAdditions', 'Leviathan Additions', 'Tornado', {
+    ...AT_LEVIATHAN,
+    description: "Outlines the tornado's true tile, or the tile under its model as it moves.",
+    keywords: ['tornado', 'true tile', 'smoke', 'tile highlight', 'npc highlight'],
+  }),
+  pluginOption('leviathanAdditions', 'Leviathan Additions', 'Tornado color', {
+    ...AT_LEVIATHAN,
+    description: "The color of the tornado's outline.",
+    keywords: ['tornado colour', 'tornado color', 'marker colour', 'marker color'],
+  }),
+  pluginOption('leviathanAdditions', 'Leviathan Additions', 'Pathfinder area', {
+    ...AT_LEVIATHAN,
+    description: 'Outlines the 7x7 around the pathfinder where your protection prayers block the enraged orbs.',
+    keywords: ['pathfinder radius', 'radius markers', 'enrage', 'safe area', '7x7'],
+  }),
+  pluginOption('leviathanAdditions', 'Leviathan Additions', 'Pathfinder color', {
+    ...AT_LEVIATHAN,
+    description: "The color of the pathfinder area's outline.",
+    keywords: ['pathfinder colour', 'pathfinder color', 'marker colour', 'marker color'],
+  }),
+
   plugin('tzhaarHpTracker', 'TzHaar HP Tracker', {
     ...IN_INFERNO_OR_COLOSSEUM,
     keywords: [

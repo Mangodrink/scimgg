@@ -5,14 +5,16 @@ import {
   hasHighlightForNpc,
   isNpcHighlighted,
   type NpcHighlightEntry,
+  type NpcHighlightMode,
   npcHighlightKey,
   npcTrueTileBounds,
+  type SceneNpcHighlight,
   sceneNpcHighlights,
 } from '../npcHighlight';
 
 function makeEntry(
   npcTypeId: number,
-  mode: 'trueTile' | 'swTile' | 'clickbox',
+  mode: NpcHighlightMode,
   overrides?: Partial<NpcHighlightEntry>,
 ): NpcHighlightEntry {
   return { npcName: `NPC ${npcTypeId}`, npcTypeId, mode, color: '#00ffff', ...overrides };
@@ -130,6 +132,13 @@ describe('sceneNpcHighlights', () => {
 
   it("draws only the declared entries while the player's plugin is off", () => {
     expect(sceneNpcHighlights([makeEntry(7, 'trueTile', { color: '#ff0000' })], false, declared)).toEqual(declared);
+  });
+
+  it("keeps a declared area or moving outline around an NPC beside the player's tag of the NPC itself", () => {
+    const user = [makeEntry(7, 'trueTile', { color: '#ff0000' })];
+    const area: SceneNpcHighlight = { ...makeEntry(7, 'trueTile'), margin: 2 };
+    const moving: SceneNpcHighlight = { ...makeEntry(7, 'trueTile'), mode: 'tile' };
+    expect(sceneNpcHighlights(user, true, [area, moving])).toEqual([...user, area, moving]);
   });
 
   it("returns the player's list unchanged when nothing is declared", () => {

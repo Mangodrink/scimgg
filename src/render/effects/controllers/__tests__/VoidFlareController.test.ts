@@ -243,6 +243,24 @@ describe('VoidFlareController', () => {
     expect((controller as unknown as { explodingFlares: unknown[] }).explodingFlares).toHaveLength(0);
   });
 
+  it("plays the explosion on the ground under the flare's centre, where its model stood", () => {
+    const controller = new VoidFlareController();
+    const renderer = createRendererMock();
+    // Ground that falls with the square of x: the 2x2 flare's centre x 31 is 15376 deep, its corners x 30 and 32
+    // would average 15424.
+    controller.setTerrainHeights(Array.from({ length: 65 }, (_, x) => new Int32Array(65).fill(16 * x * x)));
+    controller.consumeEvents([explodeEvent('f1', 10)]);
+
+    controller.update(renderer as unknown as SpotAnimRenderer, 10, 10, createQueue(), createProjection(), '3d', {
+      npcs: [],
+      showScheduled: true,
+    });
+
+    expect(renderer.upsert.mock.lastCall?.[0]).toMatchObject({
+      transform: { kind: 'static', value: { position: [31, 31, -15376 / 128] } },
+    });
+  });
+
   it('clearActive despawns exploding flares and clears internal state', () => {
     const controller = new VoidFlareController();
     const renderer = createRendererMock();

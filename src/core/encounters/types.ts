@@ -8,6 +8,7 @@ import type { ArenaConfig } from '../arena/ArenaConfig';
 import type {
   AttackResolution,
   DamageAppliedInfo,
+  NpcHitPrayerCheck,
   PrayerCheckTiming,
   PrayerReduction,
   SourceDeathPolicy,
@@ -15,6 +16,7 @@ import type {
   TargetHitResolution,
 } from '../combat/CombatSystem';
 import type { DamageValue } from '../combat/damageCalculation';
+import type { PlayerDamageRoll } from '../combat/playerAttackPlanTransforms';
 import type { EffectiveCombatParams } from '../combat/weaponCombatData';
 import type { EncounterVisualBatch } from '../events/encounterVisual';
 import type { EmittableGameEvent, TickEvents } from '../events/TickEvents';
@@ -133,6 +135,22 @@ export interface EncounterEngineRules {
    * first-hitsplat maximum, which differs by weapon and by target.
    */
   playerMinimumHit?(maxHit: number, ctx: EncounterEngineContext): number;
+  /**
+   * The damage roll of the player's attack, or null to leave it: each hit rolls `rolls` times uniformly from
+   * `minimumPercent` of its max hit, floored, to the max and keeps the highest, where `playerMinimumHit` lifts every
+   * lower roll to its minimum. Read at launch, like `playerMinimumHit`, so it must be side-effect free. A roll that is
+   * not plain uniform (magic's, kept at least 1, counts as plain), or a hit with a bolt effect or an accurate-hit bonus,
+   * takes only the minimum, as `playerMinimumHit` would (`PlayerAttackPlanTransformOptions.damageRoll`). It replaces a special attack's own cap on
+   * its hits where the special says so (Swarm's 40%, `playerAttackProfileSelection.ts`).
+   */
+  playerDamageRoll?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): PlayerDamageRoll | null;
+  /**
+   * Whether the player's attack on `attack.targetId` never misses, ORed with the target's own
+   * `alwaysAccuratePlayerHit`. Read when the attack is LAUNCHED (and by the DPS projection), so it
+   * must be side-effect free. A forced miss (`validateAttack`) or an immunity
+   * (`resolveTargetHitDamage`) still wins over it.
+   */
+  playerAttackAlwaysAccurate?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): boolean;
   validateAttack?(attackKind: AttackKind, targetId: ActorId, ctx: EncounterEngineContext): boolean | null;
   incomingDamageMultiplier?: EncounterDynamic<number>;
   outgoingDamageMultiplier?: EncounterDynamic<number>;
@@ -148,6 +166,21 @@ export interface EncounterEngineRules {
    *   and the hit does nothing else: no on-hit effects, equipment procs or bolt self-damage.
    */
   resolveTargetHitDamage?(hit: TargetHitParams, ctx: EncounterEngineContext): TargetHitResolution;
+  /**
+   * How the protection prayer judged against a queued NPC hit on the player reduces it, in place of the
+   * attack's own `prayerReduction`. Asked once per hit, on its prayer-check tick
+   * (`AttackResolution.prayerCheckAt`), in the player's hit-queue pass, so `ctx` holds the NPCs after this
+   * tick's moves and the player before theirs. Undelayed hits are not queued and are never asked.
+   *
+   * A reduction (`{ type: 'reduce', value }` lets that share through a correct prayer, `bypass` all of it)
+   * applies only when the judged prayer is correct; the hit is still reported as prayed correctly.
+   * Everything else (the Elysian spirit shield, recoil, hitsplats, `onDamageApplied` and the NPC-hit
+   * hooks) runs as for any NPC hit. Absent or null, the hit is judged as usual.
+   *
+   * It must be side-effect free: it may be asked about a hit that is later dropped, such as one
+   * cancelled before impact by its source's death or one the target can no longer receive.
+   */
+  npcHitProtectionOverride?(hit: NpcHitPrayerCheck, ctx: EncounterEngineContext): PrayerReduction | null;
   /**
    * Restat NPCs for this encounter, keyed by npc type id. The synchronized monster dataset only
    * models a boss in its ordinary form, so anything that restats one for a single run supplies
@@ -362,9 +395,10 @@ export interface EncounterContext {
    * The queued walk ends as a teleport's does (`didLastTickDiscardWalkTarget`), taking a pending
    * item pickup with it; inputs already processed this tick, timers, prayers and pending hits are
    * untouched, and the next tick the player acts as usual. Call it before the player band (a hazard
-   * or an NPC-band hook): after it, this tick's turn has already been taken.
+   * or an NPC-band hook): after it, this tick's turn has already been taken. `stumble` slides them in
+   * the walk pose instead and lets an attack playing keep its animation ({@link PlayerForcedMove}).
    */
-  forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number }) => void;
+  forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number; readonly stumble?: true }) => void;
   /**
    * The encounter's run state has changed its `getEngineRules()` (a modifier took effect): the engine
    * re-reads them, applying a changed `playerMaxHpReduction` from base max HP without healing.
@@ -456,11 +490,25 @@ export interface EncounterPlayerAttackContext {
    */
   readonly spawnNpc: EncounterContext['spawnNpc'];
   readonly despawnNpc: EncounterContext['despawnNpc'];
+  /**
+   * Lets the player attack again on the next tick, discarding whatever attack delay is left — the weapon's own
+   * cooldown, including that of the attack this hook is running for. Called from `onPlayerAttackStarted` it wins
+   * over that attack's delay, because the engine writes the delay before the attack starts: a reset on tick T
+   * makes tick T + 1 the player's next attack tick. Calling it again the same tick changes nothing. It never delays
+   * an attack, and it does not affect the target-specific pause of {@link EncounterPlayerAttackResolvedContext}.
+   */
+  readonly resetPlayerAttackDelay: () => void;
 }
 
 export interface EncounterPlayerAttackResolvedContext extends EncounterPlayerAttackContext {
   /** Request an engine-owned target-specific pause through an absolute resume tick. */
   readonly pausePlayerAutoAttack: (targetId: ActorId, resumeTick: number) => void;
+}
+
+/** A player attack as `playerDamageRoll` and `playerAttackAlwaysAccurate` see it: its style and target. */
+export interface EncounterPlayerAttackRef {
+  readonly style: DamageType;
+  readonly targetId: ActorId;
 }
 
 export interface EncounterPlayerAttackStartedInfo {
@@ -476,6 +524,8 @@ export interface EncounterPlayerAttackStartedInfo {
    */
   readonly accurate: boolean;
   readonly rolledDamage: number;
+  /** The spell cast, by its catalog name, when the attack is one. */
+  readonly spellId?: string;
   /** See {@link EncounterPlayerAttackInfo.via}. */
   readonly via?: 'thrall';
 }

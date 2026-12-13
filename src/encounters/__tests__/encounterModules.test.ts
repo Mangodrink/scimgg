@@ -18,9 +18,11 @@ import {
   canonicalEncounterKind,
   ENCOUNTER_CATALOG,
   isEncounterListed,
+  LEVIATHAN_KIND,
   REGISTERED_CATALOG_KINDS,
   RETIRED_ENCOUNTER_KINDS,
 } from '../catalog';
+import { LEVIATHAN_CENTER, START_TILE as LEVIATHAN_START_TILE } from '../leviathan/arena';
 import { LOBBY_BOSS_NPCS, LOBBY_NPC_ENCOUNTERS, LOBBY_PORTALS } from '../lobby/metadata';
 import {
   ENCOUNTER_CORE_MODULES,
@@ -71,6 +73,7 @@ const BASE_KINDS = [
   'inferno',
   'duke',
   'zulrah',
+  'leviathan',
   'vardorvis',
   'great_olm',
   'bandos',
@@ -123,7 +126,7 @@ describe('encounter registration invariants', () => {
     const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
       module.descriptor.isWorkInProgress ? [module.kind] : [],
     ).sort();
-    expect(beta).toEqual(['bandos', 'duke', 'great_olm', 'sol_heredit', 'vardorvis', 'zulrah']);
+    expect(beta).toEqual(['bandos', 'duke', 'great_olm', 'leviathan', 'sol_heredit', 'vardorvis', 'zulrah']);
     for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
       expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
     }
@@ -244,6 +247,20 @@ describe('encounter registration invariants', () => {
       expect(copy, String(copy)).toBeTruthy();
       expect(copy, String(copy)).not.toMatch(/evidence|incomplete|capture|packet|provisional|bug/i);
     }
+  });
+
+  it('registers the Leviathan as a listed beta encounter routed at /awakened-leviathan, credited to Crecket', () => {
+    expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === LEVIATHAN_KIND)).toMatchObject({
+      registered: true,
+      slug: 'awakened-leviathan',
+    });
+    expect(isEncounterListed(LEVIATHAN_KIND)).toBe(true);
+    expect(SLUG_TO_KIND.get('awakened-leviathan')).toBe(LEVIATHAN_KIND);
+    expect(encounterRegistry.getDescriptor(LEVIATHAN_KIND)).toMatchObject({
+      displayName: 'The Leviathan',
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      isWorkInProgress: true,
+    });
   });
 
   it.each(BETA_ENCOUNTERS)('marks $displayName with the Beta badge', ({ kind, displayName, actorId }) => {
@@ -473,7 +490,34 @@ describe('encounter registration invariants', () => {
     // Great Olm defaults to facing the East wall (yaw 270) and flips to West (yaw 90) when olmSide is 'west'.
     expect(encounterDefaultCamera('great_olm')).toEqual({ yaw: 270, pitch: -52, zoom: 220 });
     expect(encounterDefaultCamera('great_olm', { olmSide: 'west' })).toEqual({ yaw: 90, pitch: -52, zoom: 220 });
+    // The Leviathan faces its pool: east-north-east from the start by the west handholds, south-east from the
+    // pathfinder's north-west corner where an enraged start puts the player.
+    const leviathanView = { pitch: -45, zoom: 260 };
+    expect(encounterDefaultCamera(LEVIATHAN_KIND)).toEqual({
+      ...leviathanView,
+      yaw: orbitYawToward(LEVIATHAN_START_TILE, LEVIATHAN_CENTER),
+    });
+    expect(encounterDefaultCamera(LEVIATHAN_KIND).yaw).toBeGreaterThan(270);
+    expect(encounterDefaultCamera(LEVIATHAN_KIND).yaw).toBeLessThan(315);
+    expect(encounterDefaultCamera(LEVIATHAN_KIND, { leviathanStartPhase: 'opening' })).toEqual(
+      encounterDefaultCamera(LEVIATHAN_KIND),
+    );
+    expect(encounterDefaultCamera(LEVIATHAN_KIND, { leviathanStartPhase: 'enrage' })).toEqual({
+      ...leviathanView,
+      yaw: 225,
+    });
     expect(encounterDefaultCamera('unknown_encounter')).toEqual(FALLBACK_ENCOUNTER_CAMERA);
+  });
+
+  it('opens a real Leviathan run facing the pool from where each start puts the player', () => {
+    for (const leviathanStartPhase of ['opening', 'enrage']) {
+      const state = new SimulationEngine({
+        encounter: encounterRegistry.create(LEVIATHAN_KIND),
+        mechanics: { leviathanStartPhase },
+      }).getState();
+      const { yaw } = encounterDefaultCamera(state.encounter.kind, state.mechanicsConfig);
+      expect(yaw, leviathanStartPhase).toBe(orbitYawToward(state.playerPosition, LEVIATHAN_CENTER));
+    }
   });
 
   it('opens a real Colosseum run on the view of its start, from the snapshot Grid reads at scene entry', () => {
@@ -696,6 +740,7 @@ describe('encounter catalog invariants', () => {
         ['inferno', 'inferno'],
         ['awakened-duke', 'duke'],
         ['zulrah', 'zulrah'],
+        ['awakened-leviathan', 'leviathan'],
         ['awakened-vardorvis', 'vardorvis'],
         ['olm', 'great_olm'],
         ['bandos', 'bandos'],
@@ -832,6 +877,7 @@ describe('encounter catalog invariants', () => {
       'duke',
       'great_olm',
       'inferno',
+      'leviathan',
       'sol_heredit',
       'vardorvis',
       'yama_p3',

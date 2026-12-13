@@ -356,7 +356,10 @@ spawn command (reset instead); reviving before the defeat is adjudicated is supp
 7. Test source-backed behavior, full-engine tick timing, NPC stage enrollment, reset/seed
    determinism, snapshot cloneability and manifest agreement. Give each new kind, variants included,
    a scenario in `ENCOUNTER_DYNAMIC_COVERAGE` in
-   [`cache-runtime.check.ts`](../../scripts/cache-runtime.check.ts), which fails until one exists.
+   [`cache-runtime.check.ts`](../../scripts/cache-runtime.check.ts), which fails until one exists:
+   `fightAndDeath(kind)` plays 120 ticks of the fight and then kills the boss, and a start phase
+   that brings assets of its own gets a scenario of its own (the Leviathan's `leviathan enrage start`).
+   `npm run check:cache-runtime` runs it against the trimmed artifact in `public/osrs-cache`.
 
 ### Presenting it
 

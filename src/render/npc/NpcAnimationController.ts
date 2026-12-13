@@ -42,7 +42,7 @@ export function npcPrimarySpec(clip: AnimClipRef, options: TriggerAttackOptions 
         ? Number.POSITIVE_INFINITY
         : normalizeDurationTicks(options.durationClientTicks ?? clipDurationTicks(clip)),
     delay: Math.max(0, Math.floor(options.delayClientTicks ?? 0)),
-    replaces: false,
+    replaces: options.interrupts === true,
   };
 }
 
@@ -233,6 +233,7 @@ export class NpcAnimationController {
       durationClientTicks: options?.durationClientTicks,
       delayClientTicks: options?.delayClientTicks,
       source: options?.source,
+      interrupts: options?.interrupts,
     });
   }
 
@@ -294,7 +295,7 @@ export class NpcAnimationController {
     if (!clip) {
       return;
     }
-    if (!this.canReplacePrimary(clip)) {
+    if (!signal.interrupts && !this.canReplacePrimary(clip)) {
       return;
     }
     const spec = npcPrimarySpec(clip, signal);

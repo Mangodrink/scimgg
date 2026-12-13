@@ -319,6 +319,9 @@ export const ITEM_WEAPON_CATEGORY: Record<number, string> = {
   27610: 'bow', // Venator bow (/w/Venator_bow: CombatStyles Bow, speed 5, range 6)
   29000: 'bow',
   29591: 'bow', // Scorching bow
+  // Webweaver bow, charged (/w/Webweaver_bow, rev 15309891): CombatStyles Bow, speed 4, range 9. It
+  // makes its own arrows. The uncharged bow (27652) cannot fire and stays uncategorized.
+  27655: 'bow',
 
   9185: 'crossbow',
   11785: 'crossbow', // Armadyl crossbow

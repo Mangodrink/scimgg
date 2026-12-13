@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EncounterVisualEvent } from '../../core/events/encounterVisual';
 import {
+  OLM_ACID_SPLASH_EVENT,
   OLM_AUTO_HEAL_END_EVENT,
   OLM_CLAW_SPECIAL,
   OLM_CLAW_SPECIAL_EVENT,
@@ -108,6 +109,83 @@ describe('olmAudioRules', () => {
     };
     player.onEvents([siphonEvent], [35, 44]);
     expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[1784, 'area', 240]]);
+
+    // Acid Spray emits its acidSpit projectiles on one tick -> single deduplicated 1784 sound (12 cycles, 240ms).
+    playSpy.mockClear();
+    const acidEvent: EncounterVisualEvent = {
+      type: 'encounter_visual',
+      eventId: 5,
+      tick: 16,
+      animations: [],
+      graphics: [],
+      projectiles: [
+        [30, 40],
+        [31, 41],
+        [32, 42],
+      ].map((pos) => ({
+        spotAnimId: OLM_SPOTANIMS.acidSpit,
+        // From the east wall's middle mouth tile (38, 44), with the spray's `46 + 10 * d` flight.
+        sourcePosition: [38.5, 44.5],
+        target: { kind: 'tile', position: pos as [number, number] },
+        startDelayCycles: 32,
+        endDelayCycles: 46 + 10 * Math.max(Math.abs(pos[0] - 38), Math.abs(pos[1] - 44)),
+        slope: 5,
+        startOffset: 0,
+        startHeight: 340,
+        endHeight: 0,
+      })),
+    };
+    player.onEvents([acidEvent], [35, 44]);
+    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([[1784, 'area', 240]]);
+  });
+
+  it("hears Acid Spray's launch within 15 tiles and Acid Drip's within 13, both 12 cycles late", () => {
+    const resolve = olmAudioRules.encounter_visual.resolve;
+    if (typeof resolve !== 'function') throw new Error('expected a resolver');
+    const spit = (target: EncounterVisualEvent['projectiles'][number]['target']): EncounterVisualEvent => ({
+      type: 'encounter_visual',
+      eventId: 1,
+      tick: 1,
+      animations: [],
+      graphics: [],
+      projectiles: [
+        {
+          spotAnimId: OLM_SPOTANIMS.acidSpit,
+          sourcePosition: [38.5, 44.5],
+          target,
+          startDelayCycles: 32,
+          endDelayCycles: 96,
+          slope: 5,
+          startOffset: 0,
+          startHeight: 340,
+          endHeight: 0,
+        },
+      ],
+    });
+    const sounds = (event: EncounterVisualEvent) => {
+      const result = resolve(event);
+      return result.kind === 'play' ? result.sound : null;
+    };
+    expect(sounds(spit({ kind: 'tile', position: [33, 44] }))).toEqual([
+      { id: 1784, delayCycles: 12, position: [38.5, 44.5], range: 15, channel: 'area' },
+    ]);
+    expect(sounds(spit({ kind: 'actor', actorId: 'player', size: 1, position: [33, 44] }))).toEqual([
+      { id: 1784, delayCycles: 12, position: [38.5, 44.5], range: 13, channel: 'area' },
+    ]);
+  });
+
+  it('plays the acid splash 3308 on each landed Acid Spray pool, heard within 3 tiles', () => {
+    const { player, playSpy } = createPlayer();
+    player.onEvents(
+      [
+        { eventId: 1, tick: 5, type: OLM_ACID_SPLASH_EVENT, position: [35, 44] },
+        { eventId: 2, tick: 5, type: OLM_ACID_SPLASH_EVENT, position: [37, 44] },
+      ],
+      [33, 44],
+    );
+    expect(playSpy.mock.calls.map(([id, opts]) => [id, opts?.channel, opts?.delayMs])).toEqual([
+      [3308, 'area', undefined],
+    ]);
   });
 
   it('plays the Falling Crystal shatter sound on its graphic and the Crystal Burst sound a tick after the eruption', () => {

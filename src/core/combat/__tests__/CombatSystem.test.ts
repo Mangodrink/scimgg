@@ -268,6 +268,113 @@ describe('pending hit actor instances', () => {
   });
 });
 
+describe('NPC hits whose protection prayer the encounter overrides at the prayer check', () => {
+  /** A 10-damage ranged hit launched on 0 against a player praying Protect from Missiles, checked and landing on 2. */
+  function land(pierces?: CombatBridge['npcHitProtectionOverride']) {
+    const world = new WorldState();
+    const source = makeNpc();
+    const target = makePlayer();
+    target.activePrayer = PrayerType.ProtectRange;
+    world.actors.set(source.id, source);
+    world.actors.set(target.id, target);
+    const system = new CombatSystem({ enablePendingHits: true });
+    const reports: DamageAppliedInfo[] = [];
+    const bridge: CombatBridge = {
+      events: new TickEvents(),
+      onDamageApplied: (info) => reports.push(info),
+      ...(pierces === undefined ? {} : { npcHitProtectionOverride: pierces }),
+    };
+    system.processAttackRequest(
+      world,
+      {
+        attacker: source,
+        target,
+        attack: {
+          style: 'range',
+          attackKind: 'range_arrow',
+          rolledDamage: 10,
+          accuracySucceeded: true,
+          impactDelayTicks: 2,
+          prayerCheckAt: 'impact',
+        },
+      },
+      bridge,
+    );
+    for (let tick = 0; tick <= 2; tick++) {
+      world.tick = tick;
+      system.processPendingHits(world, bridge);
+    }
+    return { target, reports };
+  }
+
+  it('lands a bypassed hit against the correct prayer, asking once on its check tick', () => {
+    const pierces = vi.fn<NonNullable<CombatBridge['npcHitProtectionOverride']>>(() => ({ type: 'bypass' }));
+    const { target, reports } = land(pierces);
+
+    expect(pierces).toHaveBeenCalledExactlyOnceWith({
+      attackerId: 'yama',
+      style: 'range',
+      launchTick: 0,
+    });
+    expect(target.vitals.hp).toBe(89);
+    expect(reports).toEqual([expect.objectContaining({ effectiveDamage: 10, prayedCorrectly: true })]);
+  });
+
+  it('lets through only the share an overriding reduction gives', () => {
+    const { target, reports } = land(() => ({ type: 'reduce', value: 0.25 }));
+    expect(target.vitals.hp).toBe(97);
+    expect(reports).toEqual([expect.objectContaining({ effectiveDamage: 2, prayedCorrectly: true })]);
+  });
+
+  it('blocks the same hit without the hook, or when the hook declines', () => {
+    for (const pierces of [undefined, () => null]) {
+      const { target, reports } = land(pierces);
+      expect(target.vitals.hp).toBe(99);
+      expect(reports).toEqual([expect.objectContaining({ effectiveDamage: 0, prayedCorrectly: true })]);
+    }
+  });
+
+  it('never asks about a hit on an NPC', () => {
+    const world = new WorldState();
+    const source = makePlayer();
+    const target = makeNpc();
+    world.actors.set(source.id, source);
+    world.actors.set(target.id, target);
+    const system = new CombatSystem({ enablePendingHits: true });
+    const pierces = vi.fn<NonNullable<CombatBridge['npcHitProtectionOverride']>>(() => ({ type: 'bypass' }));
+    const reports: DamageAppliedInfo[] = [];
+    const bridge: CombatBridge = {
+      events: new TickEvents(),
+      onDamageApplied: (info) => reports.push(info),
+      npcHitProtectionOverride: pierces,
+    };
+    system.processAttackRequest(
+      world,
+      {
+        attacker: source,
+        target,
+        attack: {
+          style: 'range',
+          attackKind: 'range_arrow',
+          rolledDamage: 10,
+          accuracySucceeded: true,
+          impactDelayTicks: 2,
+          prayerCheckAt: 'impact',
+        },
+      },
+      bridge,
+    );
+    for (let tick = 0; tick <= 2; tick++) {
+      world.tick = tick;
+      system.processPendingHits(world, bridge);
+    }
+
+    expect(pierces).not.toHaveBeenCalled();
+    expect(target.vitals.hp).toBe(990);
+    expect(reports).toEqual([expect.objectContaining({ effectiveDamage: 10 })]);
+  });
+});
+
 describe('pending hit queue order', () => {
   type HitDraft = Parameters<typeof enqueueTestPendingHit>[2];
 
@@ -3424,9 +3531,37 @@ describe('CombatSystem encounter target hit resolution', () => {
       attackKind: 'melee_crush',
       damage: 20,
       accurate: true,
+      launchTick: 10,
     });
     expect(target.vitals.hp).toBe(993);
     expect(splats).toEqual(['yama 7 damage']);
+  });
+
+  it('names a queued hit by its own launch tick, shared by every splat of that launch', () => {
+    const world = makeWorldState(10);
+    const player = world.getPlayer();
+    const target = world.actors.get('yama') as NpcActor | undefined;
+    if (!player || !target) throw new Error('Expected combat fixtures');
+    const resolve = vi.fn((hit: TargetHitParams): TargetHitResolution => ({ kind: 'damage', damage: hit.damage }));
+    const system = new CombatSystem({ random: () => 0, enablePendingHits: true });
+    for (const impactTick of [10, 11]) {
+      enqueueTestPendingHit(world, system, {
+        sourceId: player.id,
+        targetId: target.id,
+        style: 'magic',
+        attackKind: 'magic_fire',
+        launchTick: 7,
+        impactTick,
+        rolledDamage: 5,
+        accuracySucceeded: true,
+      });
+    }
+    const bridge = makeBridge({ resolveTargetHitDamage: resolve });
+    system.processPendingHitsForTarget(world, bridge, target);
+    world.tick = 11;
+    system.processPendingHitsForTarget(world, bridge, target);
+
+    expect(resolve.mock.calls.map(([hit]) => hit.launchTick)).toEqual([7, 7]);
   });
 
   it.each([-3, 2.9, Number.NaN, Number.POSITIVE_INFINITY])('cleans a returned damage of %s', (damage) => {
@@ -3653,6 +3788,7 @@ describe('recoil', () => {
       attackKind: 'typeless',
       damage: 3,
       accurate: true,
+      launchTick: 10,
     });
   });
 });

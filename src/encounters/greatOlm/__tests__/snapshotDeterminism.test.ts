@@ -4,7 +4,9 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import { OLM_SPOTANIMS } from '../../../npcs/olm/constants';
 import type { Coordinate } from '../../../types/simulation';
 import { GreatOlmEncounter } from '../GreatOlmEncounter';
-import { createOlmTestEngine, olmState } from './olmTestHelpers';
+import { createOlmTestEngine, olmState, restoreArenaGlobalsAfterEach } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 function runSeededOlm(seed: number, ticks = 60) {
   const engine = new SimulationEngine({
@@ -15,6 +17,7 @@ function runSeededOlm(seed: number, ticks = 60) {
       olmAttacks: true,
       olmSpecials: true,
       olmSide: 'random',
+      olmElement: 'random',
     },
     combatSeed: seed,
   });
@@ -45,13 +48,13 @@ describe('Great Olm snapshot cloneability and seeded determinism', () => {
     const engineA = new SimulationEngine({
       encounter: first,
       startPos: [32, 44],
-      mechanics: { infiniteHealth: true, olmSide: 'random' },
+      mechanics: { infiniteHealth: true, olmSide: 'random', olmElement: 'random' },
       combatSeed: 9001,
     });
     const engineB = new SimulationEngine({
       encounter: second,
       startPos: [32, 44],
-      mechanics: { infiniteHealth: true, olmSide: 'random' },
+      mechanics: { infiniteHealth: true, olmSide: 'random', olmElement: 'random' },
       combatSeed: 9001,
     });
 

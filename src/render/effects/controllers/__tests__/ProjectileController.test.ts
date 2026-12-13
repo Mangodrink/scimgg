@@ -597,6 +597,22 @@ describe('ProjectileController', () => {
     expect(impact?.matrix.slice(12, 15)).toEqual([11, 1, 7.5]);
   });
 
+  it('stands an impact on a multi-tile NPC on the ground under its centre, where its model stands', () => {
+    const impactZ = (heights: Int32Array[]) => {
+      const { controller, visuals, timing, update } = flightFixture();
+      controller.setTerrainHeights(heights);
+      controller.launchProjectile(visuals, 29000, [0, 0], [10, 0], 3, 5, 0, undefined, timing);
+      return update(2).find((mesh) => mesh.id === 'effect-444')?.matrix[14];
+    };
+    const flat = impactZ(Array.from({ length: 65 }, () => new Int32Array(65)));
+    // Ground that falls with the square of x: its centre x 11.5 lies between 1936 and 2304 (2120), where its
+    // footprint's corners x 10 and 13 would average 2152.
+    const sloped = impactZ(Array.from({ length: 65 }, (_, x) => new Int32Array(65).fill(16 * x * x)));
+
+    expect(flat).toBeDefined();
+    expect((sloped ?? 0) - (flat ?? 0)).toBeCloseTo(-2120 / 128);
+  });
+
   it('retains the old flight while the next launch is pending and lets both flights coexist', () => {
     const { controller, visuals, timing, update } = flightFixture();
     controller.launchProjectile(visuals, 29000, [0, 0], [10, 0], 1, 5, 0, undefined, {

@@ -12,7 +12,8 @@ import { LocModelLoader } from '../../rs/config/loctype/LocModelLoader';
 import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import { LocType } from '../../rs/config/loctype/LocType';
 import { SpotAnimType } from '../../rs/config/spotanimtype/SpotAnimType';
-import type { MapSquareData } from '../../rs/map/MapLoader';
+import { MAX_LEVELS, type MapSquareData } from '../../rs/map/MapLoader';
+import { createTerrainContext } from '../../rs/map/mapSquareBlock';
 import { ModelData } from '../../rs/model/ModelData';
 import { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
 import { ResidentMeshEmbedder } from '../../test/helpers/residentMeshDraws';
@@ -492,6 +493,132 @@ describe('SceneCompositor tile grid', () => {
 
     expect(gridCommands(draw(null))).toEqual([]);
     expect(gridCommands(draw(style, '2d'))).toEqual([]);
+    scene.dispose();
+  });
+});
+
+describe('SceneCompositor overlays on an arena with floor LOCs', () => {
+  /**
+   * A platform of bridge tiles (x 21–29, level 1 drawn 104 above level 0) on -144 ground in -88 ground, with floor LOC
+   * tops on x 22–28 at the bridge's -248, so the lifted height grid gives the corners on x 22 and 29 to the floor.
+   */
+  function platformScene() {
+    const level = <T>(make: () => T) => Array.from({ length: MAX_LEVELS }, () => Array.from({ length: 64 }, make));
+    const platform = (x: number) => x >= 22 && x <= 29;
+    const map: MapSquareData = {
+      mapX: 32,
+      mapY: 99,
+      tileHeights: Array.from({ length: MAX_LEVELS }, (_, l) =>
+        Array.from({ length: 65 }, (_, x) => new Int32Array(65).fill((platform(x) ? -144 : -88) - (l === 1 ? 104 : 0))),
+      ),
+      tileUnderlays: level(() => new Uint16Array(64)),
+      tileOverlays: level(() => new Int16Array(64)),
+      tileShapes: level(() => new Uint8Array(64)),
+      tileRotations: level(() => new Uint8Array(64)),
+      tileRenderFlags: level(() => new Uint8Array(64)),
+      tileLightOcclusions: Array.from({ length: MAX_LEVELS }, () =>
+        Array.from({ length: 65 }, () => new Uint8Array(65)),
+      ),
+    };
+    const floors = new Map<string, number>();
+    for (let y = 0; y < 64; y++) {
+      for (let x = 21; x <= 29; x++) map.tileRenderFlags[1][x][y] = 2;
+      for (let x = 22; x <= 28; x++) floors.set(`${x},${y}`, -248);
+    }
+    const scene = new TestCompositor();
+    scene['surfaceHeightResolver'].setTerrain([
+      {
+        terrain: createTerrainContext(map, (x, y) => (x === 32 && y === 99 ? map : undefined)),
+        tileOffsetX: 0,
+        tileOffsetY: 0,
+      },
+    ]);
+    scene['floorHeights'] = floors;
+    scene['prepareCenterTerrain'](map.tileHeights[0], { minX: 18, maxX: 25, minY: 34, maxY: 38, width: 8, height: 5 });
+    return scene;
+  }
+
+  /**
+   * Cache height units (up is positive) of a mesh's vertices by their nearest whole x where `keep` holds, without the
+   * 0.01 lift.
+   */
+  const heightsByX = (
+    { positions }: { positions: Float32Array },
+    keep: (x: number, y: number) => boolean = () => true,
+  ) => {
+    const heights = new Map<number, Set<number>>();
+    for (let i = 0; i < positions.length; i += 3) {
+      if (!keep(positions[i], positions[i + 1])) continue;
+      const x = Math.round(positions[i]);
+      heights.set(x, (heights.get(x) ?? new Set()).add(Math.round((positions[i + 2] - 0.01) * 128)));
+    }
+    return Object.fromEntries([...heights].map(([x, values]) => [x, [...values].sort((a, b) => a - b)]));
+  };
+
+  it('runs a line marker on the bridge level its tile marker uses, not up the lifted corner beside it', () => {
+    const scene = platformScene();
+    // The rim tile's marker: its west corners on the bridge (192), its east ones on the floor (248).
+    expect(heightsByX(scene['createOutlineMesh3D'](21, 36, 21, 36, 100))).toEqual({ 21: [192], 22: [248] });
+    // A line along that tile's south edge agrees, where the height grid alone would drop its west end to 88.
+    expect(heightsByX(scene['createEdgeMesh3D'](21, 36, 22, 36, 100))).toEqual({ 21: [192], 22: [248] });
+    // Between two ground tiles beside the platform it stays flat, as their markers do.
+    expect(heightsByX(scene['createEdgeMesh3D'](20, 36, 21, 36, 100))).toEqual({ 20: [88], 21: [88] });
+    expect(heightsByX(scene['createOutlineMesh3D'](20, 36, 20, 36, 100))).toEqual({ 20: [88], 21: [88] });
+    // Where the ground meets the rim, the line runs on the upper of the two.
+    expect(heightsByX(scene['createEdgeMesh3D'](21, 36, 21, 37, 100))).toEqual({ 21: [192] });
+    scene.dispose();
+  });
+
+  it('joins two lines at the height of the higher one', () => {
+    const scene = platformScene();
+    const joins = scene['createJoinedEdgeCommands'](
+      [
+        [
+          [21, 36],
+          [22, 36],
+        ],
+        [
+          [21, 36],
+          [21, 37],
+        ],
+      ],
+      null,
+      { color: { r: 1, g: 1, b: 1, a: 1 }, widthPx: 2, hslColor: 100, zIndex: 0 },
+    ).filter((command) => command.kind === 'mesh3d' && command.meshId.startsWith('edge-join-'));
+    expect(joins).toHaveLength(1);
+    const positions = joins[0] && 'positions' in joins[0] ? joins[0].positions : undefined;
+    if (!(positions instanceof Float32Array)) expect.fail('Expected the corner join');
+    expect(new Set(Object.values(heightsByX({ positions })).flat())).toEqual(new Set([192]));
+    scene.dispose();
+  });
+
+  it('lays the tile grid on the same heights, each line on its own edge', () => {
+    const scene = platformScene();
+    const queue = createQueue();
+    scene['buildTileGrid3D'](queue, { color: '#ffffff', opacity: 0.3, width: 1 });
+    const [grid] = queue.commands;
+    const positions = grid && 'positions' in grid ? grid.positions : undefined;
+    if (!(positions instanceof Float32Array)) expect.fail('Expected the tile grid');
+    // The east-west line on y 36: the ground segment ends on x 21 at 88 and the rim's segment starts there at 192.
+    const row = heightsByX({ positions }, (x, y) => Number.isInteger(x) && Math.abs(y - 36) < 0.1);
+    expect(row[21]).toEqual([88, 192]);
+    expect(row[22]).toEqual([248]);
+    scene.dispose();
+  });
+
+  it('keeps the height grid for every overlay when the arena has no floor LOCs', () => {
+    const scene = platformScene();
+    scene['floorHeights'] = new Map();
+    scene['prepareCenterTerrain'](scene['baseTerrainHeights'] as Int32Array[], {
+      minX: 18,
+      maxX: 25,
+      minY: 34,
+      maxY: 38,
+      width: 8,
+      height: 5,
+    });
+    expect(heightsByX(scene['createEdgeMesh3D'](21, 36, 22, 36, 100))).toEqual({ 21: [88], 22: [144] });
+    expect(scene['createEdgeMesh3D'](21, 36, 22, 36, 100).meshId).not.toContain('-on-floor');
     scene.dispose();
   });
 });

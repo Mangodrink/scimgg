@@ -306,12 +306,20 @@ export class PlayerAnimationController {
   }
 
   /**
+   * A stumble (a push's), gated as a flinch is: an attack playing at a higher forced priority keeps the slot. Recorded
+   * (R3 tick 184): a rock's push mid-crossbow-shot (forced priority 6) showed no stumble (1114, priority 5).
+   */
+  triggerStumble(sequence: AnimationSequence): void {
+    this.enqueueSignal({ type: 'block', overrideSequence: sequence });
+  }
+
+  /**
    * OSRS animation arbitration for the player's single primary slot: an incoming
    * sequence may only take it when `incoming.forcedPriority >= current.forcedPriority`
    * (seq config opcode 5). A losing sequence is discarded outright — it does not
    * restart the clip that is playing.
    *
-   * Only the flinch is gated. Attack/consume/intro are player-initiated actions
+   * Only the flinch and a stumble (`triggerStumble`) are gated. Attack/consume/intro are player-initiated actions
    * that always claim the slot, and with real cache values gating them would be a
    * no-op anyway: every weapon attack seq explicitly sets `forcedPriority` 6
    * (`human_sword_slash`, `human_bow`, `scythe_of_vitur_attack`,
@@ -524,7 +532,7 @@ export class PlayerAnimationController {
         this.introAnimCompleted = false;
         this.refreshCurrentPoseSequence();
       } else if (signal.type === 'block') {
-        const blockSeq = this.animationSet.block;
+        const blockSeq = signal.overrideSequence ?? this.animationSet.block;
         if (blockSeq && this.canReplacePrimaryWith(blockSeq)) {
           this.primarySequence = blockSeq;
           this.primaryAnimFrame = 0;

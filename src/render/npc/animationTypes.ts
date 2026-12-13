@@ -40,6 +40,8 @@ export interface NpcAnimationSet {
   walk?: AnimClipRef;
   attack?: AnimClipRef;
   attackClips?: Record<string, AnimClipRef>;
+  /** `attackClips` keys that skip the forced-priority check (`EncounterNpcTypeRenderConfig.interruptClips`). */
+  interruptClips?: ReadonlySet<string>;
   death?: AnimClipRef;
   /** Death clips keyed by snapshot `deathCause`, played instead of `death` for that cause. */
   deathClips?: Record<string, AnimClipRef>;
@@ -84,6 +86,8 @@ export interface AttackSignal {
   durationClientTicks?: number;
   delayClientTicks?: number;
   source?: string;
+  /** Takes the slot whatever is playing (`NpcAnimationSet.interruptClips`). */
+  interrupts?: boolean;
 }
 
 export type AnimationSignal = AttackSignal;
@@ -93,6 +97,8 @@ export interface TriggerAttackOptions {
   durationClientTicks?: number;
   delayClientTicks?: number;
   source?: string;
+  /** Takes the slot whatever is playing (`NpcAnimationSet.interruptClips`). */
+  interrupts?: boolean;
 }
 
 export interface NpcAnimModelAdapter {

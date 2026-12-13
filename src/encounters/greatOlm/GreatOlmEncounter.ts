@@ -68,8 +68,10 @@ import {
   buildOlmArenaConfig,
   GREAT_OLM_KIND,
   isInOlmFov,
+  isOlmElement,
   isOlmMainFloorTile,
   lateralOffset,
+  OLM_ACID_SPLASH_EVENT,
   OLM_ARENA_RECT,
   OLM_AUTO_HEAL_END_EVENT,
   OLM_CHEST_TILE,
@@ -77,6 +79,8 @@ import {
   OLM_CLAW_SPECIAL_EVENT,
   OLM_CRYSTAL_BURST_EVENT,
   OLM_CYCLE_STEP,
+  OLM_ELEMENT_CHAT_COLORS,
+  OLM_ELEMENTS,
   OLM_ENTRANCE_Y,
   OLM_EXIT_CRYSTAL_EVENT,
   OLM_EXIT_CRYSTAL_SHATTER_TICKS,
@@ -92,6 +96,8 @@ import {
   OLM_TRANSITION_WAVE_SOUND_ORIGIN,
   type OlmClawSpecial,
   type OlmCycleStep,
+  type OlmElement,
+  type OlmElementState,
   type OlmHeadDirection,
   type OlmPhase,
   type OlmSide,
@@ -102,7 +108,15 @@ import {
   olmMouthTile,
   type PrayerSphereType,
 } from './constants';
-import { buildGreatOlmControls, OLM_SIDE_KEY, OLM_START_PHASE_KEY } from './controls';
+import { buildGreatOlmControls, OLM_ELEMENT_KEY, OLM_SIDE_KEY, OLM_START_PHASE_KEY } from './controls';
+import { OLM_FLOOR_INDEX_MAX, olmFacedFloorIndexRange, pickStratifiedFloorTiles } from './floorTargeting';
+import {
+  chooseHeadAttack,
+  type ElementalAttackId,
+  type HeadAttackReadyAt,
+  initialHeadAttackReadyAt,
+  startHeadAttackCooldowns,
+} from './headAttacks';
 import type { GreatOlmPublicState, OlmCueCut, OlmPartLoc } from './snapshot';
 
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
@@ -152,8 +166,6 @@ const P3_SPECIALS: readonly OlmClawSpecial[] = [
   OLM_CLAW_SPECIAL.LEFT_HAND_HEAL,
 ];
 
-const ALL_SPHERES: readonly PrayerSphereType[] = ['magic', 'range', 'melee'];
-
 /** Solo Normal standard auto max hits by phase (OSRS Wiki infobox & 101 unscaled solo Normal RuneLogs kills). */
 const OLM_AUTO_MAX_HIT_P1_P2 = 27;
 const OLM_AUTO_MAX_HIT_P3 = 28;
@@ -163,6 +175,12 @@ const OLM_AUTO_PROTECTED_SHARE = 0.25;
 /** Auto flight: `endDelayCycles = 46 + 5 * chebyshev(mouth tile, player tile)` (great-olm-facts-spec.md). */
 const OLM_AUTO_BASE_END_CYCLES = 46;
 const OLM_AUTO_CYCLES_PER_TILE = 5;
+/**
+ * The slower head projectiles to a tile (Acid Spray, Life Siphon): `46 + 10 * chebyshev(mouth tile,
+ * target tile)` end cycles (great-olm-facts-spec.md).
+ */
+const OLM_SLOW_HEAD_PROJECTILE_BASE_END_CYCLES = 46;
+const OLM_SLOW_HEAD_PROJECTILE_CYCLES_PER_TILE = 10;
 /** Each head attack (standard auto, Prayer Sphere, or phase attack) keeps the current style with a 4/5 chance. */
 const OLM_AUTO_STYLE_KEEP_CHANCE = 0.8;
 /** Left Claw clenches after taking >= 30 melee damage (floor(600 / 20)) within a fixed 8-tick NULL/SPECIAL bucket while Right Claw lives. */
@@ -211,14 +229,25 @@ const OLM_P1_FIRST_ACTION_TICKS = 7;
 const OLM_PRAYER_SPHERE_DELAY_TICKS = 6;
 /** Minimum spacing between Prayer Spheres: blocks +4/+8/+12/+16 ticks (16t CD), earliest next at +20t via catch-up (RuneLogs 1,385 saps). */
 const OLM_PRAYER_SPHERE_COOLDOWN_TICKS = 20;
-/** Shared minimum spacing between elemental phase-specific head attacks: blocks <= 16t, earliest next at +20t (RSProx). */
-const OLM_PHASE_SPECIAL_COOLDOWN_TICKS = 20;
-/** Minimum spacing between Head Phase Life Siphons: separate 76t lockout (earliest next at +80t), not blocked by elemental 16t CD (RSProx). */
-const OLM_LIFE_SIPHON_COOLDOWN_TICKS = 80;
-/** First 3 head attacks of a phase cannot roll elemental phase-specific attacks (0/63 across RSProx). */
-const OLM_PHASE_SPECIAL_START_LOCKOUT_ATTACKS = 3;
-/** Chance on a standard-attack / special-fallback roll to fire a Prayer Sphere when off cooldown. */
-const OLM_PRAYER_SPHERE_FALLBACK_CHANCE = 1 / 12;
+/** Acid Drip pools on cast + 1 through cast + 24 (policy: one capture ends by + 23; open question 30). */
+const OLM_ACID_DRIP_TICKS = 24;
+/** An acid pool stands this many ticks from its LOC add to its delete: 15 for a drip pool, 14 for a spray pool (RSProx). */
+const OLM_ACID_DRIP_POOL_TICKS = 15;
+const OLM_ACID_SPRAY_POOL_TICKS = 14;
+/** An acid pool hits for 3–6 on the poison splat and poisons at severity 10 (RSProx; Wiki). */
+const OLM_ACID_POOL_MIN_DAMAGE = 3;
+const OLM_ACID_POOL_MAX_DAMAGE = 6;
+const OLM_ACID_POOL_POISON_SEVERITY = 10;
+/** Spits per Acid Spray at raid scale 1, weighted as seen in solo kills; larger raids throw more (open question 30). */
+const OLM_ACID_SPRAY_COUNT_WEIGHTS: readonly (readonly [count: number, weight: number])[] = [
+  [7, 3],
+  [8, 9],
+  [9, 3],
+  [10, 1],
+];
+const OLM_ACID_DRIP_MESSAGE = 'The Great Olm has smothered you in acid. It starts to drip off slowly.';
+/** Sent as `<col=ff0000>` (RSProx). */
+const OLM_ACID_DRIP_MESSAGE_COLOR = '#ff0000';
 /** Lightning bolt damage, typeless: 5–15 in P1/P2, 5–16 (floor(15 * 1.08)) in P3 (90 solo/group Normal RuneLogs single hits). */
 const OLM_LIGHTNING_MIN_DAMAGE = 5;
 const OLM_LIGHTNING_MAX_DAMAGE_P1_P2 = 15;
@@ -251,19 +280,12 @@ const OLM_FALLING_CRYSTAL_LAND_TICKS = 4;
 const OLM_FALLING_CRYSTAL_SHATTER_HEIGHT = 20;
 /** Falling crystal waves come every 2 ticks, alternating 1 crystal on the player and 3 on random tiles. */
 const OLM_CRYSTAL_WAVE_INTERVAL_TICKS = 2;
-/**
- * A triple's tiles: numbered `i = 10 * (y - 35) + (x - 28)` over rows 35–51 and `[28, 52]` (171 tiles),
- * one uniformly from each of 3 bands of 57 (1,356/1,356 recorded triples; never `i > 170`).
- */
-const OLM_TRIPLE_CRYSTAL_TILES = 171;
-const OLM_TRIPLE_CRYSTAL_BANDS = 3;
+/** A falling crystal triple: 3 stratified picks over the whole floor (`pickStratifiedFloorTiles`). */
+const OLM_TRIPLE_CRYSTAL_COUNT = 3;
 /** Transition waves run from the head's fall + 6 through the rise (fall + 34). */
 const OLM_TRANSITION_CRYSTALS_AFTER_FALL_TICKS = 6;
 /** Life Siphon resolves at cast + 8 whatever the flight time (15/15 recorded casts). */
 const OLM_LIFE_SIPHON_RESOLVE_TICKS = 8;
-/** Life Siphon flight: `endDelayCycles = 46 + 10 * chebyshev(mouth tile, pool tile)` (30/30 recorded projectiles). */
-const OLM_LIFE_SIPHON_BASE_END_CYCLES = 46;
-const OLM_LIFE_SIPHON_CYCLES_PER_TILE = 10;
 /** The head heals five times a Life Siphon's damage (Wiki Great_Olm; recordings). */
 const OLM_LIFE_SIPHON_HEAL_MULTIPLIER = 5;
 /**
@@ -308,6 +330,13 @@ function olmAutoMaxHit(phase: OlmPhase): number {
   return OLM_AUTO_MAX_HIT_P1_P2;
 }
 
+function slowHeadProjectileEndCycles(mouth: Coordinate, target: Coordinate): number {
+  return (
+    OLM_SLOW_HEAD_PROJECTILE_BASE_END_CYCLES +
+    OLM_SLOW_HEAD_PROJECTILE_CYCLES_PER_TILE * chebyshevDistance(mouth, target)
+  );
+}
+
 function olmLightningMaxHit(phase: OlmPhase): number {
   return phase === 3 || phase === 'head' ? OLM_LIGHTNING_MAX_DAMAGE_P3 : OLM_LIGHTNING_MAX_DAMAGE_P1_P2;
 }
@@ -340,6 +369,20 @@ interface PendingHazardDamage {
   readonly tick: number;
   readonly damage: number;
   readonly source: 'OlmPrayerSphere' | 'OlmPortal';
+}
+
+/** An acid pool (LOC `30032`), gone on `expireTick`. */
+interface AcidPoolState {
+  readonly x: number;
+  readonly y: number;
+  readonly expireTick: number;
+}
+
+/** An Acid Spray spit in flight: its pool appears on `landTick`. */
+interface PendingAcidSplash {
+  readonly x: number;
+  readonly y: number;
+  readonly landTick: number;
 }
 
 /** Erupts on `eruptTick` (cast + 4, live trigger or real cast alike) and is gone the tick after. */
@@ -454,13 +497,17 @@ function parseSidePreference(value: unknown): OlmSidePreference {
 
 const OLM_CLAW_REGEN_ACTOR_IDS = { left: OLM_LEFT_CLAW_REGEN_ACTOR_ID, right: OLM_RIGHT_CLAW_REGEN_ACTOR_ID } as const;
 
+function parseElementPreference(value: unknown): OlmElement | 'random' {
+  return isOlmElement(value) ? value : 'random';
+}
+
 function tileKey(x: number, y: number): string {
   return `${x},${y}`;
 }
 
 export class GreatOlmEncounter implements Encounter {
   readonly kind = GREAT_OLM_KIND;
-  readonly runStartMechanicsKeys = [OLM_START_PHASE_KEY, OLM_SIDE_KEY, 'olmMageHandDead'] as const;
+  readonly runStartMechanicsKeys = [OLM_START_PHASE_KEY, OLM_SIDE_KEY, OLM_ELEMENT_KEY, 'olmMageHandDead'] as const;
 
   private encounterSeed: number;
   private random: () => number;
@@ -474,11 +521,13 @@ export class GreatOlmEncounter implements Encounter {
   // Run configuration (from mechanics)
   private startPhaseOption: OlmPhase = 1;
   private sidePreference: OlmSidePreference = 'east';
+  private elementPreference: OlmElement | 'random' = 'random';
   private startWithMageHandDead = false;
 
   // Encounter state
   private phase: OlmPhase = 1;
   private side: OlmSide = 'east';
+  private element: OlmElementState = 'acid';
   private headDirection: OlmHeadDirection = 'MIDDLE';
   private cycleStep: OlmCycleStep = OLM_CYCLE_STEP.AUTO_1;
   private specialIndex = 0;
@@ -540,9 +589,9 @@ export class GreatOlmEncounter implements Encounter {
 
   // Cooldowns
   private phaseHeadAttackCount = 0;
-  private phaseSpecialCooldown = 0;
+  /** Elemental and Life Siphon readiness, on the `phaseHeadAttackCount` clock (`headAttacks.ts`). */
+  private headAttackReadyAt: HeadAttackReadyAt = initialHeadAttackReadyAt();
   private prayerSphereCooldown = 0;
-  private lifeSiphonCooldown = 0;
 
   // Active hazards
   /** Restarts with every run: ids, and the falling crystals' drop tiles hashed from them, must replay. */
@@ -551,6 +600,12 @@ export class GreatOlmEncounter implements Encounter {
   private pendingHazardDamage: PendingHazardDamage[] = [];
   /** Spheres requested by the practice trigger, launched in the next NPC band. */
   private queuedDebugSpheres: PrayerSphereType[] = [];
+  /** The Acid Drip on the player: pools are added after `castTick` through `endTick`. */
+  private acidDrip: { readonly castTick: number; readonly endTick: number } | null = null;
+  private pendingAcidSplashes: PendingAcidSplash[] = [];
+  private acidPools: AcidPoolState[] = [];
+  /** The rise's element line is due in the next NPC band (a run start or phase jump has no tick events). */
+  private elementLinePending = false;
   private crystalBursts: CrystalBurstState[] = [];
   private lightningBolts: LightningBoltState[] = [];
   private portals: PortalState[] = [];
@@ -617,6 +672,7 @@ export class GreatOlmEncounter implements Encounter {
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx?: EncounterRunStartContext): void {
     this.startPhaseOption = parseStartPhase(mechanics[OLM_START_PHASE_KEY]);
     this.sidePreference = parseSidePreference(mechanics[OLM_SIDE_KEY]);
+    this.elementPreference = parseElementPreference(mechanics[OLM_ELEMENT_KEY]);
     this.startWithMageHandDead = mechanics.olmMageHandDead === true;
 
     this.random = mulberry32(this.encounterSeed);
@@ -751,6 +807,7 @@ export class GreatOlmEncounter implements Encounter {
   private initializeFreshState(tick: number): void {
     this.phase = this.startPhaseOption;
     this.side = this.chooseSide();
+    this.element = this.chooseElement(this.phase);
     this.resetCycleState();
     this.lastAutoStyle = this.random() < 0.5 ? 'magic' : 'range';
 
@@ -764,14 +821,14 @@ export class GreatOlmEncounter implements Encounter {
     this.resetCooldowns();
     this.clearAllHazardState();
     this.nextHazardId = 1;
+    this.elementLinePending = this.element !== 'empowered';
     this.initPartStatesForPhase(tick, this.startWithMageHandDead);
   }
 
   private resetCooldowns(): void {
     this.phaseHeadAttackCount = 0;
-    this.phaseSpecialCooldown = 0;
+    this.headAttackReadyAt = initialHeadAttackReadyAt();
     this.prayerSphereCooldown = 0;
-    this.lifeSiphonCooldown = 0;
   }
 
   private clearAllHazardState(): void {
@@ -780,6 +837,9 @@ export class GreatOlmEncounter implements Encounter {
     this.queuedDebugSpheres = [];
     this.pendingHeadHeals = [];
     this.landedLifeSiphonHeals = [];
+    this.acidDrip = null;
+    this.pendingAcidSplashes = [];
+    this.acidPools = [];
     this.crystalBursts = [];
     this.lightningBolts = [];
     this.portals = [];
@@ -796,6 +856,14 @@ export class GreatOlmEncounter implements Encounter {
     if (this.sidePreference === 'east') return 'east';
     if (this.sidePreference === 'west') return 'west';
     return this.random() < 0.5 ? 'east' : 'west';
+  }
+
+  private chooseElement(phase: OlmPhase, previous?: OlmElementState): OlmElementState {
+    if (phase === 3 || phase === 'head') return 'empowered';
+    if (this.elementPreference !== 'random') return this.elementPreference;
+    const pool = OLM_ELEMENTS.filter((candidate) => candidate !== previous);
+    const candidates = pool.length > 0 ? pool : OLM_ELEMENTS;
+    return candidates[Math.floor(this.random() * candidates.length)];
   }
 
   private reinstallArenaConfig(): void {
@@ -999,6 +1067,11 @@ export class GreatOlmEncounter implements Encounter {
     // discards the stale walk target).
     const startPos: Coordinate = [...this.livePlayerPos(ctx)];
 
+    if (this.elementLinePending) {
+      this.elementLinePending = false;
+      this.emitElementLine(ctx);
+    }
+
     // Advance one-shot LOC animations back to idle when their window finishes.
     this.tickPartAnimReturn(this.headAnim, ctx.tick);
     this.tickPartAnimReturn(this.leftClawAnim, ctx.tick);
@@ -1017,10 +1090,8 @@ export class GreatOlmEncounter implements Encounter {
     this.stepPendingSpheres(ctx, player, visuals);
     this.stepPendingHazardDamage(ctx, damages);
 
-    // Decrement special replacement cooldowns.
-    if (this.phaseSpecialCooldown > 0) this.phaseSpecialCooldown--;
+    // Only the sphere's cooldown counts ticks; the elemental ones count head attacks (`headAttacks.ts`).
     if (this.prayerSphereCooldown > 0) this.prayerSphereCooldown--;
-    if (this.lifeSiphonCooldown > 0) this.lifeSiphonCooldown--;
 
     // Before this tick's head action, which is already a Head Phase one (recordings: a Life Siphon
     // cast on the final stand tick, `NGECvgVC@5261`).
@@ -1062,6 +1133,8 @@ export class GreatOlmEncounter implements Encounter {
     this.stepLifeSiphons(ctx, startPos, damages, visuals);
     this.stepCrystalBursts(ctx, startPos, damages, visuals);
     this.stepPortals(ctx, startPos, visuals);
+    // After this band's shoves and teleports: a drip pools the tile they put the player on.
+    this.stepAcidPools(ctx, player, startPos, damages);
 
     emitEncounterVisual(ctx.tickEvents, visuals);
     return damages;
@@ -1187,6 +1260,12 @@ export class GreatOlmEncounter implements Encounter {
         this.queuedDebugSpheres.push(cmd.sphere);
         return { gameEvents: [] };
       }
+      case 'trigger-acid-drip': {
+        if (head) {
+          this.startAcidDrip(ctx.tick);
+        }
+        return { gameEvents: [] };
+      }
       case 'trigger-life-siphon': {
         if (head) {
           this.startLifeSiphon(ctx.tick, visuals);
@@ -1252,6 +1331,8 @@ export class GreatOlmEncounter implements Encounter {
     this.isComplete = false;
     this.victory = null;
     this.phase = targetPhase;
+    this.element = this.chooseElement(targetPhase);
+    this.elementLinePending = this.element !== 'empowered';
     this.resetCycleState();
 
     // An attack a replaced part already launched would otherwise land from the new fight: by id, as a
@@ -1479,15 +1560,10 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * Head attack selection (B1 model, verified against RSProx N = 693 & RuneLogs 212 full raids):
-   * 1. Roll 1/5 style switch on every head attack.
-   * 2. Roll 1/3 (P1/P2) or 1/2 (P3/Head) for the special pool:
-   *    - Elemental phase attacks (shared 20t cooldown + 3-attack phase-start elemental lockout);
-   *      until elemental phases land, an eligible elemental slot consumes the shared 20t cooldown
-   *      and falls back to a standard auto without rolling a Prayer Sphere.
-   *    - Head Phase Life Siphon (independent 80t cooldown, not gated by the shared elemental CD).
-   * 3. On a failed special roll or when no special is eligible, roll 1/12 for a Prayer Sphere
-   *    (subject to its own 20t cooldown), otherwise fire a standard Magic/Ranged auto.
+   * One head attack: the 1/5 style roll, then `chooseHeadAttack` (great-olm-facts-spec.md). A chosen
+   * elemental attack or Life Siphon starts its cooldowns; with Specials & Elements off a standard auto
+   * fires in its place, so every roll and the Prayer Sphere rate stay as with it on (great-olm-policy.md,
+   * Practice Controls).
    */
   private performHeadAttack(
     head: NpcActor,
@@ -1497,39 +1573,50 @@ export class GreatOlmEncounter implements Encounter {
     visuals: VisualBatch,
   ): void {
     const autoStyle = this.rollHeadAttackStyle();
-    const phaseAttackIndex = this.phaseHeadAttackCount;
-    this.phaseHeadAttackCount++;
-
-    const specialChance = this.isEmpowered() ? 0.5 : 1 / 3;
-    const elementalReady =
-      (this.phase === 'head' || phaseAttackIndex >= OLM_PHASE_SPECIAL_START_LOCKOUT_ATTACKS) &&
-      this.phaseSpecialCooldown === 0;
-    // The Specials toggle removes Life Siphon only; Prayer Spheres and the elemental fallback stay.
-    const lifeSiphonReady = this.phase === 'head' && this.lifeSiphonCooldown === 0 && mechanics.olmSpecials !== false;
-
-    if ((elementalReady || lifeSiphonReady) && this.random() < specialChance) {
-      if (lifeSiphonReady && !elementalReady) {
-        this.fireLifeSiphon(ctx, visuals);
+    const attackIndex = this.phaseHeadAttackCount++;
+    const choice = chooseHeadAttack(
+      {
+        phase: this.phase,
+        element: this.element,
+        attackIndex,
+        readyAt: this.headAttackReadyAt,
+        prayerSphereReady: this.prayerSphereCooldown === 0,
+      },
+      this.random,
+    );
+    switch (choice.kind) {
+      case 'elemental':
+      case 'lifeSiphon':
+        // An attack that can fail (#102's Flame Wall with no room) returns here, before its cooldowns,
+        // still firing the auto with specials off; it never falls back to Life Siphon.
+        startHeadAttackCooldowns(this.headAttackReadyAt, choice, attackIndex);
+        if (mechanics.olmSpecials === false) this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
+        else if (choice.kind === 'lifeSiphon') this.fireLifeSiphon(ctx, visuals);
+        else this.fireElementalAttack(choice.id, player, ctx, visuals);
         return;
-      }
-      if (lifeSiphonReady && elementalReady) {
-        if (this.random() < 1 / 3) {
-          this.fireLifeSiphon(ctx, visuals);
-          return;
-        }
-      }
-      this.phaseSpecialCooldown = OLM_PHASE_SPECIAL_COOLDOWN_TICKS;
-      this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
-      return;
+      case 'prayerSphere':
+        this.firePrayerSphere(player, choice.sphere, ctx, mechanics, visuals);
+        return;
+      case 'auto':
+        this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
+        return;
     }
+  }
 
-    if (this.prayerSphereCooldown === 0 && this.random() < OLM_PRAYER_SPHERE_FALLBACK_CHANCE) {
-      const sphere = ALL_SPHERES[Math.floor(this.random() * ALL_SPHERES.length)];
-      this.firePrayerSphere(player, sphere, ctx, mechanics, visuals);
-      return;
+  private fireElementalAttack(
+    id: ElementalAttackId,
+    player: PlayerActor,
+    ctx: EncounterContext,
+    visuals: VisualBatch,
+  ): void {
+    switch (id) {
+      case 'acidDrip':
+        this.fireAcidDrip(player, ctx, visuals);
+        return;
+      case 'acidSpray':
+        this.fireAcidSpray(ctx, visuals);
+        return;
     }
-
-    this.fireStandardAutoAttack(head, player, ctx, visuals, autoStyle);
   }
 
   private fireStandardAutoAttack(
@@ -1690,9 +1777,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /** Solo: one portal on any floor tile but the player's. */
   private spawnTeleportPortal(playerPos: Coordinate, tick: number): void {
-    const tile = this.pickRandomWalkableTile(
-      (candidate) => candidate[0] !== playerPos[0] || candidate[1] !== playerPos[1],
-    );
+    const tile = this.pickPortalTile(playerPos);
     if (tile) {
       this.portals.push({ id: `portal-${this.nextHazardId++}`, x: tile[0], y: tile[1], castTick: tick });
     }
@@ -1737,22 +1822,68 @@ export class GreatOlmEncounter implements Encounter {
     player.stats = withStatCurrent(player.stats, 'prayer', nextPoints);
   }
 
+  /** Acid Drip: a spit at the player on an auto's flight, the red chat line, then pools ({@link stepAcidPools}). */
+  private fireAcidDrip(player: PlayerActor, ctx: EncounterContext, visuals: VisualBatch): void {
+    this.startAcidDrip(ctx.tick);
+    emitGameMessage(ctx.tickEvents, OLM_ACID_DRIP_MESSAGE, OLM_ACID_DRIP_MESSAGE_COLOR);
+    const dist = chebyshevDistance(olmMouthTile(this.side, this.headDirection), ctx.playerPos);
+    this.pushHeadProjectile(
+      visuals,
+      OLM_SPOTANIMS.acidSpit,
+      actorVisualTarget(player),
+      OLM_AUTO_BASE_END_CYCLES + OLM_AUTO_CYCLES_PER_TILE * dist,
+      160,
+      0,
+    );
+  }
+
+  /** The drip adds its first pool on the next tick, whatever the projectile's flight. */
+  private startAcidDrip(castTick: number): void {
+    this.acidDrip = { castTick, endTick: castTick + OLM_ACID_DRIP_TICKS };
+  }
+
+  /**
+   * Acid Spray, with no chat line: its spits on the faced floor, each pool a tick after its spit's hit
+   * delay, in the later delayed-action timing the simulator keeps (great-olm-policy.md).
+   */
+  private fireAcidSpray(ctx: EncounterContext, visuals: VisualBatch): void {
+    const mouth = olmMouthTile(this.side, this.headDirection);
+    const [lo, hi] = olmFacedFloorIndexRange(mouth);
+    for (const tile of pickStratifiedFloorTiles(lo, hi, this.rollAcidSprayCount(), this.random)) {
+      const endDelayCycles = slowHeadProjectileEndCycles(mouth, tile);
+      this.pushHeadProjectile(visuals, OLM_SPOTANIMS.acidSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
+      this.pendingAcidSplashes.push({
+        x: tile[0],
+        y: tile[1],
+        landTick: ctx.tick + this.impactTicksFromEndDelayCycles(endDelayCycles) + 1,
+      });
+    }
+  }
+
+  private rollAcidSprayCount(): number {
+    const total = OLM_ACID_SPRAY_COUNT_WEIGHTS.reduce((sum, [, weight]) => sum + weight, 0);
+    let roll = this.random() * total;
+    for (const [count, weight] of OLM_ACID_SPRAY_COUNT_WEIGHTS) {
+      roll -= weight;
+      if (roll < 0) return count;
+    }
+    return OLM_ACID_SPRAY_COUNT_WEIGHTS[OLM_ACID_SPRAY_COUNT_WEIGHTS.length - 1][0];
+  }
+
   private fireLifeSiphon(ctx: EncounterContext, visuals: VisualBatch): void {
-    this.lifeSiphonCooldown = OLM_LIFE_SIPHON_COOLDOWN_TICKS;
     emitGameMessage(ctx.tickEvents, 'The Great Olm prepares to absorb energy from anyone unprotected...');
     this.startLifeSiphon(ctx.tick, visuals);
   }
 
   /**
-   * Two pools on distinct random floor tiles (recordings: 1–11 tiles from the player), each shown once
-   * its projectile lands (its graphic sent at the cast, delayed to the landing); both resolve at cast + 8
-   * (`stepLifeSiphons`).
+   * Two pools on the faced floor, one in each half, each shown once its projectile lands (its graphic
+   * sent at the cast, delayed to the landing); both resolve at cast + 8 (`stepLifeSiphons`).
    */
   private startLifeSiphon(tick: number, visuals: VisualBatch): void {
     const mouth = olmMouthTile(this.side, this.headDirection);
-    const pools = this.pickDistinctWalkableTiles(2).map((tile) => {
-      const endDelayCycles =
-        OLM_LIFE_SIPHON_BASE_END_CYCLES + OLM_LIFE_SIPHON_CYCLES_PER_TILE * chebyshevDistance(mouth, tile);
+    const [lo, hi] = olmFacedFloorIndexRange(mouth);
+    const pools = pickStratifiedFloorTiles(lo, hi, 2, this.random).map((tile) => {
+      const endDelayCycles = slowHeadProjectileEndCycles(mouth, tile);
       this.pushHeadProjectile(visuals, OLM_SPOTANIMS.healSpit, { kind: 'tile', position: [...tile] }, endDelayCycles);
       visuals.graphics.push(tileGraphic(OLM_SPOTANIMS.lifeSiphonPool, tile[0], tile[1], endDelayCycles));
       // Shown from its landing, or from the first undelayed re-send if that comes first.
@@ -2053,9 +2184,9 @@ export class GreatOlmEncounter implements Encounter {
   }
 
   /**
-   * P1/P2 last claw death: Olm stops acting, the head falls on the next 2-tick heartbeat at least 3
-   * ticks after the claw's fall seq ({@link transitionFallDelay}) and rises on the other wall
-   * {@link OLM_FALL_TO_RISE_TICKS} later (`completeNpcBand` counts down).
+   * P1/P2 last claw death: the head keeps acting on its action beats (`stepActionCycle`), falls on the
+   * next 2-tick heartbeat at least 3 ticks after the claw's fall seq ({@link transitionFallDelay}) and
+   * rises on the other wall {@link OLM_FALL_TO_RISE_TICKS} later (`completeNpcBand` counts down).
    */
   private beginPhaseTransition(fallOffset: number, ctx: EncounterContext): void {
     this.transitionTicks = this.transitionFallDelay(fallOffset) + OLM_FALL_TO_RISE_TICKS;
@@ -2089,19 +2220,20 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * The rise: the next phase's parts appear on the other wall, unattackable for
-   * {@link OLM_PART_UNATTACKABLE_TICKS}; their rise animations start a tick later
-   * (`startRiseAnimations`), and the first head action comes one action gap after the window.
+   * {@link OLM_PART_UNATTACKABLE_TICKS}; their rise animations start {@link OLM_RISE_SEQ_DELAY_TICKS}
+   * ticks later (`startRiseAnimations`), and the first head action comes one action gap after the
+   * window.
    */
   private completePhaseTransition(ctx: EncounterContext): void {
     const prevPhase = this.phase;
+    const prevElement = this.element;
 
     this.phase = prevPhase === 1 ? 2 : 3;
     this.side = this.side === 'east' ? 'west' : 'east';
+    this.element = this.chooseElement(this.phase, prevElement);
+    this.emitElementLine(ctx);
     this.resetCycleState();
-    this.phaseHeadAttackCount = 0;
-    this.phaseSpecialCooldown = 0;
-    this.prayerSphereCooldown = 0;
-    this.lifeSiphonCooldown = 0;
+    this.resetCooldowns();
 
     // Evict player from the newly occupied wall alcove if they stood in it during transition.
     const playerPos = this.livePlayerPos(ctx);
@@ -2153,6 +2285,23 @@ export class GreatOlmEncounter implements Encounter {
 
     this.risingTicks = OLM_PART_UNATTACKABLE_TICKS;
     this.reinstallArenaConfig();
+  }
+
+  /**
+   * "The Great Olm rises with the power of acid." as an elemental phase's parts appear, the element's
+   * name colored (RSProx; no line for P3).
+   */
+  private emitElementLine(ctx: EncounterContext): void {
+    if (this.element === 'empowered') return;
+    ctx.tickEvents.emit({
+      type: 'game_message',
+      kind: 'game',
+      segments: [
+        { text: 'The Great Olm rises with the power of ' },
+        { text: this.element, color: OLM_ELEMENT_CHAT_COLORS[this.element] },
+        { text: '.' },
+      ],
+    });
   }
 
   private startRiseAnimations(ctx: EncounterContext): void {
@@ -2278,6 +2427,9 @@ export class GreatOlmEncounter implements Encounter {
    * damage is always due before a fall could clear it.
    */
   private clearTemporaryEffects(): void {
+    // Spits still in flight leave no pool; a drip runs on (live kills: drips cast 2 ticks before a
+    // fall kept adding pools for their full length).
+    this.pendingAcidSplashes = [];
     this.queuedDebugSpheres = [];
     this.pendingHeadHeals = [];
     this.lifeSiphons = [];
@@ -2328,7 +2480,7 @@ export class GreatOlmEncounter implements Encounter {
 
   /**
    * Falling crystal waves every 2 ticks while a window is open, alternating 1 crystal on the player's
-   * start-of-tick tile (`0 mod 4` action beats) and 3, one per band ({@link OLM_TRIPLE_CRYSTAL_TILES}) (`2 mod 4`
+   * start-of-tick tile (`0 mod 4` action beats) and 3 over the floor (`pickStratifiedFloorTiles`) (`2 mod 4`
    * half-beats; 24/24 across RSProx + outside.wiki, 41/41 single crystals on the solo player's tile).
    * The schedule keeps running while the toggles are off, so turning them back on keeps the cadence.
    */
@@ -2348,13 +2500,64 @@ export class GreatOlmEncounter implements Encounter {
     waves.nextTick = ctx.tick + OLM_CRYSTAL_WAVE_INTERVAL_TICKS;
     waves.single = !single;
     if (mechanics.olmAttacks === false || mechanics.olmSpecials === false) return;
-    const tiles = single ? [[...startPos] as Coordinate] : this.pickTripleCrystalTiles();
+    const tiles = single
+      ? [[...startPos] as Coordinate]
+      : pickStratifiedFloorTiles(0, OLM_FLOOR_INDEX_MAX, OLM_TRIPLE_CRYSTAL_COUNT, this.random);
     for (const tile of tiles) this.spawnFallingCrystal(tile, ctx.tick, visuals);
     // A transition wave's launch sound, once a wave (recordings: 600/600 P1/P2 transition waves, none
     // in the Head Phase, `OeNrkmq8@3447`).
     if (Number.isFinite(waves.endTick)) {
       ctx.tickEvents.emit({ type: OLM_TRANSITION_WAVE_EVENT, position: [...OLM_TRANSITION_WAVE_SOUND_ORIGIN] });
     }
+  }
+
+  /**
+   * Acid pools, after this band's other hazards. A pool hits a player who started the tick on it, from
+   * the tick after it appears through the tick it goes: the hit is judged before this tick's pools are
+   * added. Then expired pools go, spray pools land, and a drip pools the tile the player is on and the
+   * tiles last tick's steps passed. A tile that already has a pool keeps it, and its end (RSProx).
+   */
+  private stepAcidPools(
+    ctx: EncounterContext,
+    player: PlayerActor,
+    startPos: Coordinate,
+    damages: EnvironmentalDamage[],
+  ): void {
+    const tick = ctx.tick;
+    if (this.acidPools.some((pool) => pool.x === startPos[0] && pool.y === startPos[1])) {
+      damages.push({
+        baseDamage: this.randomInt(OLM_ACID_POOL_MIN_DAMAGE, OLM_ACID_POOL_MAX_DAMAGE),
+        attackType: 'typeless',
+        source: 'OlmAcidPool',
+        applyPoison: OLM_ACID_POOL_POISON_SEVERITY,
+        hitsplatType: 'poison',
+      });
+    }
+    this.acidPools = this.acidPools.filter((pool) => pool.expireTick > tick);
+
+    const inFlight: PendingAcidSplash[] = [];
+    for (const splash of this.pendingAcidSplashes) {
+      if (tick < splash.landTick) {
+        inFlight.push(splash);
+        continue;
+      }
+      this.addAcidPool(splash.x, splash.y, tick, OLM_ACID_SPRAY_POOL_TICKS);
+      ctx.tickEvents.emit({ type: OLM_ACID_SPLASH_EVENT, position: [splash.x, splash.y] });
+    }
+    this.pendingAcidSplashes = inFlight;
+
+    const drip = this.acidDrip;
+    if (drip && tick > drip.castTick) {
+      for (const [x, y] of [...player.movementPath, this.livePlayerPos(ctx)]) {
+        this.addAcidPool(x, y, tick, OLM_ACID_DRIP_POOL_TICKS);
+      }
+      if (tick >= drip.endTick) this.acidDrip = null;
+    }
+  }
+
+  private addAcidPool(x: number, y: number, tick: number, lifeTicks: number): void {
+    if (this.acidPools.some((pool) => pool.x === x && pool.y === y)) return;
+    this.acidPools.push({ x, y, expireTick: tick + lifeTicks });
   }
 
   private stepCrystalBursts(
@@ -2558,6 +2761,17 @@ export class GreatOlmEncounter implements Encounter {
     return min + Math.floor(this.random() * (max - min + 1));
   }
 
+  /** The whole floor but the player's tile, shuffled in full (the replayed draws), and its first tile. */
+  private pickPortalTile(playerPos: Coordinate): Coordinate | null {
+    const candidates: Coordinate[] = [];
+    for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
+      for (let y = OLM_ARENA_RECT.minY; y <= OLM_ARENA_RECT.maxY; y++) {
+        if (isOlmMainFloorTile(x, y) && (x !== playerPos[0] || y !== playerPos[1])) candidates.push([x, y]);
+      }
+    }
+    return this.shuffleInPlace(candidates)[0] ?? null;
+  }
+
   private shuffleInPlace<T>(items: T[]): T[] {
     for (let i = items.length - 1; i > 0; i--) {
       const j = Math.floor(this.random() * (i + 1));
@@ -2568,37 +2782,11 @@ export class GreatOlmEncounter implements Encounter {
     return items;
   }
 
-  /** One tile from each band of {@link OLM_TRIPLE_CRYSTAL_TILES}. */
-  private pickTripleCrystalTiles(): Coordinate[] {
-    const rowLength = OLM_ARENA_RECT.maxX - OLM_ARENA_RECT.minX + 1;
-    const bandSize = OLM_TRIPLE_CRYSTAL_TILES / OLM_TRIPLE_CRYSTAL_BANDS;
-    return Array.from({ length: OLM_TRIPLE_CRYSTAL_BANDS }, (_, band): Coordinate => {
-      const i = band * bandSize + Math.floor(this.random() * bandSize);
-      return [OLM_ARENA_RECT.minX + (i % rowLength), OLM_ARENA_RECT.minY + Math.floor(i / rowLength)];
-    });
-  }
-
-  private pickRandomWalkableTile(predicate?: (tile: Coordinate) => boolean): Coordinate | null {
-    return this.pickDistinctWalkableTiles(1, predicate)[0] ?? null;
-  }
-
-  private pickDistinctWalkableTiles(count: number, predicate?: (tile: Coordinate) => boolean): Coordinate[] {
-    const candidates: Coordinate[] = [];
-    for (let x = OLM_ARENA_RECT.minX; x <= OLM_ARENA_RECT.maxX; x++) {
-      for (let y = OLM_ARENA_RECT.minY; y <= OLM_ARENA_RECT.maxY; y++) {
-        if (!isOlmMainFloorTile(x, y)) continue;
-        const coord: Coordinate = [x, y];
-        if (predicate && !predicate(coord)) continue;
-        candidates.push(coord);
-      }
-    }
-    return this.shuffleInPlace(candidates).slice(0, count);
-  }
-
   getSnapshot(ctx: EncounterSnapshotContext): GreatOlmSnapshot {
     const state: GreatOlmPublicState = {
       phase: this.phase,
       side: this.side,
+      element: this.element,
       headDirection: this.headDirection,
       cycleStep: this.cycleStep,
       shiftedAuto: this.shiftedAuto,
@@ -2631,6 +2819,7 @@ export class GreatOlmEncounter implements Encounter {
       },
       exitCrystalShatterTick: this.victory?.exitTick ?? null,
       cueCut: this.cueCut,
+      acidPools: this.acidPools.map(({ x, y, expireTick }) => ({ x, y, ticksRemaining: expireTick - ctx.tick })),
       crystalBursts: this.crystalBursts.map(({ x, y, eruptTick }) => ({
         x,
         y,
@@ -2657,6 +2846,7 @@ export class GreatOlmEncounter implements Encounter {
             : [],
         ),
       ),
+      acidDripTicks: this.acidDrip ? Math.max(0, this.acidDrip.endTick - ctx.tick) : 0,
     };
 
     return {

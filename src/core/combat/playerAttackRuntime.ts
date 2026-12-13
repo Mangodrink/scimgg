@@ -173,9 +173,11 @@ function applyWeaponStatEffects(
   stats: Readonly<EquipmentStats>,
 ): Readonly<EquipmentStats> {
   const weaponId = input.player.equipment.weapon;
+  // /w/Dizana's_quiver, rev 15376019: when charged, "arrows and bolts that are shot from either
+  // ammunition slot" gain +1 Ranged Strength and +10 Ranged accuracy, but "As the ammunition must be
+  // storable in the quiver", not blowpipe darts, chinchompas or the bow of Faerdhinen.
   const quiverStats =
     input.resources.kind === 'ammo' &&
-    input.resources.source === 'quiver' &&
     input.player.equipment.cape !== undefined &&
     CHARGED_DIZANA_QUIVER_IDS.has(input.player.equipment.cape) &&
     isQuiverStorableAmmo(input.resources.ammoId)

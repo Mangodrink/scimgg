@@ -11,6 +11,8 @@ export const ENCOUNTER_PLUGINS = {
   colosseumAdditions: { encounters: ['sol_heredit'], label: 'Colosseum' },
   // Only the Inferno's pillar LOCs (types/pillarAdditions.ts).
   infernoAdditions: { encounters: ['inferno'], label: 'Inferno' },
+  // Only the Leviathan's tornado and pathfinder (types/leviathanAdditions.ts).
+  leviathanAdditions: { encounters: ['leviathan'], label: 'Leviathan' },
   // Its NPC list covers the Inferno's waves and Zuk, and the Colosseum's warband (types/tzhaarHpTracker.ts).
   tzhaarHpTracker: { encounters: ['inferno', 'sol_heredit'], label: 'Inferno, Colosseum' },
   // Only Vardorvis' arena LOCs and his head's projectiles (types/vardorvisAdditions.ts).
@@ -28,6 +30,7 @@ export type EncounterPluginKey = keyof typeof ENCOUNTER_PLUGINS;
 const ENCOUNTER_PLUGIN_SECTION_NAMES: Readonly<Record<string, string>> = {
   inferno: 'Inferno',
   sol_heredit: 'Colosseum',
+  leviathan: 'Leviathan',
   // Players name the fight by its boss; his arena has no other name in use.
   vardorvis: 'Vardorvis',
 };

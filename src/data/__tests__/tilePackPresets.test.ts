@@ -93,6 +93,36 @@ describe('Duke tile-marker preset', () => {
   });
 });
 
+describe('Leviathan tile pack', () => {
+  it("round-trips the supplied export in the Leviathan's own region", () => {
+    const preset = getPresetsForEncounter('leviathan').find(({ id }) => id === 'leviathan_tiles');
+    expect(preset).toBeDefined();
+    expect(preset?.defaultActive).toBe(true);
+    const points: RuneLiteGroundMarkerPoint[] = JSON.parse(
+      exportRuneLiteMarkers(preset?.markers ?? [], 'leviathan') ?? '[]',
+    );
+    expect(points).toHaveLength(95);
+    expect(points.every(({ regionId, z }) => regionId === 8291 && z === 0)).toBe(true);
+    expect(points).toContainEqual({
+      regionId: 8291,
+      regionX: 21,
+      regionY: 39,
+      z: 0,
+      color: '#FF0CA596',
+      label: 'Lightning',
+    });
+    // A transparent border keeps its label and gets the stated fill.
+    expect(preset?.markers).toContainEqual({
+      x: 27,
+      y: 39,
+      color: '#0BEDAD',
+      opacity: 0,
+      fillOpacity: 0.2,
+      label: 'ww',
+    });
+  });
+});
+
 describe('Colosseum tile-marker preset', () => {
   function colosseumPack() {
     const preset = getPresetsForEncounter('sol_heredit').find((candidate) => candidate.id === 'sol_heredit_colosseum');

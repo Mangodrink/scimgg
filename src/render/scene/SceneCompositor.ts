@@ -42,7 +42,12 @@ import type { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
 import { packHsl } from '../../rs/util/ColorUtil';
 import type { LineMarker } from '../../types/lineMarkers';
 import { clampLineWidth, DEFAULT_LINE_MARKER_WIDTH, lineMarkerEndpoints } from '../../types/lineMarkers';
-import { type NpcHighlightEntry, type NpcHighlightMode, npcTrueTileBounds } from '../../types/npcHighlight';
+import {
+  npcTrueTileBounds,
+  type SceneNpcHighlight,
+  type SceneNpcHighlightMode,
+  tileRectEdges,
+} from '../../types/npcHighlight';
 import {
   DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   enabledPillarAdditions,
@@ -133,6 +138,7 @@ import {
 import { isNpcStandingAt } from '../npc/npcStanding';
 import { speechLineAt } from '../overlay/overheadSpeech';
 import { UIOverlayRenderer } from '../overlay/UIOverlayRenderer';
+import { applyColorOverride, type ColorOverride } from '../player/colorOverride';
 import { type PlayerAnimatedMeshPair, PlayerAnimationController } from '../player/PlayerAnimationController';
 import {
   firstFrameBasedSequence,
@@ -191,8 +197,9 @@ const NPC_CLICKBOX_OVERLAY_DEPTH_BIAS = 0.0005;
 /** One highlight to draw on one NPC, whichever plugin asked for it. */
 interface NpcHighlightDraw {
   readonly npc: NpcSnapshot;
-  readonly mode: NpcHighlightMode;
+  readonly mode: SceneNpcHighlightMode;
   readonly color: string;
+  readonly margin?: number;
 }
 /** Simulation actor id of the player; projectile aims resolve it to the visual position. */
 export const PLAYER_ACTOR_ID = 'player';
@@ -325,6 +332,16 @@ export class SceneCompositor {
   private terrainLoad: Promise<void> | null = null;
   private textureIndexMapper: TextureIndexMapper | null = null;
   protected terrainHeights: Int32Array[] | null = null;
+  /** The arena's height grid before floor LOC tops (`EncounterRenderConfig.floorLocs`) are laid over it. */
+  private baseTerrainHeights: Int32Array[] | null = null;
+  private floorHeights: ReadonlyMap<string, number> = new Map();
+  /**
+   * Ends the mesh id of every tile overlay once floor LOCs lift the height grid: the renderer caches buffers by mesh
+   * id, so one drawn before the LOCs loaded would stay at the height under the floor.
+   */
+  private get overlayHeightKey(): string {
+    return this.floorHeights.size > 0 ? '-on-floor' : '';
+  }
   protected readonly surfaceHeightResolver = new SceneSurfaceHeightResolver();
   /** The ground under a projectile or cue, on the arena's own level like the height grid actors stand on. */
   protected readonly resolveSurfaceHeight: SurfaceHeightResolver = (worldX, worldY) =>
@@ -373,6 +390,10 @@ export class SceneCompositor {
   protected latestSimulationState: SimulationState | null = null;
 
   private cachedPlayerMeshes: NpcMesh3DCommand[] = [];
+  private readonly overriddenPlayerColorCache = new Map<
+    string,
+    { readonly source: Float32Array; readonly override: ColorOverride; readonly result: Float32Array }
+  >();
   private playerLoading = false;
   private playerAppearance: PlayerAppearance = DEFAULT_MALE_APPEARANCE;
   private playerEquipment: PlayerEquipment = {};
@@ -1040,6 +1061,31 @@ export class SceneCompositor {
     return this.lastPlayerVisualCenter ?? [0, 0];
   }
 
+  /**
+   * The colour override the encounter puts on the player's model this frame (a glow, as in game), or null. The
+   * common scene has none.
+   */
+  protected playerColorOverride(_simulationState: SimulationState): ColorOverride | null {
+    return null;
+  }
+
+  /**
+   * The player's mesh part's colours recoloured by `override`, recomputed only when its colours or the override change;
+   * a part without colours keeps none.
+   */
+  private overriddenPlayerColors(part: NpcMesh3DCommand, override: ColorOverride): Float32Array | undefined {
+    const source = part.perVertexHslColors;
+    if (source === undefined) return undefined;
+    // Keyed by the part, opaque or transparent, not its mesh id, which every model rebuild versions: one entry each,
+    // replaced when a rebuild brings new colours, so a run of gear swaps under the glow keeps no old models alive.
+    const key = part.meshId.endsWith('-opaque') ? 'opaque' : 'transparent';
+    const cached = this.overriddenPlayerColorCache.get(key);
+    if (cached?.source === source && cached.override === override) return cached.result;
+    const result = applyColorOverride(source, override, part.perVertexTextureIds);
+    this.overriddenPlayerColorCache.set(key, { source, override, result });
+    return result;
+  }
+
   private applyPlayerAnimatedMesh(meshPair: PlayerAnimatedMeshPair): void {
     if (this.cachedPlayerMeshes.length === 0) return;
 
@@ -1659,6 +1705,10 @@ export class SceneCompositor {
         return [{ x: location.localX, y: location.localY, plane: location.level, raise: locType.raise }];
       }),
     );
+    this.floorHeights = floorLocHeights(locsWithTypes, this.encounterRenderConfig?.floorLocs);
+    this.surfaceHeightResolver.setFloorOverrides(this.floorHeights);
+    if (this.baseTerrainHeights && this.terrainBounds)
+      this.prepareCenterTerrain(this.baseTerrainHeights, this.terrainBounds);
     this.locRenderer.setTerrainHeights(this.terrainHeights);
     locModelLoader.setTextureLayerResolver(sharedModelTextureIndex.resolve);
     this.setSceneObjectLocModelLoader(locModelLoader);
@@ -1795,6 +1845,8 @@ export class SceneCompositor {
 
     this.cachedTerrainMeshes = [];
     this.terrainHeights = null;
+    this.baseTerrainHeights = null;
+    this.floorHeights = new Map();
     this.surfaceHeightResolver.clear();
     this.terrainBounds = null;
     this.cachedTileGrid = null;
@@ -2083,11 +2135,11 @@ export class SceneCompositor {
     const paused = ctx.timeline?.paused ?? ctx.replayPaused ?? false;
     const unprocessedEvents = this.getUnprocessedEvents(events);
     // Played once the tick's events are read, so the shove's own hit (a later flinch) cannot cut it.
-    let forcedMoveSeqId: number | undefined;
+    let forcedMove: { readonly sequenceId: number; readonly stumble: boolean } | undefined;
     for (const event of unprocessedEvents) {
       const eventRecord = event as Record<string, unknown>;
       if (!history && isCoreEvent(event, 'player_forced_move') && event.sequenceId !== undefined) {
-        forcedMoveSeqId = event.sequenceId;
+        forcedMove = { sequenceId: event.sequenceId, stumble: event.stumble === true };
       }
 
       const introSeqId = eventRecord.animationSeqId;
@@ -2179,9 +2231,10 @@ export class SceneCompositor {
         this._introAnimPlaying = true;
       }
     }
-    if (forcedMoveSeqId !== undefined) {
-      const knockback = this.loadFrameBasedSeqById(forcedMoveSeqId);
-      if (knockback) this.playerAnimController?.triggerAttackWithSequence(knockback);
+    if (forcedMove) {
+      const knockback = this.loadFrameBasedSeqById(forcedMove.sequenceId);
+      if (knockback && forcedMove.stumble) this.playerAnimController?.triggerStumble(knockback);
+      else if (knockback) this.playerAnimController?.triggerAttackWithSequence(knockback);
     }
     // Flush the pending player attack AFTER the intro flush so an attack that
     // becomes ready on the same frame wins over the intro (it's the newer action).
@@ -2312,12 +2365,12 @@ export class SceneCompositor {
       const simPathActive = playerMovementPath.length > 0;
       visualPosition = result.position;
       isVisuallyMoving = result.isVisuallyMoving;
-      simIsMoving = simPathActive;
+      locomotionState = result.locomotionState ?? null;
+      simIsMoving = simPathActive || locomotionState !== null;
       stepFacingAngle = result.facingAngle;
       stepTargetAngle = playerFacingAngle;
       visualIsRunning = (simPathActive || isVisuallyMoving) && playerIsRunning;
       isTurning = simPathActive && stepFacingAngle !== stepTargetAngle;
-      locomotionState = null;
     }
 
     this.lastPlayerVisualCenter = [visualPosition[0] + 0.5, visualPosition[1] + 0.5];
@@ -2453,6 +2506,9 @@ export class SceneCompositor {
           retainEffect: this.snapshotEffectFilter(simulationState),
           terrainHeights: this.terrainHeights,
           resolveSurfaceHeight: this.resolveSurfaceHeight,
+          ...(this.encounterRenderConfig?.groundGraphicsOnSurface
+            ? { resolveGroundGraphicHeight: this.resolveSurfaceHeight }
+            : {}),
         },
         this.replayProjectileWork,
       );
@@ -2607,6 +2663,7 @@ export class SceneCompositor {
       stepFacingAngle,
       options.tileIndicatorConfig ?? DEFAULT_TILE_INDICATOR_CONFIG,
       !hideLocalPlayer,
+      this.playerColorOverride(simulationState),
     );
     frameProfiler.endPhase('playerAnim');
 
@@ -2830,7 +2887,8 @@ export class SceneCompositor {
   }
 
   private prepareCenterTerrain(terrainHeights: Int32Array[], terrainBounds: ArenaBounds): void {
-    this.terrainHeights = terrainHeights;
+    this.baseTerrainHeights = terrainHeights;
+    this.terrainHeights = withFloorHeights(terrainHeights, this.floorHeights);
     this.npcInstanceManager.setTerrainHeights(this.terrainHeights);
     this.spotAnimRenderer.setTerrainHeights(this.terrainHeights);
     this.terrainBounds = terrainBounds;
@@ -3133,6 +3191,7 @@ export class SceneCompositor {
     tileIndicatorConfig: TileIndicatorConfig,
     /** False under Entity Hider's Hide local player: the Tile Indicators true tile is a plugin's and stays. */
     drawAvatar: boolean,
+    colorOverride: ColorOverride | null,
   ): void {
     const trueTileConfig = tileIndicatorConfig.trueTile;
     if (trueTileConfig.enabled) {
@@ -3217,6 +3276,7 @@ export class SceneCompositor {
         const playerCommand: NpcMesh3DCommand = {
           ...meshPart,
           modelMatrix,
+          ...(colorOverride ? { perVertexHslColors: this.overriddenPlayerColors(meshPart, colorOverride) } : {}),
         };
         queue.commands.push(playerCommand);
       }
@@ -3625,6 +3685,51 @@ export class SceneCompositor {
     return this.terrainBounds ?? { minX: 0, maxX: GRID_SIZE - 1, minY: 0, maxY: GRID_SIZE - 1 };
   }
 
+  /**
+   * World heights of the corners of an overlay on the tiles `minX, minY` to `maxX, maxY`. On an arena with floor LOCs
+   * they come from the map level of its middle tile, as in the client: the lifted height grid shares the platform's
+   * edge corners with the ground beside it, which would pull an outline there down the side.
+   */
+  private overlayCornerHeight(minX: number, minY: number, maxX = minX, maxY = minY): (x: number, y: number) => number {
+    const onLevel =
+      this.floorHeights.size > 0
+        ? this.surfaceHeightResolver.cornerHeightsOnLevelOf(
+            Math.floor((minX + maxX + 1) / 2),
+            Math.floor((minY + maxY + 1) / 2),
+          )
+        : undefined;
+    const corner = (x: number, y: number) => onLevel?.(x, y) ?? getTerrainHeight(this.terrainHeights, x, y);
+    return (x, y) => {
+      const [west, south] = [Math.floor(x), Math.floor(y)];
+      const [east, north] = [x - west, y - south];
+      if (east === 0 && north === 0) return -corner(x, y) / 128;
+      // Between tiles, under a moving NPC: interpolated, as the client reads the height of any point.
+      const along = (row: number) => corner(west, row) + (corner(west + 1, row) - corner(west, row)) * east;
+      return -(along(south) + (along(south + 1) - along(south)) * north) / 128;
+    };
+  }
+
+  /**
+   * World heights of the two ends of an overlay line along the one-tile edge from `ax, ay` to `bx, by` (a line marker,
+   * a joined border, the tile grid). On an arena with floor LOCs each end takes the higher of the two tiles the edge
+   * borders, each read as its tile marker is (`overlayCornerHeight`): a line where two floors meet runs on the upper
+   * one, as that tile's marker does, and a line between tiles of one floor stays on it rather than climbing to a
+   * corner it shares with a raised tile. Otherwise they are the height grid's corners.
+   */
+  private overlayEdgeHeights(ax: number, ay: number, bx: number, by: number): readonly [number, number] {
+    if (this.floorHeights.size === 0) {
+      return [
+        -getTerrainHeight(this.terrainHeights, ax, ay) / 128,
+        -getTerrainHeight(this.terrainHeights, bx, by) / 128,
+      ];
+    }
+    const [x, y] = [Math.min(ax, bx), Math.min(ay, by)];
+    // South and north of an east-west edge, west and east of a north-south one.
+    const before = ay === by ? this.overlayCornerHeight(x, y - 1) : this.overlayCornerHeight(x - 1, y);
+    const after = this.overlayCornerHeight(x, y);
+    return [Math.max(before(ax, ay), after(ax, ay)), Math.max(before(bx, by), after(bx, by))];
+  }
+
   protected createOutlineMesh3D(
     minTileX: number,
     minTileY: number,
@@ -3637,7 +3742,7 @@ export class SceneCompositor {
   ): NpcMesh3DCommand {
     const heightOffset = 0.01;
     const hw = lineWidth / 2;
-    const cornerHeight = (x: number, y: number) => -getTerrainHeight(this.terrainHeights, x, y) / 128;
+    const cornerHeight = this.overlayCornerHeight(minTileX, minTileY, maxTileX, maxTileY);
     let corners: [southwest: number, southeast: number, northwest: number, northeast: number] | null = null;
     // Straight from corner to corner, not over the ground between them, as RuneLite draws an area
     // (`Perspective.getCanvasTileAreaPoly`, commit 133ef297847e01144bf3e8223a9c7c2b5fb1d4c8).
@@ -3737,7 +3842,7 @@ export class SceneCompositor {
 
     const result: NpcMesh3DCommand = {
       kind: 'mesh3d',
-      meshId: `outline-${minTileX}-${minTileY}-${maxTileX}-${maxTileY}-${hslColor}-${opacity}-${lineWidth}`,
+      meshId: `outline-${minTileX}-${minTileY}-${maxTileX}-${maxTileY}-${hslColor}-${opacity}-${lineWidth}${this.overlayHeightKey}`,
       materialId: 'tile-outline',
       cullFace: 'none',
       modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -3764,11 +3869,12 @@ export class SceneCompositor {
     opacity: number = 1,
   ): NpcMesh3DCommand {
     const heightOffset = 0.01;
+    const cornerHeight = this.overlayCornerHeight(tileX, tileY);
 
-    const hSW = -getTerrainHeight(this.terrainHeights, tileX, tileY) / 128 + heightOffset;
-    const hSE = -getTerrainHeight(this.terrainHeights, tileX + 1, tileY) / 128 + heightOffset;
-    const hNE = -getTerrainHeight(this.terrainHeights, tileX + 1, tileY + 1) / 128 + heightOffset;
-    const hNW = -getTerrainHeight(this.terrainHeights, tileX, tileY + 1) / 128 + heightOffset;
+    const hSW = cornerHeight(tileX, tileY) + heightOffset;
+    const hSE = cornerHeight(tileX + 1, tileY) + heightOffset;
+    const hNE = cornerHeight(tileX + 1, tileY + 1) + heightOffset;
+    const hNW = cornerHeight(tileX, tileY + 1) + heightOffset;
 
     const x0 = tileX;
     const x1 = tileX + 1;
@@ -3898,7 +4004,7 @@ export class SceneCompositor {
 
     const result: NpcMesh3DCommand = {
       kind: 'mesh3d',
-      meshId: `corner-outline-${tileX}-${tileY}-${hslColor}-${opacity}-${lineWidth}`,
+      meshId: `corner-outline-${tileX}-${tileY}-${hslColor}-${opacity}-${lineWidth}${this.overlayHeightKey}`,
       materialId: 'tile-outline',
       cullFace: 'none',
       modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -4275,13 +4381,15 @@ export class SceneCompositor {
         const positions: number[] = [];
         const normals: number[] = [];
         const colors: number[] = [];
+        // As high as the higher of the two lines meeting here, so it covers both ends.
+        const joinHeight = Math.max(...neighbors.map(([nx, ny]) => this.overlayEdgeHeights(x, y, nx, ny)[0]));
         SceneCompositor.fillCornerGap(
           positions,
           normals,
           colors,
           x,
           y,
-          -getTerrainHeight(this.terrainHeights, x, y) / 128 + 0.01,
+          joinHeight + 0.01,
           width / 2,
           dirX,
           dirY,
@@ -4289,7 +4397,7 @@ export class SceneCompositor {
         );
         const cornerMesh: NpcMesh3DCommand = {
           kind: 'mesh3d',
-          meshId: `edge-join-${x}-${y}-${dirX}-${dirY}-${hslColor}-${opacity}-${width}`,
+          meshId: `edge-join-${x}-${y}-${dirX}-${dirY}-${hslColor}-${opacity}-${width}${this.overlayHeightKey}`,
           materialId: 'tile-outline',
           cullFace: 'none',
           modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -4318,7 +4426,6 @@ export class SceneCompositor {
   ): NpcMesh3DCommand {
     const heightOffset = 0.01;
     const hw = lineWidth / 2;
-    const h = (gx: number, gy: number) => -getTerrainHeight(this.terrainHeights, gx, gy) / 128 + heightOffset;
 
     const positions: number[] = [];
     const normals: number[] = [];
@@ -4330,8 +4437,9 @@ export class SceneCompositor {
       hslColors.push(hslColor);
     };
 
-    const hA = h(ax, ay);
-    const hB = h(bx, by);
+    const [groundA, groundB] = this.overlayEdgeHeights(ax, ay, bx, by);
+    const hA = groundA + heightOffset;
+    const hB = groundB + heightOffset;
     const horizontal = ay === by;
     const ox = horizontal ? 0 : hw;
     const oy = horizontal ? hw : 0;
@@ -4345,7 +4453,7 @@ export class SceneCompositor {
 
     const result: NpcMesh3DCommand = {
       kind: 'mesh3d',
-      meshId: `edge-${ax}-${ay}-${bx}-${by}-${hslColor}-${opacity}-${lineWidth}`,
+      meshId: `edge-${ax}-${ay}-${bx}-${by}-${hslColor}-${opacity}-${lineWidth}${this.overlayHeightKey}`,
       materialId: 'tile-outline',
       cullFace: 'none',
       modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -4365,11 +4473,11 @@ export class SceneCompositor {
   private buildNpcHighlights(
     queue: RenderQueue,
     projection: Projection2D,
-    highlights: NpcHighlightEntry[],
+    highlights: readonly SceneNpcHighlight[],
     npcs: NpcSnapshot[],
     is2D: boolean,
   ): void {
-    const highlightsByNpcType = new Map<number, NpcHighlightEntry[]>();
+    const highlightsByNpcType = new Map<number, SceneNpcHighlight[]>();
     for (const highlight of highlights) {
       const group = highlightsByNpcType.get(highlight.npcTypeId);
       if (group) {
@@ -4383,7 +4491,8 @@ export class SceneCompositor {
     for (const npc of npcs) {
       if (!npc.alive) continue;
       for (const highlight of highlightsByNpcType.get(npc.npcTypeId) ?? []) {
-        draws.push({ npc, mode: highlight.mode, color: highlight.color });
+        if (npc.hidden && highlight.drawWhileHidden === false) continue;
+        draws.push({ npc, mode: highlight.mode, color: highlight.color, margin: highlight.margin });
       }
     }
     this.drawNpcHighlights(queue, projection, draws, is2D);
@@ -4423,11 +4532,40 @@ export class SceneCompositor {
     let hitDataByActorId: Map<string, NpcHitTestData> | null = null;
     const bounds = this.getTileOverlayBounds();
 
-    for (const { npc, mode, color } of draws) {
+    for (const { npc, mode, color, margin } of draws) {
       const startX = Math.max(npc.position[0], bounds.minX);
       const endX = Math.min(npc.position[0] + npc.size, bounds.maxX + 1);
       const startY = Math.max(npc.position[1], bounds.minY);
       const endY = Math.min(npc.position[1] + npc.size, bounds.maxY + 1);
+
+      if (mode === 'tile' || (mode === 'trueTile' && margin)) {
+        const shown = mode === 'tile' ? this.npcInstanceManager.getVisualPosition(this.npcRenderIdOf(npc)) : null;
+        const { minX, minY, maxX, maxY } = npcTrueTileBounds(
+          { position: shown ?? npc.position, size: npc.size },
+          margin,
+        );
+        const hslColor = this.hexToPackedHsl(color);
+        const zIndex = Z_LAYERS.TILE_MARKERS + 1;
+        if (is2D) {
+          queue.commands.push(
+            ...this.createJoinedEdgeCommands(tileRectEdges(minX, minY, maxX, maxY), projection, {
+              color: rgbaFromHex(color),
+              widthPx: DEFAULT_TILE_MARKER_WIDTH,
+              hslColor,
+              zIndex,
+            }),
+          );
+        } else {
+          const width = margin ? markerWidthWorld(DEFAULT_TILE_MARKER_WIDTH) : 0.04;
+          queue.commands.push({
+            ...this.createOutlineMesh3D(minX, minY, maxX, maxY, hslColor, width, zIndex),
+            // One mesh rewritten as the NPC moves, not a new one for every place between two tiles.
+            meshId: `npc-highlight-tile-${npc.id}-${margin ?? 0}`,
+            animated: true,
+          } as NpcMesh3DCommand);
+        }
+        continue;
+      }
 
       if (mode === 'trueTile') {
         if (is2D) {
@@ -4646,7 +4784,7 @@ export class SceneCompositor {
       if (!style) return 'n';
       return `${style.enabled ? 1 : 0},${style.color},${style.opacity},${style.width},${style.cornerOnly ? 1 : 0}`;
     };
-    let key = `${hoveredTile?.[0] ?? 'n'},${hoveredTile?.[1] ?? 'n'}|${targetTile?.[0] ?? 'n'},${targetTile?.[1] ?? 'n'}|${playerTile[0]},${playerTile[1]}|${po ? `${po.style},${po.color},${po.lineWidth ?? ''}` : 'n'}|ti:${tileIndicatorStyleKey(tileIndicatorConfig?.trueTile)}|${tileIndicatorStyleKey(tileIndicatorConfig?.destinationTile)}|${tileIndicatorStyleKey(tileIndicatorConfig?.hoverTile)}`;
+    let key = `${this.overlayHeightKey}|${hoveredTile?.[0] ?? 'n'},${hoveredTile?.[1] ?? 'n'}|${targetTile?.[0] ?? 'n'},${targetTile?.[1] ?? 'n'}|${playerTile[0]},${playerTile[1]}|${po ? `${po.style},${po.color},${po.lineWidth ?? ''}` : 'n'}|ti:${tileIndicatorStyleKey(tileIndicatorConfig?.trueTile)}|${tileIndicatorStyleKey(tileIndicatorConfig?.destinationTile)}|${tileIndicatorStyleKey(tileIndicatorConfig?.hoverTile)}`;
     for (const npc of simulationState.npcs) {
       if (!npc.outline || !npc.alive) continue;
       const o = npc.outline;
@@ -4903,10 +5041,11 @@ export class SceneCompositor {
   ): void {
     if (!this.terrainHeights) return;
 
-    const h00 = -getTerrainHeight(this.terrainHeights, x, y) / 128 + heightOffset;
-    const h10 = -getTerrainHeight(this.terrainHeights, x + 1, y) / 128 + heightOffset;
-    const h01 = -getTerrainHeight(this.terrainHeights, x, y + 1) / 128 + heightOffset;
-    const h11 = -getTerrainHeight(this.terrainHeights, x + 1, y + 1) / 128 + heightOffset;
+    const cornerHeight = this.overlayCornerHeight(x, y);
+    const h00 = cornerHeight(x, y) + heightOffset;
+    const h10 = cornerHeight(x + 1, y) + heightOffset;
+    const h01 = cornerHeight(x, y + 1) + heightOffset;
+    const h11 = cornerHeight(x + 1, y + 1) + heightOffset;
 
     const positions = new Float32Array([
       x,
@@ -4934,7 +5073,7 @@ export class SceneCompositor {
 
     queue.commands.push({
       kind: 'mesh3d',
-      meshId: `${meshIdPrefix}-${x}-${y}`,
+      meshId: `${meshIdPrefix}-${x}-${y}${this.overlayHeightKey}`,
       materialId: 'tile-outline',
       cullFace: 'none',
       modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -5032,15 +5171,16 @@ export class SceneCompositor {
     const opacity = Math.min(1, style.opacity);
     const lineWidth = markerWidthWorld(clampTileGridWidth(style.width));
     const cached = this.cachedTileGrid;
-    if (cached?.heights !== heights || cached.command.meshId !== tileGridMeshId(bounds, hslColor, opacity, lineWidth)) {
+    const meshId = tileGridMeshId(bounds, hslColor, opacity, lineWidth) + this.overlayHeightKey;
+    if (cached?.heights !== heights || cached.command.meshId !== meshId) {
       const command = buildTileGridMesh({
         bounds,
-        cornerHeight: (x, y) => -getTerrainHeight(heights, x, y) / 128,
+        edgeHeights: (ax, ay, bx, by) => this.overlayEdgeHeights(ax, ay, bx, by),
         hslColor,
         opacity,
         lineWidth,
       });
-      this.cachedTileGrid = command ? { heights, command: { ...command, zIndex: Z_LAYERS.GRID } } : null;
+      this.cachedTileGrid = command ? { heights, command: { ...command, meshId, zIndex: Z_LAYERS.GRID } } : null;
     }
     if (this.cachedTileGrid) queue.commands.push(this.cachedTileGrid.command);
   }
@@ -5131,4 +5271,58 @@ function buildTerrainUpload(recipe: TerrainMeshRecipe): { upload: MeshUploadData
     upload: { positions, indices, uvs, perVertexTextureIds, perVertexHslColors, tileCoords },
     textureIds: [...textureIdSet].sort((a, b) => a - b),
   };
+}
+
+/**
+ * The top of each floor LOC (`EncounterRenderConfig.floorLocs`) by tile: its tile's mean corner height on
+ * its own level, the way a 1×1 centrepiece sits, less the authored `topHeight`.
+ */
+function floorLocHeights(
+  locsWithTypes: readonly LocWithType[],
+  floorLocs: EncounterRenderConfig['floorLocs'],
+): Map<string, number> {
+  const heights = new Map<string, number>();
+  if (!floorLocs) return heights;
+  const floors = new Map(floorLocs.map((floor) => [floor.locId, floor]));
+  for (const { location, mapSquareOffset, terrainHeightPlanes, terrainContextOrigin } of locsWithTypes) {
+    const floor = floors.get(location.id);
+    if (!floor || (floor.onTile && !floor.onTile(location.localX, location.localY))) continue;
+    const top = floor.topHeight;
+    const plane = terrainHeightPlanes[location.level];
+    if (!plane) continue;
+    const x = location.localX - mapSquareOffset.x + terrainContextOrigin.x;
+    const y = location.localY - mapSquareOffset.y + terrainContextOrigin.y;
+    const corners = [plane[x]?.[y], plane[x + 1]?.[y], plane[x + 1]?.[y + 1], plane[x]?.[y + 1]];
+    if (corners.some((corner) => corner === undefined)) continue;
+    const base = (corners as number[]).reduce((sum, corner) => sum + corner, 0) >> 2;
+    const tile = `${location.localX},${location.localY}`;
+    // A tile with several floor LOCs (a wall on a slab's edge) stands on the highest.
+    heights.set(tile, Math.min(heights.get(tile) ?? Number.POSITIVE_INFINITY, base - top));
+  }
+  return heights;
+}
+
+/**
+ * `heights` with each floor tile's four corners at its floor's top, so actors, NPCs, graphics and scene objects on it
+ * stand on the floor LOC rather than the terrain under it, and clicks pick it. Tile overlays (markers, outlines, line
+ * markers, the tile grid) do not read it: they take each tile's own map level (`overlayCornerHeight`,
+ * `overlayEdgeHeights`), since this grid gives a floor tile's edge corners to the ground beside it too. A copy: the
+ * map data is shared.
+ */
+function withFloorHeights(heights: Int32Array[], floors: ReadonlyMap<string, number>): Int32Array[] {
+  if (floors.size === 0) return heights;
+  const patched = heights.map((column) => Int32Array.from(column));
+  for (const [key, height] of floors) {
+    const [x, y] = key.split(',').map(Number);
+    for (const [cx, cy] of [
+      [x, y],
+      [x + 1, y],
+      [x + 1, y + 1],
+      [x, y + 1],
+    ]) {
+      const column = patched[cx];
+      if (column && cy >= 0 && cy < column.length) column[cy] = height;
+    }
+  }
+  return patched;
 }

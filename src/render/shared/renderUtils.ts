@@ -62,6 +62,16 @@ export function getLocCenterHeight(
   return -avgHeight / 128;
 }
 
+/**
+ * World Z of the ground an NPC of `size` with its south-west tile at (`swX`, `swY`) stands on: the height at its
+ * centre, as the client takes it (`Perspective.getTileHeight` at its local point), not its footprint's corner average
+ * as a LOC takes (`getLocCenterHeight`). The two agree for a one-tile NPC on a tile; for a larger one on uneven ground
+ * they differ (the Leviathan, whose corners lie on its pool's rim, by 56 units). Anything drawn on an NPC uses this.
+ */
+export function npcGroundZ(terrainHeights: Int32Array[] | null, swX: number, swY: number, size: number): number {
+  return -getTerrainHeightInterpolated(terrainHeights, swX + size / 2, swY + size / 2) / 128;
+}
+
 /** One square's level-0 heights and where its tile (0, 0) sits in simulation coordinates. */
 export interface TerrainHeightSquare {
   readonly tileOffsetX: number;

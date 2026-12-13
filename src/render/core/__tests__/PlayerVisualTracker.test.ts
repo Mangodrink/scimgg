@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Coordinate } from '../../../types/simulation';
-import { PlayerVisualTracker } from '../interpolation';
+import { forcedMoveLocomotion, PlayerVisualTracker } from '../interpolation';
 
 const CLIENT_CYCLE_MS = 20;
 
@@ -1043,5 +1043,29 @@ describe('PlayerVisualTracker forced move', () => {
     tracker.startForcedMove([11, 10], 600);
     tracker.reset(20, 20);
     expect(tracker.advance(600, 1).position).toEqual([20, 20]);
+  });
+
+  it('slides a stumble in the walk pose for its direction against the kept facing, without turning', () => {
+    const tracker = new PlayerVisualTracker(28, 35);
+    tracker.facingAngle = 1280; // north-east, towards the boss
+    tracker.setPrimaryAnimBlocking(true, true);
+    tracker.startForcedMove([27, 34], 600, true);
+    expect(tracker.advance(300, 1)).toMatchObject({
+      position: [27.5, 34.5],
+      isVisuallyMoving: true,
+      simIsMoving: true,
+      locomotionState: 'walkBack',
+      facingAngle: 1280,
+      isRunning: false,
+    });
+    expect(tracker.advance(300, 1)).toMatchObject({ position: [27, 34], simIsMoving: false, locomotionState: null });
+  });
+
+  it('picks the directional pose from the slide against the facing (recorded 823 for a push away from the boss)', () => {
+    expect(forcedMoveLocomotion([28, 35], [27, 34], 1280)).toBe('walkBack');
+    expect(forcedMoveLocomotion([28, 35], [27, 34], 256)).toBe('walk');
+    // Facing north (1024), a step west (512) is to the left: 512 - 1024 = -512.
+    expect(forcedMoveLocomotion([28, 35], [27, 35], 1024)).toBe('turnLeft');
+    expect(forcedMoveLocomotion([28, 35], [29, 35], 1024)).toBe('turnRight');
   });
 });

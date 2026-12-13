@@ -177,11 +177,13 @@ export type CoreGameEvent =
       /**
        * The player shoved from `from` onto `to` by a forced move (`EncounterContext.forceMovePlayer`),
        * playing `sequenceId` when the move has one. Not a `movement`: no step was walked.
+       * A `stumble` gives way to an attack playing, as a flinch does.
        */
       type: 'player_forced_move';
       from: Coordinate;
       to: Coordinate;
       sequenceId?: number;
+      stumble?: true;
     } & BaseGameEvent)
   | ({
       type: 'item_consumed';

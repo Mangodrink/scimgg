@@ -121,7 +121,12 @@ import { type GroundItem, groundItemsAtTile } from '../types/groundItems';
 import type { Inventory } from '../types/inventory';
 import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../types/lineMarkers';
-import { getNpcHighlightMenuColor, type NpcHighlightEntry, type NpcHighlightMode } from '../types/npcHighlight';
+import {
+  getNpcHighlightMenuColor,
+  type NpcHighlightEntry,
+  type NpcHighlightMode,
+  type SceneNpcHighlight,
+} from '../types/npcHighlight';
 import { hiddenPillarLocIds, type PillarAdditionsPlugins } from '../types/pillarAdditions';
 import type { PlayerConfig } from '../types/player';
 import type { PracticeSessionState } from '../types/practiceSession';
@@ -715,7 +720,7 @@ export interface GridProps {
   npcHighlights?: NpcHighlightEntry[];
   showNpcHighlights?: boolean;
   /** The highlights the scene draws (`sceneNpcHighlights`): the player's while their plugin is on, plus the encounter's declared ones. Absent, the scene draws the player's while `showNpcHighlights`. The menu and panel read only `npcHighlights`. */
-  sceneNpcHighlights?: NpcHighlightEntry[];
+  sceneNpcHighlights?: SceneNpcHighlight[];
   /** NPC Highlights plugin: paint a highlighted NPC's menu entries in its color. */
   npcHighlightColorMenuEntries?: boolean;
   customMenuSwapsEnabled?: boolean;

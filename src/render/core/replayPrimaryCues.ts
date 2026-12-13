@@ -13,7 +13,7 @@ import type { AnimationSequence } from './animation';
 import type { ReplayEffectSourceFrame } from './replayEffectContext';
 import type { PrimarySpec } from './replayPrimaryIndex';
 
-export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro' | 'forced_move';
+export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro' | 'forced_move' | 'stumble';
 export type PlayerPrimaryClip = { readonly sequence: AnimationSequence; readonly kind: PlayerPrimaryKind };
 export type PlayerPrimaryCue = {
   readonly tick: number;
@@ -57,7 +57,7 @@ export function playerPrimarySpec(
     priority: sequence.forcedPriority,
     duration: sequence.frameLengths.reduce((total, length) => total + length, 0),
     delay: 0,
-    replaces: kind !== 'block',
+    replaces: kind !== 'block' && kind !== 'stumble',
   };
 }
 
@@ -76,7 +76,11 @@ export function describePlayerPrimaryEvents(
   let forcedMove: PlayerPrimaryCue | undefined;
   for (const event of events) {
     if (isCoreEvent(event, 'player_forced_move') && event.sequenceId !== undefined)
-      forcedMove = { tick: event.tick, kind: 'forced_move', sequenceIds: [event.sequenceId] };
+      forcedMove = {
+        tick: event.tick,
+        kind: event.stumble ? 'stumble' : 'forced_move',
+        sequenceIds: [event.sequenceId],
+      };
     if (event.type === 'item_consumed')
       cues.push({ tick: event.tick, kind: 'consume', sequenceIds: [PLAYER_EAT_SEQ_ID] });
     if (isCoreEvent(event, 'hit_applied') && event.targetId === 'player')

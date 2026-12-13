@@ -63,6 +63,8 @@ export interface MechanicsConfig {
   olmStartPhase?: string;
   /** Great Olm: opening wall ('east' | 'west' | 'random'). */
   olmSide?: string;
+  /** Great Olm: the elemental phases' element ('random' | 'acid'; a fixed choice applies to P1 and P2). */
+  olmElement?: string;
   olmAttacks?: boolean;
   olmSpecials?: boolean;
   olmMageHandDead?: boolean;
@@ -351,6 +353,12 @@ export interface NpcState extends NpcSnapshot {
 export interface PlayerForcedMove {
   readonly from: Readonly<Coordinate>;
   readonly to: Readonly<Coordinate>;
+  /**
+   * Slides in the walk pose for its direction against the kept facing, and its sequence gives way to an
+   * attack playing (forced priority 6 over 5). Recorded at the Leviathan's rubble: a push away from the
+   * boss walks backwards (823) throughout, and a push mid-shot shows no stumble (1114).
+   */
+  readonly stumble?: true;
 }
 
 export interface SimulationState {

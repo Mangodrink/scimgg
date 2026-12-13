@@ -30,7 +30,7 @@ import {
   BANDOS_PLAYER_START,
 } from './bandos/constants';
 import { buildBandosControls } from './bandos/controls';
-import { BANDOS_KIND, DUKE_KIND, LEGACY_DUKE_KIND, VARDORVIS_KIND } from './catalog';
+import { BANDOS_KIND, DUKE_KIND, LEGACY_DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND } from './catalog';
 import { colosseumDefaultModifiers } from './colosseum/modifiers/defaults';
 import { SOL_WAVE } from './colosseum/waves/waveTable';
 import { START_TILE as DUKE_START } from './duke/arena';
@@ -44,6 +44,10 @@ import { INFERNO_LANDING_TILE, INFERNO_MAP_SQUARE, INFERNO_MAP_SQUARE_OFFSETS, Z
 import { buildInfernoControls, INFERNO_START_WAVE_KEY, resolveInfernoRunSetup } from './inferno/controls';
 import { InfernoEncounter } from './inferno/InfernoEncounter';
 import { INFERNO_PILLAR_COLLISION_LOCS } from './inferno/pillars';
+import { START_TILE as LEVIATHAN_START } from './leviathan/arena';
+import { LEVIATHAN_MAP_SQUARE } from './leviathan/constants';
+import { LEVIATHAN_CONTROLS } from './leviathan/controls';
+import { LeviathanEncounter } from './leviathan/LeviathanEncounter';
 import { LobbyEncounter } from './lobby/LobbyEncounter';
 import { LEGACY_SLUG_TO_KIND } from './slugs';
 import { SOL_MAP_SQUARE, SOL_PLAYER_START } from './solHeredit/constants';
@@ -361,6 +365,28 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: buildZulrahControls(),
+  },
+  {
+    kind: LEVIATHAN_KIND,
+    factory: () => new LeviathanEncounter(),
+    descriptor: {
+      kind: LEVIATHAN_KIND,
+      displayName: 'The Leviathan',
+      description: 'Face the Leviathan in Awakened mode from the opening or start at its enrage.',
+      mapSquare: LEVIATHAN_MAP_SQUARE,
+      playerStart: [...LEVIATHAN_START],
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      collision: { mode: 'custom' },
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'THE LEVIATHAN DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: LEVIATHAN_CONTROLS,
   },
   {
     kind: VARDORVIS_KIND,

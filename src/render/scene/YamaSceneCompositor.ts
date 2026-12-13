@@ -15,7 +15,7 @@ import { VoidFlareController } from '../effects/controllers/VoidFlareController'
 import { WaveController } from '../effects/controllers/WaveController';
 import { YamaAttackController } from '../effects/controllers/YamaAttackController';
 import { type NpcAnimationTrigger, PRIMARY_NPC_ACTOR_ID } from '../npc/NpcInstanceManager';
-import { getLocCenterHeight } from '../shared/renderUtils';
+import { npcGroundZ } from '../shared/renderUtils';
 import type { NpcRenderConfig } from './encounterRenderConfig';
 import { SceneCompositor, Z_LAYERS } from './SceneCompositor';
 import type { RenderContext, SceneOptions } from './types';
@@ -282,7 +282,8 @@ export class YamaSceneCompositor extends SceneCompositor {
    * to his simulation tile detaches from the model — the tile only updates on a tick boundary,
    * while the model slides between tiles every frame. `NpcInstanceManager`'s matrix is the same
    * interpolated position the model itself is drawn at, which is why the death spotanim already
-   * reads it; the simulation tile is the fallback for the frames before the instance exists.
+   * reads it; the simulation tile is the fallback for the frames before the instance exists, at the ground height under
+   * its centre, where `NpcInstanceManager` stands the model.
    */
   private resolvePrimaryNpcCenter(npcPosition: Coordinate): [number, number, number] {
     const size = this.latestSimulationState?.primaryNpcSize ?? this.getPrimaryNpcRenderConfig()?.size ?? 5;
@@ -293,7 +294,7 @@ export class YamaSceneCompositor extends SceneCompositor {
     return [
       npcPosition[0] + size / 2,
       npcPosition[1] + size / 2,
-      getLocCenterHeight(this.terrainHeights, npcPosition[0], npcPosition[1], size, size),
+      npcGroundZ(this.terrainHeights, npcPosition[0], npcPosition[1], size),
     ];
   }
 

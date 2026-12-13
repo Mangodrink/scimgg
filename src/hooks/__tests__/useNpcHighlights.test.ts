@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_NPC_HIGHLIGHT_COLOR, type NpcHighlightEntry } from '../../types/npcHighlight';
+import { DEFAULT_NPC_HIGHLIGHT_COLOR, type NpcHighlightEntry, type NpcHighlightMode } from '../../types/npcHighlight';
 import { useNpcHighlights } from '../useNpcHighlights';
 
 const storageMocks = vi.hoisted(() => ({
@@ -16,7 +16,7 @@ vi.mock('../../util/storage', () => ({
 
 function makeEntry(
   npcTypeId: number,
-  mode: 'trueTile' | 'swTile' | 'clickbox',
+  mode: NpcHighlightMode,
   overrides?: Partial<NpcHighlightEntry>,
 ): NpcHighlightEntry {
   return { npcName: `NPC ${npcTypeId}`, npcTypeId, mode, color: '#00ffff', ...overrides };

@@ -1935,9 +1935,69 @@ describe("the Fractured Archive's weapons", () => {
   });
 });
 
-describe('Twinflame staff profiles', () => {
-  const NO_PRAYER = { attack: 1, strength: 1, defence: 1, ranged: 1, rangedStrength: 1, magic: 1, magicDamage: 1 };
+const NO_PRAYER = { attack: 1, strength: 1, defence: 1, ranged: 1, rangedStrength: 1, magic: 1, magicDamage: 1 };
 
+describe('Webweaver bow profiles', () => {
+  it('plans Swarm as four doubled-accuracy hits up to 40% of the max hit, rounded up, three of them a tick later', () => {
+    const swarm = (encounterDamageRoll?: boolean) =>
+      selectPlayerAttackProfile({
+        weaponId: 27655,
+        formulaStyle: 'ranged',
+        targetSize: 1,
+        isSpecialAttack: true,
+        resources: { kind: 'none', source: 'none' },
+        ...(encounterDamageRoll === undefined ? {} : { encounterDamageRoll }),
+      });
+    const doubled = { kind: 'standard', attackRollStages: [{ numerator: 2, denominator: 1 }] };
+    // "each dealing up to 40%, rounded up, of the player's max hit" (/w/Webweaver_bow § Special attack).
+    const capped = {
+      kind: 'uniformMaxHitFractionBounds',
+      minimum: { ratio: { numerator: 0, denominator: 1 }, rounding: 'floor' },
+      maximum: { ratio: { numerator: 2, denominator: 5 }, rounding: 'ceiling' },
+    };
+    const hits = (damage: object) => [
+      { accuracy: doubled, damage },
+      { impactDelayOffsetTicks: 1, accuracy: doubled, damage },
+      { impactDelayOffsetTicks: 1, accuracy: doubled, damage },
+      { impactDelayOffsetTicks: 1, accuracy: doubled, damage },
+    ];
+    const profile = swarm();
+    expect(profile).toEqual({ kind: 'independentHits', maxHit: { kind: 'base' }, hits: hits(capped) });
+    expect(swarm(false)).toEqual(profile);
+    // An encounter's own damage roll replaces the cap: each hit rolls to the full max hit.
+    expect(swarm(true)).toEqual({
+      kind: 'independentHits',
+      maxHit: { kind: 'base' },
+      hits: hits({ kind: 'uniformToMaxHit' }),
+    });
+    if (profile === null) throw new TypeError('Expected a profile');
+    const plan = planPlayerAttack({
+      attacker: { ...ATTACKER, stance: 'Accurate' },
+      target: TARGET,
+      formulaStyle: 'ranged',
+      equipmentStats: { ...createEmptyStats(), attackRanged: 85, rangedStrength: 65 },
+      prayerMultipliers: NO_PRAYER,
+      attackSpeedTicks: 4,
+      delivery: { style: 'range', attackKind: 'range_arrow', impactDelayTicks: 2 },
+      application: { outgoingDamageMultiplier: 1, specialAttackDamageMultiplier: 1 },
+      profile,
+      rangedDefenceType: 'standard',
+    });
+    if (plan.kind !== 'ready') throw new TypeError('Expected a ready plan');
+    expect(plan.hits.map((hit) => hit.impactDelayTicks)).toEqual([2, 3, 3, 3]);
+    const maxHit = plan.diagnostics?.profileMaxHit ?? 0;
+    expect(maxHit).toBeGreaterThan(0);
+    for (const hit of plan.hits) {
+      expect(hit.damage).toEqual({
+        kind: 'uniform',
+        minimumInclusive: 0,
+        maximumInclusive: Math.ceil((maxHit * 2) / 5),
+      });
+    }
+  });
+});
+
+describe('Twinflame staff profiles', () => {
   const cast = (weaponId: number, spellId: string) =>
     selectPlayerAttackProfile({
       weaponId,

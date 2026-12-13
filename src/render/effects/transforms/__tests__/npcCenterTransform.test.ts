@@ -14,8 +14,9 @@ function createTerrainHeights(): Int32Array[] {
 }
 
 describe('createNpcCenterTransformSource', () => {
-  it('samples the full NPC footprint corners for center height', () => {
-    const terrainHeights = createTerrainHeights();
+  it('stands on the ground under the NPC centre, where its model stands, not its footprint corner average', () => {
+    // Ground that falls with the square of x, so the centre and the corners disagree.
+    const terrainHeights = Array.from({ length: 65 }, (_, x) => new Int32Array(65).fill(16 * x * x));
     const source = createNpcCenterTransformSource({
       getState: () => ({ swX: 10, swY: 20, size: 3 }),
     });
@@ -25,8 +26,8 @@ describe('createNpcCenterTransformSource', () => {
 
     const transform = source.resolve(7, 7.5, terrainHeights);
 
-    // Then: the transform uses the footprint center and averaged footprint-corner Z.
-    expect(transform?.position).toEqual([11.5, 21.5, -1171.5 / 128]);
+    // Then: the centre x 11.5 lies between 1936 and 2304 (2120); the corners x 10 and 13 would average 2152.
+    expect(transform?.position).toEqual([11.5, 21.5, -2120 / 128]);
   });
 
   it('reads NPC state dynamically for each frame', () => {

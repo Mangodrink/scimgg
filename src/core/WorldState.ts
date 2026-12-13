@@ -16,7 +16,7 @@ import type { ActorBase } from './actors/ActorBase';
 import { isOwnedNpc, type NpcActor } from './actors/NpcActor';
 import type { PlayerActor } from './actors/PlayerActor';
 import type { ActorId, DamageType } from './actors/types';
-import type { PrayerCheckTiming, SourceDeathPolicy } from './combat/CombatSystem';
+import type { PrayerCheckTiming, PrayerReduction, SourceDeathPolicy } from './combat/CombatSystem';
 import { initializeNpcHitpointRegen } from './combat/npcRegeneration';
 import type { EquipmentHitEffectsSnapshot } from './combat/player/equipmentHitEffects';
 import type { OnKillEffect, SpecialAttackEffect } from './combat/player/specialAttacks/types';
@@ -105,6 +105,11 @@ export interface PendingHit {
    * attack is made, and switching mid-flight cannot un-protect the player.
    */
   judgedProtectionPrayer?: PrayerType | null;
+  /**
+   * Set on the prayer-check tick when the encounter overrides how the judged prayer reduces this hit
+   * (`EncounterEngineRules.npcHitProtectionOverride`).
+   */
+  protectionOverride?: PrayerReduction;
   /** See `AttackResolution.creditedToId`; copied from the request at enqueue. */
   readonly creditedToId?: ActorId;
 }
@@ -387,7 +392,13 @@ export function toSimulationState(world: WorldState, engineSnapshot: EngineSnaps
     playerPreviousPosition: player.previousPosition,
     playerMovementPath: player.movementPath,
     ...(player.forcedMove?.tick === world.tick
-      ? { playerForcedMove: { from: player.forcedMove.from, to: player.forcedMove.to } }
+      ? {
+          playerForcedMove: {
+            from: player.forcedMove.from,
+            to: player.forcedMove.to,
+            ...(player.forcedMove.stumble ? { stumble: true as const } : {}),
+          },
+        }
       : {}),
     playerFacingAngle: player.facing,
     playerIsMoving: player.isMoving,

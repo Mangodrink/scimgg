@@ -1147,6 +1147,27 @@ describe('coreAudioRules', () => {
     expect(mockAudioEngine.play.mock.calls.map(([id]) => id)).toEqual(expected);
   });
 
+  it('keeps Swarm silent', () => {
+    // Observed in game (community encounter recordings): no sound attributable to 7/7 specs.
+    const player = createPlayer();
+    const event: GameEvent = {
+      type: 'attack_started',
+      eventId: 67,
+      tick: 0,
+      sourceId: 'player',
+      targetId: 'leviathan',
+      style: 'range',
+      attackKind: 'range_arrow',
+      weaponId: 27655,
+      usingSpecialAttack: true,
+      impactDelayTicks: 2,
+    };
+
+    player.onEvents([event], [10, 16]);
+
+    expect(mockAudioEngine.play).not.toHaveBeenCalled();
+  });
+
   it.each([
     { what: 'the powered sceptre', weaponId: 27665 },
     { what: 'the (a) sceptre', weaponId: 27679 },

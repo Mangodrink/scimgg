@@ -54,10 +54,14 @@ import {
   createOlmTestEngine,
   createOlmTestObjTypeLoader,
   graphicsOf,
+  headAttackedThisTick,
   olmState,
   projectilesOf,
+  restoreArenaGlobalsAfterEach,
   tileOf,
 } from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 function makeEngine(mechanics: Partial<MechanicsConfig> = {}, startPos: Coordinate = [37, 41], seed = 4242) {
   return createOlmTestEngine(
@@ -76,6 +80,12 @@ function makeEngine(mechanics: Partial<MechanicsConfig> = {}, startPos: Coordina
 }
 
 const HEAD_PHASE_STAND_MESSAGE = 'The Great Olm is giving its all. This is its final stand.';
+/** "The Great Olm rises with the power of acid.", the element's name sent in green. */
+const ACID_RISE_LINE = [
+  { text: 'The Great Olm rises with the power of ' },
+  { text: 'acid', color: '#00ff00' },
+  { text: '.' },
+];
 const LANCE_GEAR = { weapon: 22978, shield: 12954, amulet: 29804, body: 30779, legs: 30781, hands: 22981 };
 
 describe('Great Olm combat rules, specials, and phase progression', () => {
@@ -94,13 +104,13 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Head in P1: the hit lands (ranged in full, other styles 1/3) and is healed back on the next tick.
     expect(
       rules.resolveTargetHitDamage(
-        { target: headNpc, style: 'range', attackKind: 'range_arrow', damage: 60, accurate: true },
+        { target: headNpc, style: 'range', attackKind: 'range_arrow', damage: 60, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 60 });
     expect(
       rules.resolveTargetHitDamage(
-        { target: headNpc, style: 'magic', attackKind: 'magic_shadow', damage: 60, accurate: true },
+        { target: headNpc, style: 'magic', attackKind: 'magic_shadow', damage: 60, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 20 });
@@ -108,13 +118,13 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Left Claw: full melee, 1/3 magic/ranged.
     expect(
       rules.resolveTargetHitDamage(
-        { target: leftNpc, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true },
+        { target: leftNpc, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 45 });
     expect(
       rules.resolveTargetHitDamage(
-        { target: leftNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true },
+        { target: leftNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 15 });
@@ -122,14 +132,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Right Claw: full magic, 1/3 melee/ranged. Stat drains apply to the part hit (Wiki Great_Olm), so
     // a damaging hit on the active Right Claw does not block them.
     const rightMagic = rules.resolveTargetHitDamage(
-      { target: rightNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true },
+      { target: rightNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true, launchTick: 0 },
       fakeCtx,
     );
     expect(rightMagic).toEqual({ kind: 'damage', damage: 45 });
     expect(rightMagic.kind === 'damage' && rightMagic.blockStatDrains).toBeFalsy();
     expect(
       rules.resolveTargetHitDamage(
-        { target: rightNpc, style: 'melee', attackKind: 'melee_slash', damage: 45, accurate: true },
+        { target: rightNpc, style: 'melee', attackKind: 'melee_slash', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 15 });
@@ -331,7 +341,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     ['3', 5, 16, 6],
   ] as const)('hits with P%s lightning (%i–%i dmg, %it bind, 8t prayer lockout)', (phase, minDmg, maxDmg, bindTicks) => {
     const seed = 12;
-    const bolts = triggeredLightning(seed, [32, 38]);
+    const bolts = triggeredLightning(seed, [32, 38], { olmStartPhase: phase });
     // A bolt sits on its start tile on the trigger tick and moves a tile a tick: on tick 3 it is 3 tiles on.
     const bolt = bolts.find((b) => {
       const side = [b.x - 1, b.x + 1].find(
@@ -410,8 +420,12 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const h = lightningHits(e)[0];
       if (h) {
         sampled.push(h.baseDamage);
-        // No protection prayer to drop: no injury line (policy; no such hit recorded).
-        expect(chatLinesOf(e.getLastTickEvents())).toEqual([{ text: "You've been electrocuted to the spot!" }]);
+        // No protection prayer to drop: no injury line (policy; no such hit recorded). A P1 run opens
+        // with the element's rise line on this first tick.
+        expect(chatLinesOf(e.getLastTickEvents())).toEqual([
+          ...(phase === '1' ? ACID_RISE_LINE : []),
+          { text: "You've been electrocuted to the spot!" },
+        ]);
       }
     }
     expect(Math.min(...sampled)).toBe(minDmg);
@@ -858,9 +872,12 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const resolve = encounter.getEngineRules().resolveTargetHitDamage;
     if (!claw || !resolve) throw new Error('Missing Left Claw or damage hook');
     const hitAt = (tick: number) =>
-      resolve({ target: claw, style: 'melee', attackKind: 'melee_stab', damage: 40, accurate: true }, {
-        tick,
-      } as never).kind;
+      resolve(
+        { target: claw, style: 'melee', attackKind: 'melee_stab', damage: 40, accurate: true, launchTick: tick },
+        {
+          tick,
+        } as never,
+      ).kind;
     expect(hitAt(castTick)).toBe('damage');
     expect(hitAt(castTick + 1)).toBe('heal');
     expect(hitAt(castTick + 16)).toBe('heal');
@@ -925,7 +942,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     expect(olmState(engine).portals).toHaveLength(1);
   });
 
-  it('keeps Prayer Spheres with Specials off, which only removes claw specials, Life Siphon and falling crystals', () => {
+  it('keeps Prayer Spheres with Specials & Elements off, which removes claw specials, elemental attacks, Life Siphon and falling crystals', () => {
     const p1 = makeEngine({ olmAttacks: true, olmSpecials: false }, [33, 44], 77);
     const p1Projectiles = new Set<number>();
     for (let t = 1; t <= 600; t++) {
@@ -1238,8 +1255,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     ]);
   });
 
-  it('fires only Magic, Ranged, and Prayer Sphere head projectiles in P1 before elemental phases', () => {
-    const engine = makeEngine({ olmAttacks: true }, [33, 44], 77);
+  it('fires Magic, Ranged, Prayer Sphere, and Acid Spray head projectiles in Acid P1', () => {
+    const engine = makeEngine({ olmAttacks: true, olmElement: 'acid' }, [33, 44], 77);
     const seenSpotAnims = new Set<number>();
     const allowedSpotAnims = new Set<number>([
       OLM_SPOTANIMS.magicAuto,
@@ -1247,6 +1264,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       OLM_SPOTANIMS.magicSphere,
       OLM_SPOTANIMS.rangeSphere,
       OLM_SPOTANIMS.meleeSphere,
+      OLM_SPOTANIMS.acidSpit,
     ]);
     for (let t = 1; t <= 400; t++) {
       engine.advanceTick([33, 44]);
@@ -1265,6 +1283,7 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
         seenSpotAnims.has(OLM_SPOTANIMS.rangeSphere) ||
         seenSpotAnims.has(OLM_SPOTANIMS.meleeSphere),
     ).toBe(true);
+    expect(seenSpotAnims.has(OLM_SPOTANIMS.acidSpit)).toBe(true);
   });
 
   it('caps solo standard auto max hits by phase (27/28/29) and reduces protected hits by 75% (floor(raw / 4))', () => {
@@ -1321,13 +1340,11 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       for (let t = 1; t <= 1600; t++) {
         engine.advanceTick([33, 44]);
         const curStyle = olmState(engine).head.lastAutoStyle;
+        if (headAttackedThisTick(engine)) headAttacks++;
         for (const ev of engine.getLastTickEvents()) {
           if (!isEncounterVisualEvent(ev)) continue;
           for (const p of ev.projectiles) {
-            if (p.spotAnimId === OLM_SPOTANIMS.magicAuto || p.spotAnimId === OLM_SPOTANIMS.rangeAuto) {
-              headAttacks++;
-            } else if (sphereSpotAnims.has(p.spotAnimId)) {
-              headAttacks++;
+            if (sphereSpotAnims.has(p.spotAnimId)) {
               sphereCount++;
               if (lastSphereTick > 0) minSphereGap = Math.min(minSphereGap, t - lastSphereTick);
               lastSphereTick = t;
@@ -1457,7 +1474,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const rules = (Reflect.get(engine, 'encounter') as GreatOlmEncounter).getEngineRules();
       expect(
         rules.resolveTargetHitDamage?.(
-          { target: head, style: 'melee', attackKind: 'melee_crush', damage: 60, accurate: true },
+          {
+            target: head,
+            style: 'melee',
+            attackKind: 'melee_crush',
+            damage: 60,
+            accurate: true,
+            launchTick: world.tick,
+          },
           { tick: world.tick } as never,
         ),
       ).toEqual({ kind: 'damage', damage: 0, blockStatDrains: true });
@@ -1473,7 +1497,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const encounter = new GreatOlmEncounter(1);
     const head = encounter.createNpcs().find((n) => n.id === OLM_HEAD_ACTOR_ID)!;
     head.targetableFromTick = 46;
-    const hit = { target: head, style: 'melee', attackKind: 'melee_crush', damage: 60, accurate: true } as const;
+    const hit = {
+      target: head,
+      style: 'melee',
+      attackKind: 'melee_crush',
+      damage: 60,
+      accurate: true,
+      launchTick: 45,
+    } as const;
     expect(encounter.getEngineRules().resolveTargetHitDamage?.(hit, { tick: 45 } as never)).toEqual({
       kind: 'damage',
       damage: 0,
@@ -2136,7 +2167,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       addedTick: 40,
       targetableFromTick: 46,
     });
-    const hit = { target: rising, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true } as const;
+    const hit = {
+      target: rising,
+      style: 'melee',
+      attackKind: 'melee_stab',
+      damage: 45,
+      accurate: true,
+      launchTick: 45,
+    } as const;
     expect(rules.resolveTargetHitDamage?.(hit, { tick: 45 } as never)).toEqual({
       kind: 'damage',
       damage: 0,
@@ -3018,7 +3056,8 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // shove rolls to reproduce the capture's range and relative timing with that cadence.
     const start: Coordinate = [37, 40];
     const landing: Coordinate = capture.stepBack ? [36, 40] : [37, 41];
-    const engine = makeEngine({ olmSpecials: false }, start, capture.stepBack ? 1 : 96);
+    // A fixed element keeps the Random element draw out of the seeded shove rolls.
+    const engine = makeEngine({ olmSpecials: false, olmElement: 'acid' }, start, capture.stepBack ? 1 : 96);
     engine.setEquipment(LANCE_GEAR);
     engine.setSelectedAttackStyleIndex(0);
     engine.applyAction({ type: 'attackTarget', targetId: OLM_LEFT_CLAW_ACTOR_ID });
@@ -3140,8 +3179,8 @@ function revealedPortal(engine: SimulationEngine, walkTarget: Coordinate) {
   return portal;
 }
 
-function triggeredLightning(seed: number, startPos: Coordinate) {
-  const engine = makeEngine({}, startPos, seed);
+function triggeredLightning(seed: number, startPos: Coordinate, mechanics: Partial<MechanicsConfig> = {}) {
+  const engine = makeEngine(mechanics, startPos, seed);
   engine.executeEncounterCommand({ encounter: 'great_olm', type: 'trigger-lightning' });
   return olmState(engine).lightningBolts;
 }

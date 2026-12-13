@@ -79,7 +79,8 @@ export function hiddenPillarLocIds(plugins: PillarAdditionsPlugins | null | unde
   return NO_LOC_IDS;
 }
 
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+/** A saved plugin colour: `#` and six hex digits, either case (stored lowercase). */
+export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 export function parsePillarAdditionsOptions(value: unknown): PillarAdditionsOptions {
   const source = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};

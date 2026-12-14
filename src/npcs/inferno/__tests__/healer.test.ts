@@ -32,7 +32,7 @@ describe('enrage healer supplied support', () => {
   it('arms the incoming lockout at first impact before readiness returns, not at launch', () => {
     const { first, second, parent, world, context } = fixture();
     const registration = healerDefinition.register(undefined);
-    notifyNpcOfPlayerAttack(first, {
+    notifyNpcOfPlayerAttack(first, 'player', {
       sourceId: parent.id,
       launchTick: 16,
       impactTick: 17,
@@ -56,7 +56,7 @@ describe('enrage healer supplied support', () => {
   it.each([18, 20])('does not extend the first-tag lockout when another hit engages at tick %i', (impactTick) => {
     const { first, parent, world, context } = fixture();
     const registration = healerDefinition.register(undefined);
-    notifyNpcOfPlayerAttack(first, {
+    notifyNpcOfPlayerAttack(first, 'player', {
       sourceId: parent.id,
       launchTick: 16,
       impactTick: 17,
@@ -66,7 +66,7 @@ describe('enrage healer supplied support', () => {
     world.tick = 17;
     processNpcRetaliations(world);
     registration.tick(first, { ...context, tick: 17 });
-    notifyNpcOfPlayerAttack(first, {
+    notifyNpcOfPlayerAttack(first, 'player', {
       sourceId: parent.id,
       launchTick: impactTick - 1,
       impactTick,
@@ -85,7 +85,7 @@ describe('enrage healer supplied support', () => {
 
   it('anchors a splash lockout to launch even when the healer next ticks later', () => {
     const { first, parent, context } = fixture();
-    notifyNpcOfPlayerAttack(first, {
+    notifyNpcOfPlayerAttack(first, 'player', {
       sourceId: parent.id,
       launchTick: 16,
       impactTick: 20,
@@ -210,7 +210,7 @@ describe('enrage healer supplied support', () => {
     for (let tick = 10; tick <= 16; tick++)
       for (const actor of [first, second]) registration.tick(actor, { ...context, tick });
     context.tickEvents.flush();
-    notifyNpcOfPlayerAttack(first, {
+    notifyNpcOfPlayerAttack(first, 'player', {
       sourceId: attacker.id,
       launchTick: 16,
       impactTick: 17,
@@ -250,7 +250,7 @@ describe('enrage healer supplied support', () => {
     const registration = healerDefinition.register({ castSparks, sampleHeal });
     for (let tick = 10; tick <= 16; tick++) registration.tick(first, { ...context, tick });
     context.tickEvents.flush();
-    notifyNpcOfPlayerAttack(first, {
+    notifyNpcOfPlayerAttack(first, 'player', {
       sourceId: parent.id,
       launchTick: 16,
       impactTick: 17,

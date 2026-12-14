@@ -3287,14 +3287,9 @@ export class SimulationEngine {
         case 'unequip_ammo':
         case 'unequip_quiver_ammo':
           this.applyEquipmentOp(op, attackOpSeen);
-          // As with an attack, wielding calls off an object the player was walking to use. The walk
-          // itself goes on, and an object clicked after this op in the same tick stands.
-          if (op.type === 'equip' || op.type === 'equip_ammo') player.pendingLocInteraction = undefined;
           break;
         case 'use_item':
           tracklessItemUsed = this.applyItemOp(op, attackOpSeen, tracklessItemUsed);
-          // Eating or drinking calls off the object interaction the same way.
-          player.pendingLocInteraction = undefined;
           break;
         case 'drop_item':
           this.applyDropOp(op, tick);
@@ -3340,9 +3335,13 @@ export class SimulationEngine {
           }
           break;
         case 'loc_interaction':
-          // An unknown key (another encounter's recording, a retired object) is dropped, as a click on
-          // nothing would be. A known one replaces the attack, talk or Take the player had in hand.
-          if (this.getLocInteractionTargets().some((target) => target.key === op.key)) {
+          // An unknown key (another encounter's recording, a retired object) or one the encounter
+          // refuses is dropped, as a click on nothing would be. An accepted one replaces the attack,
+          // talk or Take the player had in hand.
+          if (
+            this.getLocInteractionTargets().some((target) => target.key === op.key) &&
+            this.acceptsEncounterInput({ kind: 'locInteraction', key: op.key })
+          ) {
             clearPlayerAttackIntent(player);
             player.pendingItemPickup = null;
             player.pendingNpcInteraction = undefined;
@@ -3659,6 +3658,9 @@ export class SimulationEngine {
       } else {
         player.attackTarget = null;
       }
+      // Wielding likewise calls off an object the player was walking to use, though the walk goes
+      // on. An object clicked after this op in the same tick stands; a refused equip never gets here.
+      player.pendingLocInteraction = undefined;
     }
   }
 
@@ -3870,6 +3872,10 @@ export class SimulationEngine {
     if (!attackOpSeen) {
       player.attackTarget = null;
     }
+    // An object the player was walking to use is called off only by an item that was used up or did
+    // something. A saturated heart on its own cooldown and an empty vial reach here doing neither.
+    // The attack-target clear above stays as it is: recorded runs depend on it.
+    if (def.consume.type !== 'none' || effectApplied) player.pendingLocInteraction = undefined;
 
     if (def.playerGraphic !== undefined && effectApplied) {
       this.tickEvents.emit({

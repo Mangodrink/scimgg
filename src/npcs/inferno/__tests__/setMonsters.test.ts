@@ -436,7 +436,7 @@ describe('named Zuk ranger preset', () => {
     first.combat.attackRange = 2;
     first.combat.attackSpeed = 9;
     first.combat.animations.attack = 123;
-    notifyNpcOfPlayerAttack(first, {
+    notifyNpcOfPlayerAttack(first, 'player', {
       sourceId: 'player',
       launchTick: 40,
       impactTick: 43,
@@ -909,7 +909,7 @@ describe('reusable Jal-Zek and Jal-Xil long-range actions', () => {
       const { context, world } = fixture([first, second, glyph]);
       definitions.tick(first, context(22));
       definitions.tick(second, context(22));
-      notifyNpcOfPlayerAttack(first, {
+      notifyNpcOfPlayerAttack(first, 'player', {
         sourceId: 'player',
         launchTick: 22,
         impactTick: impact,
@@ -952,7 +952,7 @@ describe('reusable Jal-Zek and Jal-Xil long-range actions', () => {
           if (attack.targetId === 'player') playerShots.push(tick);
         }
         if (tick >= hitTick)
-          notifyNpcOfPlayerAttack(actor, {
+          notifyNpcOfPlayerAttack(actor, 'player', {
             sourceId: 'player',
             launchTick: tick,
             impactTick: tick,
@@ -975,7 +975,7 @@ describe('reusable Jal-Zek and Jal-Xil long-range actions', () => {
       const hitTick = options.spawnTick + offset;
       const expected = Math.max(options.spawnTick + opening, hitTick + 2);
       const attacks: number[] = [];
-      notifyNpcOfPlayerAttack(actor, {
+      notifyNpcOfPlayerAttack(actor, 'player', {
         sourceId: 'player',
         launchTick: hitTick,
         impactTick: hitTick,

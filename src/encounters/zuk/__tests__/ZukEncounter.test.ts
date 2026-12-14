@@ -209,7 +209,7 @@ describe('Zuk set melee integration', () => {
       const player = world.getPlayer();
       if (!actor || !player) throw new TypeError('Missing melee integration actors');
       player.position = [actor.position[0] + actor.size, actor.position[1] + actor.size];
-      notifyNpcOfPlayerAttack(actor, {
+      notifyNpcOfPlayerAttack(actor, 'player', {
         sourceId: player.id,
         launchTick: 0,
         impactTick: 1,
@@ -300,7 +300,7 @@ function setupLiveJad(seed = 0) {
   const jad = scenario.world.getNpcs().find(jadDefinition.isActor);
   const player = scenario.world.getPlayer();
   if (!jad || !player) throw new TypeError('Missing live Jad actors');
-  notifyNpcOfPlayerAttack(jad, {
+  notifyNpcOfPlayerAttack(jad, 'player', {
     sourceId: player.id,
     launchTick: 0,
     impactTick: 1,
@@ -1909,7 +1909,7 @@ describe('Zuk seeded healer amounts', () => {
     tagged.position = [31, 51];
     for (const actor of supporting) actor.position = [32, 51];
     advance(engine, 4);
-    notifyNpcOfPlayerAttack(tagged, {
+    notifyNpcOfPlayerAttack(tagged, 'player', {
       sourceId: 'player',
       launchTick: 4,
       impactTick: 5,
@@ -2011,7 +2011,7 @@ describe('Zuk seeded healer amounts', () => {
       if (actor !== healer) world.actors.delete(actor.id);
     jad.vitals.hp = 100;
     player.position = [31, 41];
-    notifyNpcOfPlayerAttack(healer, {
+    notifyNpcOfPlayerAttack(healer, 'player', {
       sourceId: 'player',
       launchTick: 0,
       impactTick: 1,
@@ -2041,7 +2041,7 @@ describe('Zuk seeded healer amounts', () => {
     advance(engine, 4);
     const taggedAmount = tagged.state.pendingHeals[0]?.amount;
     const siblingAmounts = siblings.flatMap((actor) => actor.state.pendingHeals.map((heal) => heal.amount));
-    notifyNpcOfPlayerAttack(tagged, {
+    notifyNpcOfPlayerAttack(tagged, 'player', {
       sourceId: 'player',
       launchTick: 4,
       impactTick: 5,
@@ -2907,7 +2907,7 @@ describe('Zuk NPC activation through the real engine', () => {
     engine.executeEncounterCommand({ encounter: 'zuk', type: 'spawn-jad' });
     const jad = world.getNpcs().find((actor) => actor.npcTypeId === 7704);
     if (!jad) throw new TypeError('Missing live Jad');
-    notifyNpcOfPlayerAttack(jad, {
+    notifyNpcOfPlayerAttack(jad, 'player', {
       sourceId: 'player',
       launchTick: 0,
       impactTick: 1,
@@ -3105,7 +3105,7 @@ describe('Zuk NPC activation through the real engine', () => {
     engine.advanceTick([40, 46]);
     expect(player.position).toEqual([40, 46]);
     for (const healer of healers)
-      notifyNpcOfPlayerAttack(healer, {
+      notifyNpcOfPlayerAttack(healer, 'player', {
         sourceId: player.id,
         launchTick: 4,
         impactTick: 7,
@@ -3174,7 +3174,7 @@ describe('Zuk NPC activation through the real engine', () => {
       if (!jad) throw new TypeError('Missing seeded support target');
       jad.vitals.hp = 100;
       for (const actor of world.getNpcs().filter((npc) => npc.npcTypeId === 7703 || npc.npcTypeId === 7702)) {
-        notifyNpcOfPlayerAttack(actor, {
+        notifyNpcOfPlayerAttack(actor, 'player', {
           sourceId: 'player',
           launchTick: 0,
           impactTick: 1,
@@ -3221,7 +3221,7 @@ describe('Zuk NPC activation through the real engine', () => {
     const ranger = world.getNpcs().find((npc) => npc.npcTypeId === 7702);
     const jad = world.getNpcs().find((npc) => npc.npcTypeId === 7704);
     if (!mager || !ranger || !jad) throw new TypeError('Missing reset-tool actors');
-    notifyNpcOfPlayerAttack(mager, {
+    notifyNpcOfPlayerAttack(mager, 'player', {
       sourceId: 'player',
       launchTick: 0,
       impactTick: 1,
@@ -3482,7 +3482,7 @@ describe('Zuk NPC activation through the real engine', () => {
     for (const actor of [mager, ranger]) {
       expect.soft(actor.definition).toBeDefined();
       expect.soft(actor.combat).toMatchObject({ attackSpeed: 4, targetId: 'zuk_shield' });
-      notifyNpcOfPlayerAttack(actor, {
+      notifyNpcOfPlayerAttack(actor, 'player', {
         sourceId: 'player',
         launchTick: 0,
         impactTick: 1,
@@ -3624,7 +3624,7 @@ describe('Zuk NPC activation through the real engine', () => {
     if (!tagged) throw new TypeError('Missing enrage healer');
     expect(untouched).toHaveLength(3);
     advance(engine, 4);
-    notifyNpcOfPlayerAttack(tagged, {
+    notifyNpcOfPlayerAttack(tagged, 'player', {
       sourceId: 'player',
       launchTick: 4,
       impactTick: 5,
@@ -3690,7 +3690,7 @@ describe('Zuk NPC activation through the real engine', () => {
     expect(healer.state).toMatchObject({ parentId: jad.id, supportTargetId: jad.id });
     expect.soft(healer.combat.targetId).toBeNull();
 
-    notifyNpcOfPlayerAttack(healer, {
+    notifyNpcOfPlayerAttack(healer, 'player', {
       sourceId: player.id,
       launchTick: 0,
       impactTick: 10,
@@ -4064,7 +4064,7 @@ describe('Zuk live Jad combat policy', () => {
     const random = vi.fn(zukDirector(encounter)['random']);
     zukDirector(encounter)['random'] = random;
     advance(engine, 8);
-    notifyNpcOfPlayerAttack(jad, {
+    notifyNpcOfPlayerAttack(jad, 'player', {
       sourceId: 'player',
       launchTick: 8,
       impactTick: 9,

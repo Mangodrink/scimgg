@@ -282,7 +282,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
         target: input.target,
       },
     );
-    notifyNpcOfPlayerAttack(input.target, pendingHit);
+    notifyNpcOfPlayerAttack(input.target, 'player', pendingHit);
   }
 
   emitPlayerAttackXp(input, [

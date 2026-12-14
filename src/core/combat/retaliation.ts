@@ -18,11 +18,17 @@ export function createNpcRetaliation(
   return { mode, pending: [], lastIncomingAttackTick: null };
 }
 
-export function notifyNpcOfPlayerAttack(npc: NpcActor, hit: PlayerHitTiming): void {
+/**
+ * Who swung: the player, or another actor whose attack counts as the player's (the thrall,
+ * `creditedToId`). Both provoke the NPC alike; only the player's own launch is engagement.
+ */
+export type PlayerAttackLauncher = 'player' | 'credited';
+
+export function notifyNpcOfPlayerAttack(npc: NpcActor, launcher: PlayerAttackLauncher, hit: PlayerHitTiming): void {
   if (!npc.alive || !npc.combat.retaliation) return;
   // Engagement begins at the launch, whatever tick the reaction falls on: the object-click hold
-  // reads this (npcCombatMovement.ts).
-  npc.combat.retaliation.lastIncomingLaunchTick = hit.launchTick;
+  // reads this (npcCombatMovement.ts), and holds only for an attack the player launched.
+  if (launcher === 'player') npc.combat.retaliation.lastIncomingLaunchTick = hit.launchTick;
   let tick: number;
   switch (npc.combat.retaliation.mode) {
     case 'standard':

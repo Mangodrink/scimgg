@@ -64,11 +64,18 @@ class ObjectEncounter extends LobbyEncounter {
 }
 
 const KARAMBWAN = 3144;
+const ABYSSAL_WHIP = 4151;
+const SATURATED_HEART = 27641;
+const VIAL = 229;
 
 function makeEngine(): { engine: SimulationEngine; encounter: ObjectEncounter } {
   const encounter = new ObjectEncounter();
   const inventory = createEmptyInventory();
   inventory[0] = { id: KARAMBWAN };
+  inventory[1] = { id: KARAMBWAN };
+  inventory[2] = { id: ABYSSAL_WHIP };
+  inventory[3] = { id: SATURATED_HEART };
+  inventory[4] = { id: VIAL };
   const engine = new SimulationEngine({ encounter, startPos: START, initialInventory: inventory });
   engine.setMechanicsConfig({ infiniteHealth: true });
   return { engine, encounter };
@@ -166,12 +173,84 @@ describe('using a scenery object', () => {
     run(engine, 1, destination);
     expect(player(engine).pendingLocInteraction).toBe('shrine');
 
+    // At full health, so the karambwan heals nothing: eating it still counts.
+    expect(player(engine).vitals.hp).toBe(player(engine).vitals.maxHp);
     engine.applyAction({ type: 'itemAction', inventoryIndex: 0 });
     run(engine, 5, destination);
     // The player still arrives on the tile the click marked, but the object is not used.
     expect(tile(engine)).toEqual(destination);
     expect(player(engine).pendingLocInteraction).toBeUndefined();
     expect(encounter.used).toEqual([]);
+  });
+
+  it('is called off by wielding on a later tick', () => {
+    const { engine, encounter } = makeEngine();
+    engine.applyAction({ type: 'locInteraction', key: 'shrine' });
+    run(engine, 1);
+    engine.applyAction({ type: 'equipFromInventory', inventoryIndex: 2, itemId: ABYSSAL_WHIP, slot: 'weapon' });
+    run(engine, 5);
+    expect(player(engine).equipment.weapon).toBe(ABYSSAL_WHIP);
+    expect(player(engine).pendingLocInteraction).toBeUndefined();
+    expect(encounter.used).toEqual([]);
+  });
+
+  // As with the attack target: only a consume that ran, or an equip that applied, calls the click off.
+  it('survives an eat refused by the cooldown and an equip that fails', () => {
+    const { engine, encounter } = makeEngine();
+    engine.applyAction({ type: 'itemAction', inventoryIndex: 0 });
+    engine.applyAction({ type: 'locInteraction', key: 'shrine' });
+    run(engine, 1);
+    expect(player(engine).pendingLocInteraction).toBe('shrine');
+
+    // The second karambwan is on the first one's cooldown.
+    engine.applyAction({ type: 'itemAction', inventoryIndex: 1 });
+    run(engine, 1);
+    expect(player(engine).inventory[1]).toEqual({ id: KARAMBWAN });
+    expect(player(engine).pendingLocInteraction).toBe('shrine');
+
+    // A wield click on an item that is not in the pack (a stale click) has nothing to equip.
+    engine.applyAction({ type: 'equipFromInventory', inventoryIndex: 0, itemId: 4587, slot: 'weapon' });
+    run(engine, 1);
+    expect(player(engine).equipment.weapon).not.toBe(4587);
+    expect(player(engine).pendingLocInteraction).toBe('shrine');
+
+    run(engine, 3);
+    expect(encounter.used.map(({ key }) => key)).toEqual(['shrine']);
+  });
+
+  // Neither of the next two is used up or does anything, so neither is the eat or drink that calls
+  // the click off.
+  it('survives a saturated heart on its own cooldown', () => {
+    const { engine, encounter } = makeEngine();
+    const magic = player(engine).stats.magic.current;
+    engine.applyAction({ type: 'itemAction', inventoryIndex: 3 });
+    engine.applyAction({ type: 'locInteraction', key: 'shrine' });
+    run(engine, 1);
+    const boosted = player(engine).stats.magic.current;
+    expect(boosted).toBeGreaterThan(magic);
+    expect(player(engine).pendingLocInteraction).toBe('shrine');
+
+    engine.applyAction({ type: 'itemAction', inventoryIndex: 3 });
+    run(engine, 1);
+    expect(player(engine).stats.magic.current).toBe(boosted);
+    expect(player(engine).inventory[3]).toEqual({ id: SATURATED_HEART });
+    expect(player(engine).pendingLocInteraction).toBe('shrine');
+
+    run(engine, 3);
+    expect(encounter.used.map(({ key }) => key)).toEqual(['shrine']);
+  });
+
+  it('survives an empty vial', () => {
+    const { engine, encounter } = makeEngine();
+    engine.applyAction({ type: 'locInteraction', key: 'shrine' });
+    run(engine, 1);
+    engine.applyAction({ type: 'itemAction', inventoryIndex: 4 });
+    run(engine, 1);
+    expect(player(engine).inventory[4]).toEqual({ id: VIAL });
+    expect(player(engine).pendingLocInteraction).toBe('shrine');
+
+    run(engine, 3);
+    expect(encounter.used.map(({ key }) => key)).toEqual(['shrine']);
   });
 
   it('stands when the object is clicked after eating in the same tick', () => {
@@ -182,15 +261,27 @@ describe('using a scenery object', () => {
     expect(encounter.used.map(({ key }) => key)).toEqual(['gate']);
   });
 
-  it('ignores a key the encounter does not declare, and a click the encounter refuses', () => {
-    const { engine, encounter } = makeEngine();
+  it('ignores a key the encounter does not declare', () => {
+    const { engine } = makeEngine();
     engine.applyAction({ type: 'locInteraction', key: 'no-such-object' });
     run(engine, 2);
     expect(player(engine).pendingLocInteraction).toBeUndefined();
     expect(tile(engine)).toEqual(START);
+  });
+
+  it('drops a click the encounter refuses, leaving the interaction the player had in hand', () => {
+    const { engine, encounter } = makeEngine();
+    engine.applyAction({ type: 'locInteraction', key: 'gate' });
+    run(engine, 1);
+    expect(player(engine).pendingLocInteraction).toBe('gate');
 
     encounter.accepts = false;
     expect(engine.acceptsEncounterInput({ kind: 'locInteraction', key: 'shrine' })).toBe(false);
+    engine.applyAction({ type: 'locInteraction', key: 'shrine' });
+    run(engine, 1);
+    expect(player(engine).pendingLocInteraction).toBe('gate');
+    run(engine, 5);
+    expect(encounter.used.map(({ key }) => key)).toEqual(['gate']);
   });
 
   it('replays: the same clicks rebuild the same run', () => {

@@ -55,7 +55,9 @@ General Graardor capture ([facts spec](../encounters/bandos-facts-spec.md), K12)
 door click in force, Graardor, shot two to six ticks earlier, stayed under the player on 136 of 136
 ticks, and a sergeant the player had not attacked stepped off on 44 of 44. The engagement is
 recorded at the attack's launch (`lastIncomingLaunchTick`): the first hold of each kill comes
-before the first arrow lands. The capture bounds "recently" only from below, at six ticks, so the
+before the first arrow lands. Only an attack the player launched counts: a thrall's, though
+credited to the player, does not extend the window ([Bandos policy](../encounters/bandos-policy.md)
+§2). The capture bounds "recently" only from below, at six ticks, so the
 window's end is simulator policy. It has no Take, so the Take rule above is unchanged; the same
 condition may apply to it ([open question 13](../encounters/bandos-open-questions.md)).
 

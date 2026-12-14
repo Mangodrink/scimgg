@@ -621,7 +621,7 @@ export class CombatSystem {
       attacker.kind === 'player' ? attacker.id : attack.creditedToId === PLAYER_ACTOR_ID ? PLAYER_ACTOR_ID : null;
     const targetNpc = playerAttackerId !== null ? world.getNpc(target.id) : null;
     if (targetNpc && playerAttackerId !== null) {
-      notifyNpcOfPlayerAttack(targetNpc, {
+      notifyNpcOfPlayerAttack(targetNpc, attacker.kind === 'player' ? 'player' : 'credited', {
         sourceId: playerAttackerId,
         launchTick: currentTick,
         impactTick: currentTick + (shouldQueueDelayedHit ? attack.impactDelayTicks : 0),

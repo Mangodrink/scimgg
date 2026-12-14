@@ -87,7 +87,12 @@ export interface EngineRunBootstrap {
 // carry it, which attacked as if unarmed before. Version 26 plays back only.
 // Version 28: a charged Dizana's quiver adds its Sunfire bonus to arrows and bolts fired from the
 // ammunition slot too, not only from the quiver's own slot. Version 27 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 28;
+// Version 29: a drain on one of the player's skills (a brew, Xeric's aid (+), an encounter drain)
+// stops at level 1 instead of 0. Version 28 plays back only.
+// Version 30: the Blue Moon spear (28988) attacks with Bladed Staff styles and has Break Shackles,
+// and its Last Man Standing copy (29849) takes the styles without the special; an imported setup
+// could already carry either, which attacked as if unarmed before. Version 29 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 30;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

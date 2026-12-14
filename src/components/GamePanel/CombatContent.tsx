@@ -2,7 +2,7 @@ import type React from 'react';
 import { useMemo } from 'react';
 import { SOULREAPER_MAX_STACKS } from '../../core/combat/player/soulreaper';
 import type { ReplayClickType } from '../../core/ReplayRecorder';
-import { weaponHasSpecialAttack } from '../../data/specialAttacks';
+import { weaponHasSimulatedSpecialAttack } from '../../data/specialAttacks';
 import { COMBAT_BUTTONS } from '../../resourcePack';
 import type { EnumTypeLoader } from '../../rs/config/enumtype/EnumTypeLoader';
 import type { ObjTypeLoader } from '../../rs/config/objtype/ObjTypeLoader';
@@ -211,7 +211,7 @@ export const CombatContent: React.FC<CombatContentProps> = ({
   );
   const hasSpells = spellSorted.length > 0;
 
-  const hasSpec = hasSpecialAttackProp ?? weaponHasSpecialAttack(weaponId, enumTypeLoader);
+  const hasSpec = hasSpecialAttackProp ?? weaponHasSimulatedSpecialAttack(weaponId, enumTypeLoader);
   const specVisuallyActive = pendingSpecialAttackToggles % 2 === 1 ? !isSpecialAttackActive : isSpecialAttackActive;
   const specBarFraction =
     soulreaperStacks === undefined ? specialAttackPercent / 100 : soulreaperStacks / SOULREAPER_MAX_STACKS;

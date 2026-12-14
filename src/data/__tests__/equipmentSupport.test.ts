@@ -159,6 +159,7 @@ describe('weapons with accepted limitations', () => {
       '27655',
       '28049',
       '28922',
+      '28988',
       '29000',
       '29084',
       '29796',
@@ -188,6 +189,11 @@ describe('weapons with accepted limitations', () => {
         'Charges not tracked; always charged.',
         'Sounds reported wrong in review; unresolved.',
       ],
+    ],
+    [
+      28988,
+      'bladed_staff',
+      ['Frostweaver set effect not simulated.', 'Jab and Swipe not observed; animations and sounds assumed.'],
     ],
   ])('approves %i as a %s with its notices and a simulated special', (id, category, notices) => {
     expect(findWeaponCategoryKey(id)).toBe(category);

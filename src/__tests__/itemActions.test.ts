@@ -433,15 +433,15 @@ describe('applyEffectOp', () => {
       expect(result.stats.attack.current).toBe(86);
     });
 
-    it('should not reduce below 0', () => {
+    it.each([5, 1])('never lowers a player skill below 1 (Magic %i)', (current) => {
       const state = createTestState();
-      state.stats.magic.current = 5;
+      state.stats.magic.current = current;
       // floor(5 * 0.1) + 13 = 13, from the CURRENT level
       const op: EffectOp = { op: 'drain_formula', stat: 'magic', percent: 0.1, flat: 13 };
 
       const result = applyEffectOp(op, state);
 
-      expect(result.stats.magic.current).toBe(0);
+      expect(result.stats.magic.current).toBe(1);
     });
   });
 
@@ -792,11 +792,22 @@ describe("potion amounts come from the drinker's own levels", () => {
     expect(ranged).toEqual([88, 78, 69, 61, 53]);
   });
 
-  it('never drains below 0', () => {
+  // A player's skill drain stops at level 1. Both brews drain floor(10%) + 2 of the current level,
+  // so 1, 2 and 3 all land on 1 and only 4 lands above it.
+  it.each([
+    ['Saradomin brew', SARADOMIN_BREW, 'magic', 1, 1],
+    ['Saradomin brew', SARADOMIN_BREW, 'magic', 2, 1],
+    ['Saradomin brew', SARADOMIN_BREW, 'magic', 3, 1],
+    ['Saradomin brew', SARADOMIN_BREW, 'magic', 4, 2],
+    ['Forgotten brew', FORGOTTEN_BREW, 'defence', 1, 1],
+    ['Forgotten brew', FORGOTTEN_BREW, 'defence', 2, 1],
+    ['Forgotten brew', FORGOTTEN_BREW, 'defence', 3, 1],
+    ['Forgotten brew', FORGOTTEN_BREW, 'defence', 4, 2],
+  ] as const)('a %s drains %s %i to %i, never below 1', (_name, itemId, stat, current, expected) => {
     const state = stateAt({});
-    state.stats.magic.current = 1;
+    state.stats[stat].current = current;
 
-    expect(applyEffects(ITEM_ACTIONS[SARADOMIN_BREW].effects, state).stats.magic.current).toBe(0);
+    expect(applyEffects(ITEM_ACTIONS[itemId].effects, state).stats[stat].current).toBe(expected);
   });
 
   it('boosts Magic, restores Prayer and drains melee from a non-99 account (Forgotten brew, base 70)', () => {

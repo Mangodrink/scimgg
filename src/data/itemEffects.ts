@@ -1,4 +1,4 @@
-import type { CombatSkill, PlayerStats, TimedEffectType } from '../types/playerState';
+import type { CombatSkill, PlayerStats, RestorableStat, TimedEffectType } from '../types/playerState';
 import { DIVINE_POTION_DURATION_TICKS } from '../types/playerState';
 import { HALIBUT_ITEM_ID } from './itemIds';
 import type { PrayerRestoreFormula } from './prayerRestoration';
@@ -50,7 +50,8 @@ export type EffectOp =
   | { op: 'overheal_formula'; scaleStat: keyof PlayerStats; percent: number; flat: number }
   | { op: 'delayed_heal'; amount: number; delayTicks: number; group?: string }
   | { op: 'boost_formula'; stat: keyof PlayerStats; scaleStat: keyof PlayerStats; percent: number; flat: number }
-  | { op: 'drain_formula'; stat: keyof PlayerStats; percent: number; flat: number }
+  /** Lowers a skill level from its current value, never below 1 (`drainStat`). */
+  | { op: 'drain_formula'; stat: RestorableStat; percent: number; flat: number }
   | { readonly op: 'restore_prayer_formula'; readonly formula: PrayerRestoreFormula }
   | { readonly op: 'restore_all_stats'; readonly formula: StatRestoreFormula }
   | { op: 'restore_run'; amount: number }

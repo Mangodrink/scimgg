@@ -1,4 +1,4 @@
-import { isNpcFreezeImmune, type NpcActor, setNpcDefenceDrain } from '../../../actors/NpcActor';
+import { isNpcFreezeImmune, type NpcActor, releaseNpcBinding, setNpcDefenceDrain } from '../../../actors/NpcActor';
 import type { PlayerActor } from '../../../actors/PlayerActor';
 import { layBurnStack } from '../../burnStacks';
 import { applyNpcPoison } from '../../npcPoison';
@@ -173,6 +173,13 @@ function applyEffects(
         const overlaps = existingUntil !== undefined && (existingFrom ?? 0) <= until && from <= existingUntil;
         target.debuffs.boundFromTick = overlaps ? Math.min(existingFrom ?? 0, from) : from;
         target.debuffs.boundUntilTick = overlaps ? Math.max(existingUntil, until) : until;
+        break;
+      }
+      case 'release_binding': {
+        // Only a bind that is really on the target ends: since 3 December 2025 Break Shackles unfreezes
+        // only legitimately frozen or bound NPCs (/w/Blue_Moon_spear § Changes), not any boss that
+        // happens to stand still.
+        releaseNpcBinding(target, tick);
         break;
       }
       case 'burn': {

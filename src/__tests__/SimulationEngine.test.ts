@@ -694,6 +694,25 @@ describe('SimulationEngine', () => {
       expect(player.activePrayer).toBe(infinitePrayer ? PrayerType.ProtectMagic : null);
       expect(player.boostPrayers).toEqual(infinitePrayer ? [PrayerType.Piety] : []);
     });
+
+    it('floors an encounter stat drain at level 1 while the same hook still empties Prayer points', () => {
+      engine.setMechanicsConfig({ infiniteHealth: true });
+      engine.advanceTick(PLAYER_START_POS);
+      const player = engine['worldState'].getPlayer()!;
+      player.stats.attack.current = 1;
+      player.stats.strength.current = 5;
+      player.stats.magic.current = 9;
+      const max = player.prayerState.maxPoints;
+      // Duke's orb drains 8 from every skill alongside 8 Prayer points.
+      engine['processHookResult']({
+        playerStatDrains: { attack: 8, strength: 8, magic: 8 },
+        prayerPointsDelta: -(max + 1),
+      });
+      expect(player.stats.attack.current).toBe(1);
+      expect(player.stats.strength.current).toBe(1);
+      expect(player.stats.magic.current).toBe(1);
+      expect(player.prayerState.points).toBe(0);
+    });
   });
 
   describe('NPC and player turn ordering', () => {

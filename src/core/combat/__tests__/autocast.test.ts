@@ -390,6 +390,7 @@ describe('Default attack style index', () => {
     const expectedByCategory: Readonly<Record<string, number>> = {
       '2h_sword': 1,
       axe: 1,
+      bladed_staff: 1, // Swipe (Aggressive): no default autocast
       blunt: 1,
       bludgeon: 0,
       bow: 1,

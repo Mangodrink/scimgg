@@ -1454,6 +1454,65 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
       ]),
       supplies: YAMA_SUPPLIES,
     },
+    // Not a sourced community setup: a maintainer-approved adaptation of `hybrid` (Melee and Mage)
+    // above for the Robospear method (/w/Yama/Strategies, RoboSpear tab). Break Shackles un-sticks
+    // phase-3 Yama, who then follows the player and is kited; it needs the full Blue Moon set worn and
+    // the spear on a melee style (jeremiah855's video description), so the set and the spear are worn,
+    // with the hybrid's melee cape, amulet, gloves, boots and ring. The hybrid's melee weapon, defender
+    // and armour are the melee swap; its magic switch keeps the staff and jewellery, and its Ancestral
+    // pieces are gone, the worn Blue Moon set taking their place. One anglerfish makes room.
+    robospear: {
+      name: 'Robospear',
+      equipment: {
+        head: 29019, // Blue moon helm
+        cape: 21295, // Infernal cape
+        amulet: 29804, // Amulet of rancour
+        weapon: 28988, // Blue Moon spear
+        body: 29013, // Blue moon chestplate
+        legs: 29016, // Blue moon tassets
+        hands: 22981, // Ferocious gloves
+        boots: 31097, // Avernic treads (max)
+        ring: 28307, // Ultor ring
+      },
+      inventory: parseInventoryFromSetup([
+        // Rows 1-2: the melee swap in zig-zag order (slots 1, 5, 2, 6, 3), weapon first and the defender
+        // last. The spear is two-handed, so nothing is worn in the shield slot and no slot is kept free:
+        // equipping the defender empties its own slot 3, and with the inventory otherwise full, that is
+        // where it drops again when the spear or a two-handed special goes back on. Column 4 of row 1:
+        // the Tumeken's shadow off-weapon. Rows 3-4: the magic switch in zig-zag order (9, 13, 10, 14,
+        // 11). Row 5: the specials. Supplies fill every other slot: the boost first, restores in
+        // columns 3-4.
+        { id: 29589 }, // Emberlight
+        { id: 30781 }, // Radiant oathplate legs
+        { id: 22322 }, // Avernic defender
+        { id: 27275 }, // Tumeken's shadow (off-weapon, outside the zig-zag)
+        { id: 30779 }, // Radiant oathplate chest
+        { id: 28254 }, // Sanguine torva full helm
+        { id: 23685 }, // Divine super combat potion(4)
+        { id: 10925 }, // Sanfew serum(4)
+        { id: 29594 }, // Purging staff
+        { id: 31106 }, // Confliction gauntlets
+        { id: 28313 }, // Magus ring
+        { id: 3024 }, // Super restore(4)
+        { id: 12002 }, // Occult necklace
+        { id: 21791 }, // Imbued saradomin cape
+        { id: 3024 }, // Super restore(4)
+        { id: 13441 }, // Anglerfish
+        { id: 21003 }, // Elder maul
+        { id: 11806 }, // Saradomin godsword
+        { id: 13441 }, // Anglerfish
+        { id: 13441 }, // Anglerfish
+        { id: 13441 }, // Anglerfish
+        { id: 13441 }, // Anglerfish
+        { id: 13441 }, // Anglerfish
+        { id: 13441 }, // Anglerfish
+        { id: 13441 }, // Anglerfish
+        { id: 27641 }, // Saturated heart
+        { id: 25818 }, // Book of the dead
+        { id: 27281 }, // Divine rune pouch
+      ]),
+      supplies: YAMA_SUPPLIES,
+    },
     'learner-mage': {
       name: 'Learner (Mage)',
       equipment: {

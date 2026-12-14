@@ -266,6 +266,7 @@ describe('resolveAutoPresetKey', () => {
       'max-mage': { magic: 85 },
       melee: { strength: 75 },
       hybrid: { magic: 85 },
+      robospear: { magic: 75 },
       'learner-mage': { magic: 75 },
     };
     const target = resolveAutoPresetKey(ctx('melee', allBlocked));
@@ -282,6 +283,7 @@ describe('resolveAutoPresetKey', () => {
       'max-mage': { magic: 85 },
       melee: { strength: 75 },
       hybrid: { magic: 85 },
+      robospear: { magic: 75 },
       'learner-mage': { magic: 75 },
     };
     expect(resolveAutoPresetKey(ctx('naked', allBlocked))).toBeNull();

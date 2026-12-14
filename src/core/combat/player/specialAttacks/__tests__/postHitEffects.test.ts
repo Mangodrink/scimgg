@@ -485,6 +485,8 @@ describe('applySpecialAttackEffects', () => {
 
   it('opens an Ice freeze the tick after the cast and holds it for the full duration', () => {
     const { player, target } = createCombatActors();
+    // Phase-3 Yama spawns indefinitely bound; this reads the freeze window alone.
+    target.indefinitelyBound = undefined;
 
     applySpecialAttackEffects(player, target, 1, [{ effect: 'freeze', durationTicks: 32 }], 100);
 

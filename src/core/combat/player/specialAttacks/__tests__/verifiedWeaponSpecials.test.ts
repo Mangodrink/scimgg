@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import { getWeaponStyleAttackAnimation } from '../../../../../data/weaponAnimations';
 import { YamaEncounter } from '../../../../../encounters/yamaP3/YamaEncounter';
+import { getWeaponCategory } from '../../../../../types/attackStyles';
 import { createEmptyStats } from '../../../../../types/equipmentStats';
+import { isNpcBound, isNpcFreezeImmune, remainingNpcBindingTicks } from '../../../../actors/NpcActor';
 import { TickEvents } from '../../../../events/TickEvents';
+import { isCoreEvent } from '../../../../events/types';
 import { SimulationEngine } from '../../../../SimulationEngine';
 import { CombatSystem } from '../../../CombatSystem';
 import { npcFormulaActor } from '../../../npcAttackRequest';
-import { processPlayerAutoAttack } from '../../PlayerAutoAttackSystem';
+import { projectFirstPartyPlayerAttack } from '../../firstPartyPlayerAttack';
+import { processPlayerAutoAttack, specialRidesOnAttack } from '../../PlayerAutoAttackSystem';
 import { selectPlayerAttackProfile } from '../../playerAttackProfileSelection';
 import {
   activateInstantSpecial,
@@ -13,6 +18,7 @@ import {
   resolveInstantSpecialActivation,
 } from '../instantSpecial';
 import { applySpecialAttackEffects } from '../postHitEffects';
+import { getSpecialAttackDef } from '../registry';
 
 function fixture(weaponId: number, normalYama = false) {
   const engine = new SimulationEngine({ encounter: new YamaEncounter(), startPos: [31, 37] });
@@ -281,5 +287,189 @@ describe('verified weapon special attacks', () => {
     );
     expect(hp - player.vitals.hp).toBe(damage);
     expect(player.powerOfDeathUntilTick !== undefined).toBe(active);
+  });
+});
+
+describe('Blue Moon spear Break Shackles', () => {
+  const SPEAR = 28988;
+  const NEW_SET = { head: 29019, body: 29013, legs: 29016 };
+  const USED_SET = { head: 29041, body: 29037, legs: 29039 };
+  const style = (name: string) => getWeaponCategory(SPEAR).styles.findIndex((option) => option.name === name);
+
+  /** The spear and the full new set, against a target with no bind of its own unless a test gives one. */
+  function blueMoon(weaponId = SPEAR) {
+    const context = fixture(weaponId);
+    Object.assign(context.player.equipment, NEW_SET);
+    context.target.indefinitelyBound = undefined;
+    context.target.debuffs = undefined;
+    return context;
+  }
+
+  function land(context: ReturnType<typeof blueMoon>) {
+    context.world.tick = context.world.pendingHits[0].impactTick;
+    context.deps.combatSystem.processPendingHits(context.world, { events: context.deps.tickEvents });
+  }
+
+  function projection(context: ReturnType<typeof blueMoon>, isSpecialAttack: boolean) {
+    const projected = projectFirstPartyPlayerAttack({
+      player: context.player,
+      target: context.target,
+      formulaStyle: 'melee_stab',
+      resources: { kind: 'none', source: 'none' },
+      attackSpeedTicks: 5,
+      delivery: { style: 'melee', attackKind: 'melee_stab', impactDelayTicks: 1 },
+      application: { outgoingDamageMultiplier: 1, specialAttackDamageMultiplier: 1 },
+      manualCast: false,
+      isSpecialAttack,
+      standardAccuracyMode: 'single_roll',
+      encounterContext: { tick: context.world.tick, player: context.player, world: context.world },
+    });
+    if (projected === null) throw new TypeError('No projection');
+    return projected;
+  }
+
+  it.each([
+    NEW_SET,
+    USED_SET,
+    { head: 29019, body: 29037, legs: 29016 },
+  ])('fires with the full set ($head, $body, $legs) for 50%', (armour) => {
+    const { player, world, deps } = blueMoon();
+    Object.assign(player.equipment, armour);
+    processPlayerAutoAttack(player, deps);
+    expect(player.specialAttack.energy).toBe(50);
+    expect(world.pendingHits).toMatchObject([{ usingSpecialAttack: true }]);
+  });
+
+  it.each([
+    'head',
+    'body',
+    'legs',
+  ] as const)('refuses it without the %s piece: ordinary attack, nothing spent', (slot) => {
+    const context = blueMoon();
+    context.player.equipment[slot] = slot === 'body' ? 29058 : undefined; // 29058: the broken chestplate
+    context.target.indefinitelyBound = true;
+    processPlayerAutoAttack(context.player, context.deps);
+    expect(context.player.specialAttack.energy).toBe(100);
+    expect(context.player.isSpecialAttackActive).toBe(false);
+    expect(context.world.pendingHits).toMatchObject([{ usingSpecialAttack: false }]);
+    land(context);
+    expect(context.target.indefinitelyBound).toBe(true);
+  });
+
+  it("rides only on the spear's melee styles, so an autocast holds it", () => {
+    const def = getSpecialAttackDef(SPEAR);
+    if (def === undefined) throw new TypeError('No Break Shackles');
+    expect(['Jab', 'Swipe', 'Fend'].map((name) => specialRidesOnAttack(def, SPEAR, style(name), false))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    const casting = getWeaponCategory(SPEAR).styles.flatMap((option, index) =>
+      option.attackType === 'Magic' ? [index] : [],
+    );
+    expect(casting.map((index) => specialRidesOnAttack(def, SPEAR, index, false))).toEqual([false, false]);
+    expect(specialRidesOnAttack(def, SPEAR, style('Jab'), true)).toBe(false);
+  });
+
+  it.each([0, 1, 10, 32, 75, 100])('scales by the %i bind ticks left at launch, floored per stage', (ticks) => {
+    const context = blueMoon();
+    context.world.tick = 20;
+    context.target.debuffs = { boundFromTick: 15, boundUntilTick: 20 + ticks };
+    expect(remainingNpcBindingTicks(context.target, 20)).toBe(ticks);
+    const normal = projection(context, false);
+    const special = projection(context, true);
+    expect(special.baseAttackRoll).toBe(normal.baseAttackRoll);
+    expect(special.maxHit).toBe(Math.floor(((normal.baseMaxHit ?? 0) * (200 + Math.min(225, 3 * ticks))) / 200));
+    const roll = Math.floor(((normal.baseAttackRoll ?? 0) * (200 + 3 * ticks)) / 200);
+    const defence = special.baseDefenceRoll ?? 0;
+    // /w/Combat_formulas hit chance, with the accuracy uncapped past 75 ticks.
+    const chance = roll > defence ? 1 - (defence + 2) / (2 * (roll + 1)) : roll / (2 * (defence + 1));
+    expect(special.accuracy).toBeCloseTo(chance, 10);
+  });
+
+  it('guarantees the hit with the capped bonus on an indefinitely bound target, then frees it on the hit', () => {
+    const context = blueMoon();
+    context.target.indefinitelyBound = true;
+    context.player.stats.attack.current = 1;
+    context.player.equipmentStats.attackStab = -64;
+    const normal = projection(context, false);
+    const special = projection(context, true);
+    expect(normal.accuracy).toBeLessThan(0.05);
+    expect(special.accuracy).toBeCloseTo(1, 10);
+    expect(normal.baseMaxHit).toBeGreaterThan(0);
+    expect(special.maxHit).toBe(Math.floor(((normal.baseMaxHit ?? 0) * 425) / 200));
+    // Rolled up to that max hit, not maxed.
+    expect(special.expectedRolledDamagePerAttack).toBeLessThan(special.maxHit);
+
+    context.deps.random = vi.fn<() => number>().mockReturnValue(0.999999);
+    processPlayerAutoAttack(context.player, context.deps);
+    expect(context.world.pendingHits).toMatchObject([{ usingSpecialAttack: true, accuracySucceeded: true }]);
+    expect(context.target.indefinitelyBound).toBe(true);
+    land(context);
+    expect(context.target.indefinitelyBound).toBe(false);
+    expect(isNpcBound(context.target, context.world.tick)).toBe(false);
+    // A second special finds nothing left to break.
+    expect(projection(context, true).accuracy).toBeCloseTo(normal.accuracy, 10);
+  });
+
+  it('ends a live timed bind on the hit, keeping other debuffs, with the freeze immunity running from there', () => {
+    const context = blueMoon();
+    context.target.debuffs = { boundFromTick: 0, boundUntilTick: 30, defenceDrain: 7 };
+    processPlayerAutoAttack(context.player, context.deps);
+    const impact = context.world.pendingHits[0].impactTick;
+    expect(isNpcBound(context.target, impact)).toBe(true);
+    land(context);
+    expect(isNpcBound(context.target, impact)).toBe(false);
+    expect(context.target.debuffs).toMatchObject({ boundUntilTick: impact, defenceDrain: 7 });
+    expect(isNpcFreezeImmune(context.target, impact + 4)).toBe(true);
+    expect(isNpcFreezeImmune(context.target, impact + 5)).toBe(false);
+  });
+
+  it('leaves a bind that only starts later alone, and finds no ticks in it', () => {
+    const context = blueMoon();
+    context.target.debuffs = { boundFromTick: 40, boundUntilTick: 60 };
+    expect(remainingNpcBindingTicks(context.target, context.world.tick)).toBe(0);
+    processPlayerAutoAttack(context.player, context.deps);
+    land(context);
+    expect(context.target.debuffs).toMatchObject({ boundFromTick: 40, boundUntilTick: 60 });
+  });
+
+  it.each([
+    'miss',
+    'zero damage',
+  ] as const)('keeps the bind on a %s: it is removed "after dealing damage"', (outcome) => {
+    const context = blueMoon();
+    context.target.indefinitelyBound = outcome === 'zero damage';
+    context.target.debuffs = { boundFromTick: 0, boundUntilTick: 50 };
+    if (outcome === 'miss') context.deps.random = vi.fn<() => number>().mockReturnValue(0.999999);
+    processPlayerAutoAttack(context.player, {
+      ...context.deps,
+      encounterRules: { outgoingDamageMultiplier: outcome === 'zero damage' ? 0 : 1 },
+    });
+    land(context);
+    expect(isNpcBound(context.target, context.world.tick)).toBe(true);
+    expect(context.target.debuffs?.boundUntilTick).toBe(50);
+  });
+
+  it('plays the Fend clip and grants Strength experience whatever style is selected', () => {
+    const def = getSpecialAttackDef(SPEAR);
+    // Fend (crush) has its own captured clip, 1710, and the special plays exactly that.
+    expect(getWeaponStyleAttackAnimation(SPEAR, 'melee_crush')).toBe(1710);
+    expect(def?.animationId).toBe(getWeaponStyleAttackAnimation(SPEAR, 'melee_crush'));
+    const { player, deps } = blueMoon();
+    player.selectedAttackStyleIndex = style('Jab');
+    processPlayerAutoAttack(player, deps);
+    const xp = deps.tickEvents.flush().find((event) => isCoreEvent(event, 'xp_drop'));
+    if (!xp || !isCoreEvent(xp, 'xp_drop')) expect.fail('No experience for the special');
+    expect(xp.skills.map((delta) => delta.skill).sort()).toEqual(['hitpoints', 'strength']);
+  });
+
+  // The LMS copy's special scales at 1% a tick and needs the LMS armour copies; neither is modeled.
+  it('leaves the Last Man Standing copy 29849 without a special: it swings an ordinary attack', () => {
+    expect(getSpecialAttackDef(29849)).toBeUndefined();
+    const { player, world, deps } = blueMoon(29849);
+    processPlayerAutoAttack(player, deps);
+    expect(player.specialAttack.energy).toBe(100);
+    expect(world.pendingHits).toMatchObject([{ usingSpecialAttack: false, style: 'melee' }]);
   });
 });

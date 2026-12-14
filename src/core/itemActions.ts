@@ -13,6 +13,7 @@ import type {
   EffectTimer,
   PlayerStats,
   PoisonState,
+  RestorableStat,
   RunEnergyState,
   SpecialAttackState,
   TimedEffectType,
@@ -222,7 +223,7 @@ function handleBoost(state: ItemActionState, stat: keyof PlayerStats, amount: nu
   return { ...state, stats: withStatCurrent(state.stats, stat, boostStat(level.max, level.current, amount)) };
 }
 
-function handleDrain(state: ItemActionState, stat: keyof PlayerStats, amount: number): ItemActionState {
+function handleDrain(state: ItemActionState, stat: RestorableStat, amount: number): ItemActionState {
   return { ...state, stats: withStatCurrent(state.stats, stat, drainStat(state.stats[stat].current, amount)) };
 }
 

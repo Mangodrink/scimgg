@@ -558,6 +558,13 @@ export const WEAPON_VERIFICATION_LIMITATIONS: Readonly<Record<number, Gaps>> = {
   // Ascension crossbows: alternating right and left shots in `ascensionCrossbows.ts`, the halved
   // diamond bolt effect in `playerAttackProfileSelection.ts`.
   34681: ['Onyx bolt effect not modeled.', 'Only diamond bolts (e) observed; other bolt graphics by name.'],
+  // Blue Moon spear (docs/research/blue-moon-spear.md): Bladed Staff styles and Break Shackles from the
+  // wiki (`playerAttackProfileSelection.ts`, `registry.ts`). Break Shackles (clip, target graphic,
+  // sound, hit timing), and so Fend's clip and sound, and the wield sound are captured (capture
+  // yama-bluemoonspear-full-session-packet-data.txt, ticks 193-888); its poses and block are observed in
+  // game (community encounter recordings). Accepted without the Frostweaver set effect, whose inputs
+  // (Bind spells, Grasp binds) the simulator lacks, and with Jab and Swipe assumed.
+  28988: ['Frostweaver set effect not simulated.', 'Jab and Swipe not observed; animations and sounds assumed.'],
 };
 
 const SPECIAL_NOT_IMPLEMENTED = 'Special attack not implemented.';

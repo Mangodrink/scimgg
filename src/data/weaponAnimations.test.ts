@@ -329,6 +329,27 @@ describe('daggers, the crimson kisten and the sulphur blades, observed in game (
     expect(getWeaponAnimationSetWithFallbacks(29084)[0]).toMatchObject({ idle: 808, walk: 819, run: 824 });
     expect(getPlayerBlockAnimations(29084, undefined)[0]).toBe(388);
   });
+
+  it.each([
+    28988, 29849,
+  ])('poses %i, the Blue Moon spear, on the Zamorakian spear set and swings Fend on its captured clip', (id) => {
+    expect(getWeaponAnimationSetWithFallbacks(id)[0]).toEqual({
+      idle: 1713,
+      walk: 1703,
+      run: 1707,
+      walkBack: 1704,
+      turnLeft: 1706,
+      turnRight: 1705,
+      turn180: 1702,
+      attack: 1712,
+      block: 415,
+    });
+    expect(getPlayerBlockAnimations(id, undefined)[0]).toBe(415);
+    // Fend is Break Shackles' captured 1710; Jab and Swipe are the Zamorakian spear's (UNVERIFIED).
+    expect(getWeaponStyleAttackAnimation(id, 'melee_crush')).toBe(1710);
+    expect(getWeaponStyleAttackAnimation(id, 'melee_stab')).toBe(1711);
+    expect(getWeaponStyleAttackAnimation(id, 'melee_slash')).toBe(1712);
+  });
 });
 
 describe("the Fractured Archive's weapon animations", () => {

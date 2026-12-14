@@ -39,6 +39,11 @@ Three further captures supply void-flare explosions only:
 inline in the suite (`BLOODIED_BLOWS_CAPTURE_EXPLOSIONS`, `CROSS_CONTRACT_EXPLOSIONS`) and in
 `YAMA_FLARE_LIFECYCLES` ([`yamaP3Captures.ts`](../../src/encounters/yamaP3/__tests__/fixtures/yamaP3Captures.ts)).
 `BLOODIED_BLOWS_REPORTED_EXPLOSIONS` is a community-reported table, not a capture.
+`yama-bluemoonspear-full-session-packet-data.txt` (base, P3 control 885, opening HP 793 / 2500)
+supplies Break Shackles on phase-3 Yama and the chase that follows
+([§1, Bind and release](#bind-and-release)); `yama-bluemoonspear-packet-data.txt` is an excerpt of
+the same session (ticks 911–927). The facts are in
+[`blueMoonSpearPursuit.ts`](../../src/encounters/yamaP3/__tests__/fixtures/blueMoonSpearPursuit.ts).
 
 ## 1. Shared sigil baseline
 
@@ -59,6 +64,44 @@ inline in the suite (`BLOODIED_BLOWS_CAPTURE_EXPLOSIONS`, `CROSS_CONTRACT_EXPLOS
 | Void flare corners | Strict round-robin `(26,25) → (23,33) → (35,25) → (38,33)`, one shared pointer per flare; all 50 P3 spawns across the eight captures fit, pairs and drumbeat singles alike. Only the start corner varies (all four occur). No capture has a contested corner; the blocked-corner rule is policy (§3) | |
 | Ranged-style alternation | Fire/shadow parity advances once per **cast**; specials and melee swings leave it alone. The opener is either: eight of the eleven fixtures open on shadow, `baseLong`, `baseKnownGear` and `sensory2` on fire. In the captures that record phase 2 it matches the color of phase 2's northern glyphs (Shadow → ranged, Fire → magic). Wiki statement, not a capture fact ([Yama/Strategies](https://oldschool.runescape.wiki/w/Yama/Strategies)): in phase 3 he "will start with the style of the more abundant glyph in the previous phase; e.g if the glyphs closest to the throne were shadow, he will open with a ranged (shadow) attack". The captures show only the match with the northern glyphs: they do not count the glyphs, and no capture fact here says which side the throne is on | `firstRangeMageType` rolled 50/50 per fight, standing in for P2 |
 | Void flare explosion | §5 | `explosionDamage: { atZeroHp: [8, 17], perRemainingHp: 7/16 }` |
+
+### Bind and release
+
+Phase-3 Yama is "internally considered bound to prevent moving"
+([Blue Moon spear § Changes](https://oldschool.runescape.wiki/w/Blue_Moon_spear#Changes), 29 October
+2025), which is why Break Shackles can free him; the 3 December 2025 entry limits unfreezing to NPCs
+that are legitimately bound, so no other stationary boss qualifies. `YamaEncounter.createNpcs` spawns
+him with the open-ended bind `NpcActor.indefinitelyBound` in every variant except Sensory Clouding,
+which already pursues (§2.4). Only `releaseNpcBinding` clears it; that also ends any live timed bind
+(an Ice freeze or scorching shackles) on the same tick, and leaves a bind scheduled for a later
+tick alone. Once free, `moveNpc` sends him along the Sensory Clouding pursuit, one tile per tick, while
+timed binds still hold him. A new run spawns him bound again; the bind runs no freeze-immunity clock.
+
+`yama-bluemoonspear-full-session-packet-data.txt` shows the release. Yama stands bound on his spawn
+tile from the control tick (885). On 888 the player runs to his north edge and throws the special
+(`human_zamorakspear_lunge` 1710, `sa_energy` 600 → 100). His hitsplat lands on 889 and he stays
+`idle`. He first steps on 890 (north, on the same tick as his first Shadow Crash animation), then
+chases the player one tile a tick until the player teleports out on 927. The 889 non-step does not
+show the release coming late. His movement on 889 reads the player's tile from the end of 888,
+which touches his north edge, so the route asks for no step. The tiles therefore fit every release
+timing: at launch (888, which comes after that tick's NPC turn, so he could not move before 889
+either), on the hitsplat, or only from the tick after. The model keeps the post-hit release
+("After dealing damage, the binding effects are removed from the target", /w/Blue_Moon_spear § Special attack): the
+hit resolves before his movement on the impact tick.
+
+The suite ([`phase3Bind.test.ts`](../../src/encounters/yamaP3/__tests__/phase3Bind.test.ts)) runs
+the session end to end from the control tick. The player wears the Robospear preset, walks the
+captured tiles, and throws a real Break Shackles on 888. The run matches the capture throughout:
+- the release lands on the hitsplat tick;
+- every Yama tile from 886 to 925 matches, diagonal steps and stands included;
+- every attack lands on its captured tick and kind: Shadow Crash animations on 890 and 911, a shadow
+  cast on 897, a fire cast on 904 and a shadow cast on 918 (all at range, each on a tick he walks), and a
+  melee swing on 925 beside the player, which drops a void flare on its tick.
+
+Sim tick 0 is the capture's control tick, so the beat grid is the model's own. Two things are taken
+from the capture and not predicted: the shadow opener, read off the 897 cast, and the damage, which
+rolls (74 in the capture). The flare's corner, captured at (26,25), depends on the round-robin
+pointer and is checked only as one of the four corners.
 
 ## 2. Individual contracts
 

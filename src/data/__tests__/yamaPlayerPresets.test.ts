@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { isAmmoCompatible } from '../../core/combat/ammoCompatibility';
+import { specialRidesOnAttack } from '../../core/combat/player/PlayerAutoAttackSystem';
+import { getSpecialAttackDef } from '../../core/combat/player/specialAttacks/registry';
 import { canCastSpell } from '../../core/combat/runeAvailability';
+import { getDefaultAttackStyleIndex } from '../../types/attackStyles';
 import type { EncounterPreset } from '../../types/player';
 import { findEquipmentCatalogItem } from '../equipmentCatalog';
 import { describeWeaponVerificationGaps } from '../equipmentSupport';
 import { findInventoryItem } from '../inventoryItemCatalog';
 import { EQUIPMENT_PRESETS } from '../playerPresets';
 
+/** Whether the preset wears a piece of the Blue Moon set in each slot Break Shackles checks. */
+function wearsSet(preset: EncounterPreset): boolean {
+  const required = getSpecialAttackDef(28988)?.requiredEquipment ?? {};
+  return Object.entries(required).every(([slot, ids]) =>
+    (ids ?? []).includes(preset.equipment[slot as keyof typeof preset.equipment] ?? -1),
+  );
+}
+
 const YAMA_PRESETS = [
   { encounter: 'yama_p3', key: 'max-mage' },
   { encounter: 'yama_p3', key: 'melee' },
   { encounter: 'yama_p3', key: 'hybrid' },
+  { encounter: 'yama_p3', key: 'robospear' },
   { encounter: 'yama_p3', key: 'learner-mage' },
   { encounter: 'yama_p3_forfeit_breath', key: 'mage' },
   { encounter: 'yama_p3_glyphic', key: 'melee' },
@@ -25,6 +37,8 @@ type YamaPreset = (typeof YAMA_PRESETS)[number];
 const ACCEPTED_WEAPON_GAPS: Readonly<Record<number, readonly string[]>> = {
   24417: ['Spike attacks unverified.'], // Inquisitor's mace: Glyphic leaves its stab style unused
   27665: ['Landed attacks unverified.'], // Accursed sceptre: carried for its verified Condemn special
+  // Blue Moon spear: accepted with these limitations; Robospear needs only its Break Shackles.
+  28988: ['Frostweaver set effect not simulated.', 'Jab and Swipe not observed; animations and sounds assumed.'],
 };
 
 const RESTORES: ReadonlySet<number> = new Set([3024, 10925]); // Super restore(4), Sanfew serum(4)
@@ -63,8 +77,15 @@ const find = (encounter: YamaPreset['encounter'], key: string) =>
   CASES.find((entry) => entry.encounter === encounter && entry.key === key)!;
 
 describe('Yama loadouts', () => {
-  it('keeps the four base presets, one per contract, and the automatic fallbacks', () => {
-    expect(Object.keys(EQUIPMENT_PRESETS.yama_p3)).toEqual(['max-mage', 'melee', 'hybrid', 'learner-mage', 'naked']);
+  it('keeps the five base presets, one per contract, and the automatic fallbacks', () => {
+    expect(Object.keys(EQUIPMENT_PRESETS.yama_p3)).toEqual([
+      'max-mage',
+      'melee',
+      'hybrid',
+      'robospear',
+      'learner-mage',
+      'naked',
+    ]);
     for (const encounter of new Set(YAMA_PRESETS.map((entry) => entry.encounter))) {
       expect(EQUIPMENT_PRESETS[encounter].naked.isFallback).toBe(true);
     }
@@ -194,6 +215,45 @@ describe('Yama loadouts', () => {
       // Row 3: the defender's free slot (the next zig-zag stop), the specials, then the shadow in column 4.
       expect(presetOf(entry).inventory.indexOf(null)).toBe(8);
       expect(names(entry, [9, 10, 11])).toEqual(['Elder maul', 'Saradomin godsword', "Tumeken's shadow"]);
+      expect(tail(entry, 3)).toEqual(['Divine rune pouch', 'Book of the Dead', 'Saturated heart']);
+    });
+
+    it('Robospear wears the Blue Moon set and spear and carries the hybrid melee gear as a swap', () => {
+      const entry = find('yama_p3', 'robospear');
+      const preset = presetOf(entry);
+      const hybrid = presetOf(find('yama_p3', 'hybrid')).equipment;
+      expect(preset.name).toBe('Robospear');
+      expect(preset.equipment).toEqual({
+        ...hybrid,
+        head: 29019,
+        body: 29013,
+        legs: 29016,
+        weapon: 28988,
+        shield: undefined,
+      });
+      // Break Shackles is ready as the preset loads: the full set worn, the spear on a melee style.
+      expect(wearsSet(preset)).toBe(true);
+      const def = getSpecialAttackDef(28988);
+      if (def === undefined) expect.fail('No Break Shackles');
+      expect(specialRidesOnAttack(def, 28988, getDefaultAttackStyleIndex(28988), false)).toBe(true);
+      // The hybrid's worn melee weapon, defender and armour, in zig-zag order with the defender last.
+      expect(names(entry, ZIG_ZAG.slice(0, 5))).toEqual([
+        'Emberlight',
+        'Radiant oathplate chest',
+        'Radiant oathplate legs',
+        'Sanguine torva full helm',
+        'Avernic defender',
+      ]);
+      // No free slot: the defender's own slot empties when it is worn, and it drops back there.
+      expect(preset.inventory.indexOf(null)).toBe(-1);
+      expect(names(entry, [8, 12, 9, 13, 10])).toEqual([
+        'Purging staff',
+        'Occult necklace',
+        'Confliction gauntlets',
+        'Imbued Saradomin cape',
+        'Magus ring',
+      ]);
+      expect(names(entry, [3, 16, 17])).toEqual(["Tumeken's shadow", 'Elder maul', 'Saradomin godsword']);
       expect(tail(entry, 3)).toEqual(['Divine rune pouch', 'Book of the Dead', 'Saturated heart']);
     });
 

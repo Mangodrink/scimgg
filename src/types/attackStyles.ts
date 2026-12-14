@@ -237,6 +237,18 @@ export const WEAPON_CATEGORIES: Record<string, WeaponCategory> = {
       { name: 'Spell', attackType: 'Magic', combatStyle: 'Defensive Casting' },
     ],
   },
+  // Module:CombatStyles (rev 15399017), 'Bladed Staff'. The wiki's bladed staff style icons are
+  // pixel-identical to the staff ones, so those stand in. docs/research/blue-moon-spear.md.
+  bladed_staff: {
+    name: 'Bladed Staff',
+    styles: [
+      { name: 'Jab', attackType: 'Stab', combatStyle: 'Accurate', icon: 'staff_bash.png' },
+      { name: 'Swipe', attackType: 'Slash', combatStyle: 'Aggressive', icon: 'staff_pound.png' },
+      { name: 'Fend', attackType: 'Crush', combatStyle: 'Defensive', icon: 'staff_focus.png' },
+      { name: 'Spell', attackType: 'Magic', combatStyle: 'Casting', icon: 'staff_spell.png' },
+      { name: 'Spell', attackType: 'Magic', combatStyle: 'Defensive Casting' },
+    ],
+  },
   powered_staff: {
     name: 'Powered Staff',
     styles: [
@@ -392,6 +404,13 @@ export const ITEM_WEAPON_CATEGORY: Record<number, string> = {
   27676: 'staff', // Accursed sceptre (au)
   27679: 'staff', // Accursed sceptre (a)
   30070: 'staff',
+  // Blue Moon spear (/w/Blue_Moon_spear, rev 15355018): CombatStyles Bladed Staff, speed 5, range 1.
+  // 29849, its Last Man Standing copy, is aliased to it in itemAliases.json, but that alias does not
+  // reach `getEquipmentCombatBaseId`, so it needs its own row. It swings like the spear; its special
+  // is unsupported (`registry.ts`). The Staff of the dead family, also bladed staves (/w/Bladed_staff),
+  // stays on `staff` above.
+  28988: 'bladed_staff',
+  29849: 'bladed_staff',
 
   26219: 'stab_sword', // Osmumten's fang: Stab, Lunge, Slash, Block (/w/Osmumten's_fang)
 

@@ -163,6 +163,13 @@ describe('Chambers of Xeric potions', () => {
       expect(result.stats.prayer.current).toBe(99);
     });
 
+    it.each([1, 2, 3, 4])('never lowers a skill at %i below 1', (current) => {
+      const stats = levels();
+      stats.attack.current = current; // floor(10%) + 4 = 4 levels
+
+      expect(drink(XERICS_AID[0], stats, 99).stats.attack.current).toBe(1);
+    });
+
     it('prepots like a Saradomin brew: the Defence boost alone', () => {
       expect(getPrepotEffects(ITEM_ACTIONS[XERICS_AID[0]].effects)).toEqual([
         { op: 'boost_formula', stat: 'defence', scaleStat: 'defence', percent: 0.2, flat: 5 },

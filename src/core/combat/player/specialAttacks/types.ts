@@ -1,4 +1,5 @@
-import type { DamageType } from '../../../actors/types';
+import type { CombatStyle } from '../../../../types/attackStyles';
+import type { DamageType, EquipmentSlot } from '../../../actors/types';
 import type { AttackKind } from '../../../events/types';
 import type { BurnSeverity, LayBurnStackInput } from '../../burnStacks';
 
@@ -72,6 +73,14 @@ export type SpecialAttackEffect =
     }
   | {
       /**
+       * Ends every bind on the target (`releaseNpcBinding`), an encounter's indefinite one included.
+       * Break Shackles: "After dealing damage, the binding effects are removed from the target"
+       * (/w/Special_attacks, rev 15410960), so it keeps the damaging-hit requirement.
+       */
+      readonly effect: 'release_binding';
+    }
+  | {
+      /**
        * Lowers the target's DEFENCE by this fraction of its current MAGIC level, floored, on each
        * damaging hit (Division). Not a `drain_defence` option: that one reads the Defence level or
        * the damage, and this reads a different stat and leaves it alone.
@@ -128,7 +137,8 @@ export type SpecialAttackProfileKey =
   | 'backstab'
   | 'swarm'
   | 'sweep'
-  | 'pulsate';
+  | 'pulsate'
+  | 'breakShackles';
 
 export interface SpecialAttackDef {
   /** Power of Death is activated by the toggle, not by an attack. */
@@ -150,6 +160,19 @@ export interface SpecialAttackDef {
    * the refusal message rules out.
    */
   targetAttribute?: string;
+
+  /**
+   * Items the player must wear, any one id per slot, or the special is REFUSED exactly as for
+   * {@link targetAttribute}: no energy spent and an ordinary attack. Break Shackles needs the full
+   * Blue Moon set (/w/Blue_Moon_spear § Special attack).
+   */
+  readonly requiredEquipment?: Readonly<Partial<Record<EquipmentSlot, readonly number[]>>>;
+
+  /**
+   * The stance whose combat experience the special grants, replacing the selected style's. Break
+   * Shackles "uses the Fend animation" yet "actually grants Strength experience" (/w/Blue_Moon_spear).
+   */
+  readonly experienceCombatStyle?: CombatStyle;
 
   /**
    * The weapon attack the special rides on; melee when absent. Any other attack, such as an

@@ -92,11 +92,35 @@ const VOIDWAKER_SPECIAL = {
   targetGraphic: { spotAnimId: 2363, delayCycles: 0, height: 0 },
 } satisfies SpecialAttackDef;
 
+/**
+ * Break Shackles (/w/Blue_Moon_spear § Special attack; docs/research/blue-moon-spear.md): 50%, the
+ * full Blue Moon set (new or used pieces; the broken ones are not in the catalog), a melee special
+ * with no defence roll row, so the selected style's. Its scaling is `breakShacklesProfile`, read off
+ * the bind left when it launches; the bind ends on the damaging hit. It "uses the Fend animation"
+ * and grants Strength experience. Capture yama-bluemoonspear-full-session-packet-data.txt, tick 888,
+ * thrown with Swipe selected (`blueMoonSpearCapture.ts`): `human_zamorakspear_lunge` (1710) on the
+ * player, `special_spell_spear_spotanim` (2791) on the target at delay 10 with no height, its sound
+ * (`coreAudioRules.ts`), Strength and Hitpoints experience, and the hit a tick later.
+ */
+const BREAK_SHACKLES = {
+  energyCost: 50,
+  requiredEquipment: { head: [29019, 29041], body: [29013, 29037], legs: [29016, 29039] },
+  profile: 'breakShackles',
+  animationId: 1710,
+  targetGraphic: { spotAnimId: 2791, delayCycles: 10, height: 0 },
+  experienceCombatStyle: 'Aggressive',
+  postHitEffects: [{ effect: 'release_binding' }],
+} satisfies SpecialAttackDef;
+
 // `defenceStyle` values are each special's "Defence roll" row on /w/Special_attacks (rev 15350782).
 // Specials the page gives no row for, and "Selected combat style" ones such as Burning barrage,
 // roll against the selected style's defence. "CAPTURE" below is
 // capture weapon-soulreaper-fang-dragonwarhammer-zombieaxe-noxhalberd-tridentoftheswamps-tridentoftheseas-packet-data.txt
 export const SPECIAL_ATTACK_REGISTRY: SpecialAttackRegistry = {
+  // Blue Moon spear. Its Last Man Standing copy (29849) is left out, so its special is unsupported:
+  // it scales at 1% a tick (/w/Blue_moon_spear_(Last_Man_Standing)) and the LMS armour copies do not
+  // count, neither of which is modeled.
+  28988: BREAK_SHACKLES,
   // /w/Emberlight#Special_attack: ordinary damage, stab defence, base-level drains.
   29589: {
     energyCost: 50,

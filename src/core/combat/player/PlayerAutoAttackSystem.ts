@@ -186,6 +186,8 @@ function decideSpecialAttack(
   if (def.targetAttribute !== undefined && !npc.formulaStats?.attributes?.includes(def.targetAttribute)) {
     return ORDINARY_ATTACK;
   }
+  // Likewise without the gear it needs (`SpecialAttackDef.requiredEquipment`).
+  if (!wearsRequiredEquipment(player, def)) return ORDINARY_ATTACK;
   // Only the manual spell itself reaches an NPC on its kill tick; a weapon special does not.
   if (!canReceiveNewAttack(npc)) return ORDINARY_ATTACK;
   const multiplier = resolveDynamic(deps.encounterRules?.specialAttacks?.energyCostMultiplier, {
@@ -200,6 +202,15 @@ function decideSpecialAttack(
 }
 
 const ORDINARY_ATTACK: SpecialAttackDecision = { kind: 'ordinary' };
+
+function wearsRequiredEquipment(player: PlayerActor, def: SpecialAttackDef): boolean {
+  const required = def.requiredEquipment;
+  if (required === undefined) return true;
+  return Object.entries(required).every(([slot, ids]) => {
+    const worn = player.equipment[slot as keyof typeof required];
+    return ids === undefined || (worn !== undefined && ids.includes(worn));
+  });
+}
 
 /**
  * Whether `def` fires on an attack in style `styleIndex` rather than waiting: a powered special

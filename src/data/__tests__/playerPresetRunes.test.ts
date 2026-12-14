@@ -96,7 +96,7 @@ const YAMA_PRESETS = PRESETS_WITH_POUCH.filter((entry) => entry.encounter.starts
 
 describe('Yama rune pouches', () => {
   it('covers every Yama set that carries a pouch', () => {
-    expect(YAMA_PRESETS.length).toBe(9);
+    expect(YAMA_PRESETS.length).toBe(10);
   });
 
   it.each(YAMA_PRESETS)('$encounter/$key packs death, fire, blood and aether runes', ({ preset }) => {

@@ -2,7 +2,7 @@ import { getEquipmentCombatBaseId } from '../../../data/equipmentCombatFamilies'
 import type { SpellElement } from '../../../data/spellCatalog';
 import { type CombatStyle, getWeaponCategory } from '../../../types/attackStyles';
 import type { EquipmentStats } from '../../../types/equipmentStats';
-import type { NpcActor } from '../../actors/NpcActor';
+import { type NpcActor, remainingNpcBindingTicks } from '../../actors/NpcActor';
 import type { PlayerActor } from '../../actors/PlayerActor';
 import type { EncounterEngineContext, EncounterEngineRules } from '../../encounters/types';
 import type { ResolvedAttackResources } from '../attackResources';
@@ -41,7 +41,11 @@ export type FirstPartyPlayerAttackInput = {
   > &
     Readonly<Partial<Pick<PlayerActor, 'id' | 'vitals' | 'soulreaper'>>>;
   readonly target: Readonly<Pick<NpcActor, 'size' | 'npcTypeId' | 'formulaStats' | 'debuffs'>> &
-    Readonly<Partial<Pick<NpcActor, 'id' | 'vitals' | 'defenceDrainFloor' | 'lastDamagedBy' | 'incomingHitCap'>>>;
+    Readonly<
+      Partial<
+        Pick<NpcActor, 'id' | 'vitals' | 'defenceDrainFloor' | 'lastDamagedBy' | 'incomingHitCap' | 'indefinitelyBound'>
+      >
+    >;
   readonly formulaStyle: CombatFormulaStyle;
   readonly resources: ResolvedAttackResources;
   readonly attackSpeedTicks: number;
@@ -219,6 +223,10 @@ export function planFirstPartyPlayerAttack(
     weaponMotion: obligatorMotion(input.player.equipment.weapon, input.player.selectedAttackStyleIndex),
     obligatorRangeTiles: input.obligatorRangeTiles,
     scytheMaximumFractions,
+    // The bind left on the launch tick; without an encounter context the tick is unknown.
+    ...(encounterContext === undefined
+      ? {}
+      : { targetBindingTicks: remainingNpcBindingTicks(input.target, encounterContext.tick) }),
   });
   if (profile === null) return null;
 

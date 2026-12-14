@@ -399,6 +399,11 @@ export type PlayerAttackProfileSelectionInput = {
    * replaces Swarm's 40% cap. Unknown is false.
    */
   readonly encounterDamageRoll?: boolean | undefined;
+  /**
+   * Ticks of bind left on the target as the attack launches (`remainingNpcBindingTicks`): `Infinity`
+   * for an encounter's indefinite bind. Drives Break Shackles; unknown is unbound.
+   */
+  readonly targetBindingTicks?: number | undefined;
 };
 
 export function selectPlayerAttackProfile(selection: PlayerAttackProfileSelectionInput): PlayerAttackProfile | null {
@@ -601,6 +606,8 @@ function selectSpecialAttackProfile(input: PlayerAttackProfileSelectionInput): P
       return sweepProfile(input.targetSize);
     case 'pulsate':
       return PULSATE_PROFILE;
+    case 'breakShackles':
+      return breakShacklesProfile(input.targetBindingTicks ?? 0);
   }
 }
 
@@ -1169,6 +1176,28 @@ function dawnbringerOrdinaryProfile(input: PlayerAttackProfileSelectionInput): P
   const profile = ordinaryProfileWithModifiers(input);
   if (profile.kind !== 'singleHit') throw new TypeError(`The Dawnbringer casts a single hit, not ${profile.kind}`);
   return { ...profile, hit: { ...profile.hit, accuracy: { kind: 'guaranteed' } } };
+}
+
+/**
+ * Break Shackles (/w/Blue_Moon_spear § Special attack, fetched 13 December 2026): +1.5% accuracy and
+ * damage per tick of bind on the target, the damage bonus capped at +112.5% (75 ticks) and the
+ * accuracy uncapped. Expressed as floored per-200 stages on the attack roll and the max hit, the
+ * simulator's staged convention. An indefinitely bound target ("Yama is considered indefinitely bound
+ * in his final phase, guaranteeing a hit and granting the maximum damage increase") is hit for sure
+ * with the capped bonus; the damage is still rolled up to that max hit, not maxed.
+ */
+function breakShacklesProfile(bindingTicks: number): PlayerAttackProfile {
+  const ticks = Math.max(0, bindingTicks);
+  return {
+    kind: 'singleHit',
+    maxHit: { kind: 'staged', stages: [{ numerator: 200 + Math.min(225, 3 * ticks), denominator: 200 }] },
+    hit: {
+      accuracy: Number.isFinite(ticks)
+        ? { kind: 'standard', attackRollStages: [{ numerator: 200 + 3 * ticks, denominator: 200 }] }
+        : { kind: 'guaranteed' },
+      damage: { kind: 'uniformToMaxHit' },
+    },
+  };
 }
 
 /** Pulsate: a guaranteed 75-150 "independent of user's stats" (/w/Special_attacks, rev 15410960). */

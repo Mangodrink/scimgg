@@ -24,10 +24,37 @@ export interface NpcDebuffs {
   boundUntilTick?: number;
 }
 
+/** Ticks left on `tick` of the timed window: 0 when there is none, it has ended, or it is only scheduled. */
+function liveTimedBindTicks(debuffs: Readonly<NpcDebuffs> | undefined, tick: number): number {
+  const { boundFromTick, boundUntilTick } = debuffs ?? {};
+  if (boundUntilTick === undefined || tick < (boundFromTick ?? 0)) return 0;
+  return Math.max(0, boundUntilTick - tick);
+}
+
 export function isNpcBound(npc: NpcActor, tick: number): boolean {
-  const { boundFromTick, boundUntilTick } = npc.debuffs ?? {};
-  if (boundUntilTick === undefined) return false;
-  return tick >= (boundFromTick ?? 0) && tick < boundUntilTick;
+  return remainingNpcBindingTicks(npc, tick) > 0;
+}
+
+/**
+ * Ticks of bind left on `tick`, as Break Shackles reads them: `Infinity` for an
+ * {@link NpcActor.indefinitelyBound} NPC, 0 when unbound or when a bind is only scheduled.
+ */
+export function remainingNpcBindingTicks(
+  npc: Readonly<Pick<NpcActor, 'debuffs' | 'indefinitelyBound'>>,
+  tick: number,
+): number {
+  if (npc.indefinitelyBound === true) return Number.POSITIVE_INFINITY;
+  return liveTimedBindTicks(npc.debuffs, tick);
+}
+
+/**
+ * Removes every bind active on `tick`: clears an indefinite bind, and ends a live timed bind on
+ * `tick` so the shared freeze immunity runs from there as from a natural thaw. A bind scheduled
+ * for a later tick is not active yet and is left alone.
+ */
+export function releaseNpcBinding(npc: NpcActor, tick: number): void {
+  if (npc.indefinitelyBound === true) npc.indefinitelyBound = false;
+  if (npc.debuffs && liveTimedBindTicks(npc.debuffs, tick) > 0) npc.debuffs.boundUntilTick = tick;
 }
 
 /**
@@ -160,6 +187,15 @@ export interface NpcActor<State extends object = object> extends ActorBase {
    */
   attackBlockedMessage?: string;
   debuffs?: NpcDebuffs;
+  /**
+   * Encounter-owned, open-ended bind that holds an NPC in place by design, as opposed to a timed
+   * freeze: phase-3 Yama is "internally considered bound to prevent moving" (/w/Blue_Moon_spear
+   * § Changes, 29 October 2025). It counts as bound for movement and Break Shackles, but it runs no
+   * freeze-immunity clock, so an Ice spell can still lay a timed window underneath it; releasing
+   * ends both. Only {@link releaseNpcBinding} clears it; absent means no such bind, never permission
+   * to unfreeze an otherwise stationary boss (same section, 3 December 2025).
+   */
+  indefinitelyBound?: boolean;
   burnStacks?: NpcBurnStack[];
   /**
    * Mutate burns through `burnStacks.ts` or `clearBurnStacks` so stacks and their clock stay paired.

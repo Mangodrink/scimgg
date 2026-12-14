@@ -32,8 +32,17 @@ export function boostStat(base: number, current: number, amount: number): number
   return Math.max(current, Math.min(current + amount, base + amount));
 }
 
+/**
+ * Lowers one of the player's skill levels, never below 1: a player's skill drain stops at level 1,
+ * unlike a monster's stats (which drains such as the Dragon warhammer can take to 0, through NPC
+ * debuffs rather than this helper) or Prayer points, run energy and special attack energy, which all
+ * reach 0 through their own paths. Hitpoints and Prayer points are not levels in this sense and are
+ * never lowered here. Maintainer's rule, corroborated by
+ * https://oldschool.runescape.wiki/w/Disease?oldid=15389788 ("if the chosen skill drained is already
+ * at level 1, then it will instead reduce the player's Hitpoints").
+ */
 export function drainStat(current: number, amount: number): number {
-  return Math.max(0, current - amount);
+  return Math.max(1, current - amount);
 }
 
 /** Restores only raise a level that is below base, and never past it. */

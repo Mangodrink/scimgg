@@ -137,8 +137,8 @@ const YAMA_GNOMONOFLY: TilePackPreset = {
   ],
 };
 
-/** RuneLite's own default fill (50/255), which Godfly was authored against. */
-const GODFLY_FILL = 0.2;
+/** RuneLite's own default fill (50/255), which Godfly and RoboSpear were authored against. */
+const RUNELITE_DEFAULT_FILL = 0.2;
 
 /**
  * "Godfly" — RedEyeJedi's Phase 3 method.
@@ -162,40 +162,40 @@ const YAMA_GODFLY: TilePackPreset = {
   encounterKind: 'yama_p3',
   link: 'https://www.youtube.com/watch?v=jQhK99clzaA',
   markers: [
-    rl(31, 32, '#00FFFFFF', '1', GODFLY_FILL),
-    rl(32, 34, '#00FFFFFF', '2', GODFLY_FILL),
+    rl(31, 32, '#00FFFFFF', '1', RUNELITE_DEFAULT_FILL),
+    rl(32, 34, '#00FFFFFF', '2', RUNELITE_DEFAULT_FILL),
 
-    rl(30, 20, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 21, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 22, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 23, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 24, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 25, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 26, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 27, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 28, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 29, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 30, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 31, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 32, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 34, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 36, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 37, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(29, 38, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 38, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(31, 38, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 39, '#00FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 40, '#00FFFFFF', undefined, GODFLY_FILL),
+    rl(30, 20, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 21, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 22, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 23, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 24, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 25, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 26, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 27, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 28, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 29, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 30, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 31, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 32, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 34, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 36, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 37, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(29, 38, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 38, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(31, 38, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 39, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 40, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
     // This tile and the last two, (2, 47) and (2, 48), come from the author's export and lie
     // outside the fight arena. They are kept so the pack reproduces the export's arena square.
-    rl(57, 46, '#00FFFFFF', undefined, GODFLY_FILL),
+    rl(57, 46, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
 
-    rl(30, 33, '#19FFFFFF', undefined, GODFLY_FILL),
-    rl(30, 35, '#19FFFFFF', undefined, GODFLY_FILL),
-    rl(32, 35, '#19FFFFFF', undefined, GODFLY_FILL),
-    rl(37, 40, '#19FFFFFF', undefined, GODFLY_FILL),
-    rl(2, 47, '#19FFFFFF', undefined, GODFLY_FILL),
-    rl(2, 48, '#19FFFFFF', undefined, GODFLY_FILL),
+    rl(30, 33, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 35, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(32, 35, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(37, 40, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(2, 47, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(2, 48, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
   ],
 };
 
@@ -227,7 +227,72 @@ const YAMA_MAGE_CONTRACT: TilePackPreset = {
   ],
 };
 
-const YAMA_P3_PRESETS: TilePackPreset[] = [YAMA_GNOMONOFLY, YAMA_DONOFLY, YAMA_NO_FLY, YAMA_GODFLY, YAMA_MAGE_CONTRACT];
+/**
+ * "RoboSpear": jeremiah855 and Muffyn's phase 3 method, which un-sticks Yama with the Blue Moon
+ * spear's Break Shackles and then kites him around these tiles (/w/Yama/Strategies, RoboSpear tab).
+ * Tile module: https://oldschool.runescape.wiki/w/Module:Tile_markers/Yama_RoboSpear.json
+ * (revision 15109750), carried whole: all 37 tiles, including the four outside the arena.
+ *
+ * Kept in the module's colors, as Godfly is, rather than remapped onto `C`: the numbered cycle is
+ * white, the start tile "P" is blue, the cyan tiles are unlabeled waypoints, and the faint and
+ * transparent white tiles are Godfly's reference tiles (its two steps are carried too, in pink).
+ * Most borders are translucent or transparent, so the pack states RuneLite's default fill.
+ */
+const YAMA_ROBOSPEAR: TilePackPreset = {
+  id: 'yama_p3_robospear',
+  name: 'RoboSpear',
+  description: 'Blue Moon spear P3 method: Break Shackles, then kite Yama around the numbered cycle (OSRS Wiki)',
+  encounterKind: 'yama_p3',
+  link: 'https://www.youtube.com/watch?v=a2NqCpXz-QU',
+  markers: [
+    rl(29, 34, '#64000AFF', 'P', RUNELITE_DEFAULT_FILL),
+    rl(33, 28, '#64FFFFFF', '9', RUNELITE_DEFAULT_FILL),
+    rl(30, 28, '#64FFFFFF', '2', RUNELITE_DEFAULT_FILL),
+    rl(30, 24, '#64FFFFFF', '4', RUNELITE_DEFAULT_FILL),
+    rl(24, 26, '#64FFFFFF', '5', RUNELITE_DEFAULT_FILL),
+    rl(28, 25, '#64FFFFFF', '3', RUNELITE_DEFAULT_FILL),
+    rl(27, 34, '#64FFFFFF', '1', RUNELITE_DEFAULT_FILL),
+    rl(35, 23, '#64FFFFFF', '8', RUNELITE_DEFAULT_FILL),
+    rl(28, 27, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(26, 26, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(26, 25, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(27, 25, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(28, 26, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(34, 25, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(35, 25, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(35, 24, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(33, 24, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(33, 23, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(34, 23, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 34, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(29, 35, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 36, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(31, 35, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(31, 36, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(26, 21, '#64FFFFFF', '6', RUNELITE_DEFAULT_FILL),
+    rl(27, 27, '#6437D0D3', undefined, RUNELITE_DEFAULT_FILL),
+    rl(57, 46, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(37, 40, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(2, 47, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(2, 48, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 33, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(32, 35, '#19FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(30, 22, '#64FFFFFF', '7 SKIP', RUNELITE_DEFAULT_FILL),
+    rl(38, 38, '#43FFFFFF', 'RESET', RUNELITE_DEFAULT_FILL),
+    rl(24, 38, '#00FFFFFF', undefined, RUNELITE_DEFAULT_FILL),
+    rl(31, 32, '#FFCE6F91', 'godfly 1', RUNELITE_DEFAULT_FILL),
+    rl(32, 34, '#FFCE6F91', 'godfly 2', RUNELITE_DEFAULT_FILL),
+  ],
+};
+
+const YAMA_P3_PRESETS: TilePackPreset[] = [
+  YAMA_GNOMONOFLY,
+  YAMA_DONOFLY,
+  YAMA_NO_FLY,
+  YAMA_GODFLY,
+  YAMA_ROBOSPEAR,
+  YAMA_MAGE_CONTRACT,
+];
 
 /**
  * Inferno tiles as published by RuneMarkers (MIT; it and its tile credits are attributed in

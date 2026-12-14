@@ -431,7 +431,9 @@ function emitPlayerAttackXp(input: PlayerAttackLaunchInput, targets: readonly Xp
   if (xpDamage === 0) return;
 
   const styles = getWeaponCategory(input.player.equipment.weapon).styles;
-  const combatStyle = (styles[input.styleIndex] ?? styles[0]).combatStyle;
+  const combatStyle =
+    (input.isSpecialAttack ? input.specialAttackDef?.experienceCombatStyle : undefined) ??
+    (styles[input.styleIndex] ?? styles[0]).combatStyle;
   const deltas = accumulateXpDeltas(input.player.xpCounters, computeXpGains(input.finalStyle, combatStyle, xpDamage));
   if (deltas.length > 0) {
     input.deps.tickEvents.emit({ type: 'xp_drop', skills: deltas, predictedHit: xpDamage });

@@ -194,9 +194,9 @@ attacks (T6, T6 and T3). The simulator, started on the captured tile, reproduces
 for tick, so what follows is understood. What puts him there is not: a wander step taken on the
 tick he is added is one reading, and it would allow other tiles than the two seen.
 
-**Simulator choice.** His spawn tile unless the player picks otherwise. The two captured
-appearances are a setup choice, with a Mixed setting that draws by the captured counts (8, 2, 1).
-Eleven respawns do not make a rate. See policy 4.
+**Simulator choice.** Random by default, drawing from the three tiles by the captured counts
+(8, 2, 1). Players can also fix the tile to Usual, SE or NW. Eleven respawns do not make a rate.
+See policy 4.
 
 **Settles it.** The tile he is added on over a few dozen in-room respawns, and whether it is ever
 any tile but these three. The video's tiles have been read for one respawn so far (11:53.0), where

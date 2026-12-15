@@ -34,7 +34,7 @@ import {
   GRAARDOR_SPAWN,
   SERGEANT_SPAWNS,
 } from '../constants';
-import { BANDOS_APPEARANCE_KEY, buildBandosControls, parseBandosAppearance } from '../controls';
+import { BANDOS_APPEARANCE_KEY, BANDOS_SERGEANTS_KEY, buildBandosControls, parseBandosAppearance } from '../controls';
 import { BANDOS_RENDER_CONFIG } from '../renderConfig';
 import {
   attack,
@@ -167,6 +167,22 @@ describe('General Graardor: the respawn preset', () => {
     expect(none.rows.every((row) => row.sergeantTiles.strongstack === null)).toBe(true);
   });
 
+  it('lists Sergeants under Mechanics but applies a mid-run change only on restart', () => {
+    const controls = buildBandosControls();
+    const toggle = controls.mechanicsToggles.find(({ key }) => key === BANDOS_SERGEANTS_KEY);
+    expect(toggle).toBeDefined();
+    expect(toggle?.setup).not.toBe(true);
+    expect(controls.defaultMechanicsConfig[BANDOS_SERGEANTS_KEY]).toBe(true);
+
+    const run = startTraceRun({ name: 'sergeants-next-attempt', seed: 1 });
+    run.step();
+    run.engine.setMechanicsConfig({ ...run.engine.getMechanicsConfig(), [BANDOS_SERGEANTS_KEY]: false });
+    while (run.nextTick() <= REFERENCE_SERGEANT_SPAWN_OFFSET_TICKS) run.step();
+    expect(run.world.getNpc(sergeantActorId('strongstack'))).not.toBeNull();
+    run.engine.reset([...BANDOS_PLAYER_START] as Coordinate);
+    expect(run.engine.getEncounterSnapshot().state).toMatchObject({ sergeantSpawnTick: null });
+  });
+
   it('gives the sergeants their first turn on the tick after they appear', () => {
     // The player stands in Grimspike's and Steelwill's range as they appear on T4; neither has
     // moved or thrown by the end of T4, and both attack on T5.
@@ -183,7 +199,10 @@ describe('General Graardor: the respawn preset', () => {
 
   it('marks the six shooting tiles with the Wiki tile pack, on by default', () => {
     const packs = getPresetsForEncounter('bandos');
-    expect(packs.map((pack) => [pack.id, pack.defaultActive])).toEqual([['bandos_altar_door_middle_row', true]]);
+    expect(packs.map((pack) => [pack.id, pack.defaultActive])).toEqual([
+      ['bandos_altar_door_middle_row', true],
+      ['bandos_altar_door', undefined],
+    ]);
     // One source for the tiles: the pack, the encounter's row and the reference lap's shots agree.
     expect(packs[0].markers.map(({ x, y, label }) => ({ label, tile: [x, y] }))).toEqual(
       BANDOS_MIDDLE_ROW.map(({ label, tile }) => ({ label, tile })),
@@ -200,6 +219,21 @@ describe('General Graardor: the respawn preset', () => {
       '#FF0000',
       '#1DFF00',
     ]);
+  });
+
+  it("offers the Wiki's whole altar-door module: the west row beside the middle row, inside the room", () => {
+    const [middleRow, bothRows] = getPresetsForEncounter('bandos');
+    expect(bothRows.markers).toHaveLength(12);
+    expect(bothRows.markers.slice(6)).toEqual(middleRow.markers);
+    // The west row repeats the middle row's labels and colors six tiles west, along the west wall.
+    const byY = (markers: typeof bothRows.markers) => [...markers].sort((a, b) => a.y - b.y);
+    expect(byY(bothRows.markers.slice(0, 6))).toEqual(middleRow.markers.map((marker) => ({ ...marker, x: 48 })));
+    expect(bothRows.markers.slice(0, 6).every(({ x }) => x === BANDOS_ROOM.minX)).toBe(true);
+    for (const { x, y } of bothRows.markers) {
+      expect(x >= BANDOS_ROOM.minX && x <= BANDOS_ROOM.maxX && y >= BANDOS_ROOM.minY && y <= BANDOS_ROOM.maxY).toBe(
+        true,
+      );
+    }
   });
 
   it('gives the four actors their cache NPC types', () => {
@@ -898,12 +932,12 @@ describe('General Graardor against capture K12: appearance, cycle and death', ()
     );
   });
 
-  it('offers the appearance as a setup choice, his spawn tile by default, and Mixed by the captured counts', () => {
+  it('defaults to Random and draws the spawn tile by the captured counts', () => {
     const controls = buildBandosControls();
     const toggle = controls.mechanicsToggles.find(({ key }) => key === BANDOS_APPEARANCE_KEY);
     expect(toggle).toMatchObject({ setup: true });
-    expect(toggle?.choices?.map(({ value }) => value)).toEqual(['spawn', 'south_east', 'north_west', 'mixed']);
-    expect(controls.defaultMechanicsConfig[BANDOS_APPEARANCE_KEY]).toBe('spawn');
+    expect(toggle?.choices?.map(({ value }) => value)).toEqual(['spawn', 'mixed', 'south_east', 'north_west']);
+    expect(controls.defaultMechanicsConfig[BANDOS_APPEARANCE_KEY]).toBe('mixed');
     expect(parseBandosAppearance('north_west')).toBe('north_west');
     expect(parseBandosAppearance('elsewhere')).toBe('spawn');
     expect(parseBandosAppearance(undefined)).toBe('spawn');
@@ -913,7 +947,7 @@ describe('General Graardor against capture K12: appearance, cycle and death', ()
     const counts = { spawn: 0, south_east: 0, north_west: 0 };
     for (let seed = 0; seed < 1100; seed++) {
       const encounter = new BandosEncounter(undefined, seed);
-      encounter.configureRunStart({ [BANDOS_APPEARANCE_KEY]: 'mixed' });
+      encounter.configureRunStart(controls.defaultMechanicsConfig);
       const [x, y] = encounter.graardorAppearanceTile;
       const name = (Object.keys(GRAARDOR_APPEARANCE_OFFSETS) as (keyof typeof counts)[]).find(
         (key) =>

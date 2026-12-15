@@ -14,10 +14,10 @@ export const BANDOS_SERGEANTS_KEY = 'bandosSergeants';
 export const BANDOS_APPEARANCE_KEY = 'bandosGraardorAppearance';
 
 const APPEARANCE_CHOICES = [
-  { value: 'spawn', label: 'On Tile' },
-  { value: 'south_east', label: 'South-East' },
-  { value: 'north_west', label: 'North-West' },
-  { value: 'mixed', label: 'Mixed' },
+  { value: 'spawn', label: 'Usual' },
+  { value: 'mixed', label: 'Random' },
+  { value: 'south_east', label: 'SE' },
+  { value: 'north_west', label: 'NW' },
 ] as const satisfies readonly { value: GraardorAppearance | 'mixed'; label: string }[];
 
 /** An unknown or missing value is his spawn tile. */
@@ -31,21 +31,20 @@ export function buildBandosControls(): EncounterControls {
       infiniteHealth: false,
       [BANDOS_BOSS_ATTACKS_KEY]: true,
       [BANDOS_SERGEANTS_KEY]: true,
-      [BANDOS_APPEARANCE_KEY]: 'spawn',
+      [BANDOS_APPEARANCE_KEY]: 'mixed',
     },
     mechanicsToggles: [
-      { key: BANDOS_BOSS_ATTACKS_KEY, label: 'Graardor Attacks' },
+      { key: BANDOS_BOSS_ATTACKS_KEY, label: 'Graardor attacks' },
       {
         key: BANDOS_SERGEANTS_KEY,
         label: 'Sergeants',
-        setup: true,
-        info: 'Strongstack, Steelwill and Grimspike appear zero to four ticks after Graardor. Off, the room holds him alone.',
+        info: 'Turn off to face Graardor alone on your next attempt.',
       },
       {
         key: BANDOS_APPEARANCE_KEY,
-        label: 'Graardor Appears',
+        label: "Graardor's spawn",
         setup: true,
-        info: 'In 3 of 11 captured respawns he appeared one tile off his spawn tile, south-east twice and north-west once, and the same lap took hits. Mixed draws one of the three by those counts.',
+        info: 'Random picks the usual tile or one tile SE or NW.',
         choices: APPEARANCE_CHOICES.map(({ value, label }) => ({ value, label })),
       },
     ],

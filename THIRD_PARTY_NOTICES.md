@@ -67,9 +67,11 @@ Licensed under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3
   (revision 15109750); and the Fortis Colosseum tile pack, taken
   from the Wiki's
   [Guide:Colosseum tile markers](https://oldschool.runescape.wiki/w/Guide:Colosseum_tile_markers?oldid=14689691)
-  (revision 14689691). The General Graardor altar-door pack is the middle row of
-  [Module:Tile markers/General Graardor altar-door.json](https://oldschool.runescape.wiki/w/Module:Tile_markers/General_Graardor_altar-door.json),
-  as shown on the Wiki's General Graardor strategy page on 2026-12-11.
+  (revision 14689691). The two General Graardor altar-door packs are the middle row and all twelve
+  markers of
+  [Module:Tile markers/General Graardor altar-door.json](https://oldschool.runescape.wiki/w/Module:Tile_markers/General_Graardor_altar-door.json?oldid=14994143)
+  (revision 14994143), as shown on the Wiki's General Graardor strategy page on 2026-12-11 and
+  2026-12-14.
 - **`src/npcs/bandos/constants.ts`**: General Graardor's and his three sergeants' attack speeds,
   maximum hits and attack-style weights, transcribed from their Wiki pages, and
   **`src/encounters/bandos/constants.ts`**: the altar-door marker tiles and their roles, from the

@@ -58,7 +58,7 @@ export const SERGEANT_SPAWNS: Readonly<Record<SergeantName, Coordinate>> = {
 /**
  * Graardor's spawn tile is where he appears in 8 of 11 captured respawns (capture K12). In the other
  * three he is one tile off it on the tick he is added: south-east twice, north-west once. Why is
- * unresolved (open question 12), so the off-tile appearances are a setup choice, never the default.
+ * unresolved (open question 12). Practice can draw from these three tiles or pin any one of them.
  */
 export const GRAARDOR_APPEARANCE_OFFSETS = {
   spawn: [0, 0],
@@ -66,7 +66,7 @@ export const GRAARDOR_APPEARANCE_OFFSETS = {
   north_west: [-1, 1],
 } as const satisfies Readonly<Record<string, Coordinate>>;
 export type GraardorAppearance = keyof typeof GRAARDOR_APPEARANCE_OFFSETS;
-/** The captured counts, which the Mixed setup choice draws from. Eleven respawns are not a rate. */
+/** The captured counts, which the Random setup choice draws from. Eleven respawns are not a rate. */
 export const GRAARDOR_APPEARANCE_CAPTURED_COUNTS: Readonly<Record<GraardorAppearance, number>> = {
   spawn: 8,
   south_east: 2,

@@ -266,7 +266,9 @@ captured landing tick agrees; the other distances follow the same line (open que
 ## The altar-door route
 
 W-TM lists twelve markers on region 11347, plane 2, in two rows. W-S: the west row (x 48) is for
-the first kill, the middle row (x 54) for every later kill.
+the first kill, the middle row (x 54) for every later kill. The west row carries the same labels and
+colors at the same y as the middle row below. W-TM is the Wiki's only Graardor tile-marker module
+(revision 14994143, its only one; checked 2026-12-14).
 
 | Marker | Region-local | Color (ARGB) | W-S instruction |
 |---|---|---|---|

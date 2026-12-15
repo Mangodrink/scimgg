@@ -25,6 +25,7 @@ import {
   BANDOS_MAP_SQUARE,
   BANDOS_PLAYER_START,
 } from './constants';
+import { BANDOS_APPEARANCE_KEY } from './controls';
 
 /** One input, as the engine receives it. */
 export type TraceInput =
@@ -220,7 +221,8 @@ export function startTraceRun(
     combatDecisions: scenario.combatDecisions,
     initialInventory: inventory,
   });
-  engine.setMechanicsConfig({ infiniteHealth: true, ...scenario.mechanics });
+  // Compare lap inputs from the same tile unless the scenario specifies another start.
+  engine.setMechanicsConfig({ infiniteHealth: true, [BANDOS_APPEARANCE_KEY]: 'spawn', ...scenario.mechanics });
   engine.setEquipment({ weapon: BOW_OF_FAERDHINEN });
   // The engine exposes no world accessor; tests and this driver read it the same way.
   const world = (engine as unknown as { worldState: WorldState }).worldState;

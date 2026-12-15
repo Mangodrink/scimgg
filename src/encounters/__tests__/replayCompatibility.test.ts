@@ -36,6 +36,7 @@ import { DEFAULT_SPELLBOOK, type SpellbookType } from '../../types/spellbook';
 import { VARDORVIS_AUDIO_EVENT, VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { GRAARDOR_ACTOR_ID } from '../bandos/BandosEncounter';
 import { BANDOS_ALTAR_KEY, BANDOS_DOOR_KEY, BANDOS_PLAYER_START } from '../bandos/constants';
+import { BANDOS_APPEARANCE_KEY } from '../bandos/controls';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
 import { LEVIATHAN_STUN_TICKS } from '../leviathan/constants';
 import { LEVIATHAN_START_PHASE_KEY } from '../leviathan/controls';
@@ -1196,7 +1197,7 @@ const SCENARIOS: readonly Scenario[] = [
     // clicks, a ground walk, and then a door click left to finish, with the sergeants attacking.
     id: 'bandos/altar-door-lap',
     kind: 'bandos',
-    mechanics: { infiniteHealth: true },
+    mechanics: { infiniteHealth: true, [BANDOS_APPEARANCE_KEY]: 'spawn' },
     seeds: { encounterSeed: 0x6a0d0001 },
     combatSeed: 0x6b0d0001,
     startPosition: BANDOS_PLAYER_START,

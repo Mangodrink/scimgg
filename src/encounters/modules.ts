@@ -443,8 +443,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: BANDOS_KIND,
       displayName: 'General Graardor',
-      description:
-        'Solo General Graardor from an in-room respawn: his three sergeants, and the altar-door method on the middle row.',
+      description: 'Solo General Graardor and his three sergeants from an in-room respawn.',
       mapSquare: BANDOS_MAP_SQUARE,
       mapLevel: BANDOS_MAP_LEVEL,
       playerStart: [...BANDOS_PLAYER_START],

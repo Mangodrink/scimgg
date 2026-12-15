@@ -941,6 +941,7 @@ const OLM_PRESETS: TilePackPreset[] = [
  * Region 11347 is the encounter's origin square, so `x` and `y` are the export's `regionX` and
  * `regionY`; the colors and labels are the export's own. The export's west row (x 48), which the
  * Wiki uses for the first kill only, is left out: the simulator starts from an in-room respawn.
+ * `BANDOS_ALTAR_DOOR` below carries both rows.
  */
 const BANDOS_ALTAR_DOOR_MIDDLE_ROW: TilePackPreset = {
   id: 'bandos_altar_door_middle_row',
@@ -956,6 +957,32 @@ const BANDOS_ALTAR_DOOR_MIDDLE_ROW: TilePackPreset = {
     rl(54, 51, '#FF1DFF00', 'D'),
     rl(54, 54, '#FFFF0000', 'A'),
     rl(54, 57, '#FF1DFF00', 'Shoot-Door'),
+  ],
+};
+
+/**
+ * All twelve markers of the same module,
+ * https://oldschool.runescape.wiki/w/Module:Tile_markers/General_Graardor_altar-door.json?oldid=14994143
+ * (its only revision; retrieved 2026-12-14), in the export's order: the west row (x 48), which the
+ * Wiki uses for the first kill on entering the room, then the middle row above. The Wiki has no other
+ * Graardor tile-marker module. Converted as the middle row is: `x` and `y` are `regionX` and
+ * `regionY`. Off by default, as the simulator starts from an in-room respawn; with both packs on,
+ * their shared tiles are identical.
+ */
+const BANDOS_ALTAR_DOOR: TilePackPreset = {
+  id: 'bandos_altar_door',
+  name: 'Altar-Door Both Rows',
+  description: 'The full Wiki altar-door set: the west row for the first kill, the middle row for the rest',
+  encounterKind: 'bandos',
+  link: 'https://oldschool.runescape.wiki/w/General_Graardor/Strategies',
+  markers: [
+    rl(48, 42, '#FFFF0000', 'Shoot-Altar'),
+    rl(48, 48, '#FFFF0000', 'A'),
+    rl(48, 51, '#FF1DFF00', 'D'),
+    rl(48, 54, '#FFFF0000', 'A'),
+    rl(48, 57, '#FF1DFF00', 'Shoot-Door'),
+    rl(48, 45, '#FF1DFF00', 'D'),
+    ...BANDOS_ALTAR_DOOR_MIDDLE_ROW.markers,
   ],
 };
 
@@ -977,7 +1004,7 @@ registerPresets([DUKE_TILES]);
 registerPresets([LEVIATHAN_TILES]);
 registerPresets(COLOSSEUM_PRESETS);
 registerPresets(OLM_PRESETS);
-registerPresets([BANDOS_ALTAR_DOOR_MIDDLE_ROW]);
+registerPresets([BANDOS_ALTAR_DOOR_MIDDLE_ROW, BANDOS_ALTAR_DOOR]);
 
 /**
  * A variant kind answers with its parent's packs: Yama's contracts are the same arena and the

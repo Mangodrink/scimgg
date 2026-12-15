@@ -2279,17 +2279,102 @@ EQUIPMENT_PRESETS.vardorvis = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
-// General Graardor, solo ranged with the altar-door method, cited against https://oldschool.runescape.wiki/w/General_Graardor/Strategies (retrieved 2026-12-11). Worn, from the Solo Ranged equipment table, each row's first choice with the bow of Faerdhinen in full crystal armour (the table's footnote, off task): Crystal helm, Dizana's quiver, Necklace of rupture, Bow of Faerdhinen, Crystal body and legs, Zaryte vambraces, Avernic treads (max), Ring of suffering (i) and a War blessing. Inventory, from the list under that table as far as the simulator supports it: the Toxic blowpipe (the table's special attack, for the mage sergeant), 2 Divine ranging potions (2-4 listed), 8 Saradomin brews and 4 Cooked karambwan (4-8 of either listed), and 6 Super restores for the brews and for Protect from Missiles, which the method prays throughout. The list's Blood Barrage runes and magic switch, Bones to peaches tablets and Explorer's ring are left out: the first is a second style this practice setup does not use, and the others are not in the item catalog. Rows of four: the special weapon and potions, then restores, brews and karambwan, with the bottom row free.
-const bandosInventory = parseInventoryFromSetup([
-  { id: 12926 }, // Toxic blowpipe (special attack)
+// General Graardor: the three solo setups of https://oldschool.runescape.wiki/w/General_Graardor/Strategies?oldid=15402176
+// (retrieved 2026-12-14), the Solo tabs of its Equipment section and the inventory under each. The
+// simulator runs the solo fight, so the Team tabs (tanks and attackers, built around another player
+// holding Graardor's attention) have no preset. Each set wears its tab's first choice in every row,
+// off task (no Slayer helmet). Across all three, the inventories' Teleport to house tablets and
+// Bones to peaches tablets are not in the item catalog, and the Explorer's ring 4's run energy and
+// alchemy are not simulated, so their slots go to what the tab's notes say fills the rest. Bones to
+// Peaches heals between kills, which the simulator's single kill does not reach either.
+
+// Solo Ranged, the default: the bow of Faerdhinen in full crystal armour (the table's footnote) on
+// Rapid suits every kiting method, the altar-door one included. Worn: Crystal helm, Dizana's quiver,
+// Necklace of rupture, Bow of Faerdhinen, Crystal body and legs, Zaryte vambraces, Avernic treads
+// (max), Ring of suffering (i) and a War blessing. Inventory, from the tab's inventory image: the
+// Kodai wand and Occult necklace for Blood Barrage, the Toxic blowpipe (the table's special, "for
+// mage minion"), 2 Divine ranging potions for the 2 Divine bastion potions (not in the catalog; the
+// notes allow either), a Stamina potion, 4 Saradomin brews, 10 Super restores and the Divine rune
+// pouch with its blood, death and soul runes. The image's 4 Cooked karambwan become 7, taking the
+// three slots above ("4-8 Saradomin brews or Cooked karambwan"). Layout: the magic switch zig-zags
+// through slots 1 and 5, the blowpipe off-weapon sits in column 4, the boosts follow, restores take
+// columns 3-4 from row 2, brews and then karambwan columns 1-2 (the last karambwan finishing row 7),
+// and the pouch is bottom-right. No slot is kept free: no off-hand is worn, so no switch drops one.
+const bandosRangedInventory = parseInventoryFromSetup([
+  { id: 21006 }, // Kodai wand
   { id: 23733 }, // Divine ranging potion(4)
   { id: 23733 }, // Divine ranging potion(4)
+  { id: 12926 }, // Toxic blowpipe (off-weapon, outside the zig-zag)
+  { id: 12002 }, // Occult necklace
+  { id: 12625 }, // Stamina potion(4)
   { id: 3024 }, // Super restore(4)
   { id: 3024 }, // Super restore(4)
-  ...Array.from({ length: 4 }, () => ({ id: 3024 })), // Super restore(4)
-  ...Array.from({ length: 8 }, () => ({ id: 6685 })), // Saradomin brew(4)
-  ...Array.from({ length: 4 }, () => KARAMBWAN), // Cooked karambwan
+  ...[0, 1].flatMap(() => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]), // Saradomin brew(4) x2, Super restore(4) x2
+  ...[0, 1].flatMap(() => [KARAMBWAN, KARAMBWAN, { id: 3024 }, { id: 3024 }]), // Cooked karambwan x2, Super restore(4) x2
+  KARAMBWAN,
+  KARAMBWAN,
+  KARAMBWAN,
+  { id: 27281 }, // Divine rune pouch
 ]);
+
+// Solo Melee: Osmumten's fang ("strongly recommended") with an Elysian spirit shield, which shares
+// the shield row's first choice with the Rondache (not in the catalog). Worn: Torva full helm,
+// Amulet of blood fury, Infernal cape, Masori body (f) (the body row's choice "if not flicking", the
+// Torva platebody being "only if flicking"), Torva platelegs, Barrows gloves, Avernic treads (max),
+// Lightbearer and an Unholy blessing. Inventory, from the tab's inventory image: a Kodai wand for the
+// Blood ancient sceptre (which the simulator cannot attack with yet; the notes list the Kodai wand
+// next) and the Virtus robe top for Blood Barrage, the Saradomin godsword special, 3 Super combat
+// potions, 5 Super restores, 8 Saradomin brews and the Rune pouch with blood, death and soul runes.
+// The image's 6 Anglerfish become 7 ("Rest high-healing food"), and one slot is kept free. Layout:
+// the magic switch zig-zags through slots 1 and 5; slot 2, its next stop, is the one free slot, where
+// the shield drops when the two-handed godsword is equipped; the godsword follows at slot 6 and the
+// combat potions fill the rest of rows 1-2. Brews take columns 1-2 from row 3 and restores columns
+// 3-4 (the odd one starting in row 2), the Anglerfish fill what is left, and the pouch is
+// bottom-right.
+const bandosMeleeInventory = parseInventoryFromSetup([
+  { id: 21006 }, // Kodai wand
+  null, // Free: the Elysian spirit shield lands here when the Saradomin godsword is equipped
+  { id: 12695 }, // Super combat potion(4)
+  { id: 12695 }, // Super combat potion(4)
+  { id: 26243 }, // Virtus robe top
+  { id: 11806 }, // Saradomin godsword (special attack)
+  { id: 12695 }, // Super combat potion(4)
+  { id: 3024 }, // Super restore(4)
+  ...[0, 1].flatMap(() => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]), // Saradomin brew(4) x2, Super restore(4) x2
+  ...[0, 1].flatMap(() => [{ id: 6685 }, { id: 6685 }, ANGLERFISH, ANGLERFISH]), // Saradomin brew(4) x2, Anglerfish x2
+  ANGLERFISH,
+  ANGLERFISH,
+  ANGLERFISH,
+  { id: 12791 }, // Rune pouch
+]);
+
+// Solo Magic: Tumeken's shadow in full Ancestral. Worn: Ancestral hat, Occult necklace, Imbued
+// Zamorak cape, Tumeken's shadow (two-handed, so no shield), Ancestral robe top and bottom,
+// Confliction gauntlets, Avernic treads (max), Magus ring and a War blessing. Inventory, from the
+// tab's inventory image: the Kodai wand, which autocasts Ice Barrage to freeze Graardor and Blood
+// Barrage, a Stamina potion, 2 Saradomin brews, 8 Anglerfish, the Saturated heart and the Divine rune
+// pouch with soul, blood, death and water runes. The image's 11 Super restores become 14 ("Rest
+// Super restores"). Layout: the Kodai wand, the only switch, is top-left with the Stamina potion
+// beside it; restores take columns 3-4 from row 1, the brews and then the Anglerfish columns 1-2 from
+// row 2, the two spare restores start row 7, and the heart and pouch fill the bottom-right corner.
+const bandosMagicInventory = parseInventoryFromSetup([
+  { id: 21006 }, // Kodai wand
+  { id: 12625 }, // Stamina potion(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 6685 }, // Saradomin brew(4)
+  { id: 6685 }, // Saradomin brew(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 }, // Super restore(4)
+  ...[0, 1, 2, 3].flatMap(() => [ANGLERFISH, ANGLERFISH, { id: 3024 }, { id: 3024 }]), // Anglerfish x2, Super restore(4) x2
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 27641 }, // Saturated heart
+  { id: 27281 }, // Divine rune pouch
+]);
+
+/** Blood Barrage: blood, death and soul runes (https://oldschool.runescape.wiki/w/Blood_Barrage). */
+const BANDOS_BLOOD_BARRAGE_RUNES = [{ id: RUNE.blood }, { id: RUNE.death }, { id: RUNE.soul }] as const;
 
 EQUIPMENT_PRESETS.bandos = {
   bowfa: {
@@ -2305,14 +2390,64 @@ EQUIPMENT_PRESETS.bandos = {
       boots: 31097, // Avernic treads (max)
       ring: 19710, // Ring of suffering (i)
     },
-    inventory: bandosInventory,
+    inventory: bandosRangedInventory,
     supplies: {
       equippedAmmo: { id: 20232 }, // War blessing: the bow of Faerdhinen uses no ammunition
       quiverAmmo: null,
-      runePouch: null,
+      runePouch: { kind: 'divine', slots: [...BANDOS_BLOOD_BARRAGE_RUNES, null] }, // As the tab's pouch shows
       blowpipe: { id: 11230 }, // Dragon dart (assumed; the page does not name the darts)
-      selectedSpell: null,
-      spellbook: 'standard',
+      selectedSpell: 'Blood Barrage', // Kodai wand autocast
+      spellbook: 'ancient',
+    },
+  },
+  fang: {
+    name: "Max (Osmumten's fang)",
+    equipment: {
+      head: 26382, // Torva full helm
+      cape: 21295, // Infernal cape
+      amulet: 24780, // Amulet of blood fury
+      weapon: 26219, // Osmumten's fang
+      shield: 12817, // Elysian spirit shield
+      body: 27238, // Masori body (f)
+      legs: 26386, // Torva platelegs
+      hands: 7462, // Barrows gloves
+      boots: 31097, // Avernic treads (max)
+      ring: 25975, // Lightbearer
+    },
+    inventory: bandosMeleeInventory,
+    supplies: {
+      equippedAmmo: { id: 20223 }, // Unholy blessing
+      quiverAmmo: null,
+      runePouch: { kind: 'standard', slots: [...BANDOS_BLOOD_BARRAGE_RUNES] },
+      blowpipe: null,
+      selectedSpell: 'Blood Barrage', // Kodai wand autocast
+      spellbook: 'ancient',
+    },
+  },
+  shadow: {
+    name: "Max (Tumeken's shadow)",
+    equipment: {
+      head: 21018, // Ancestral hat
+      cape: 21795, // Imbued Zamorak cape
+      amulet: 12002, // Occult necklace
+      weapon: 27275, // Tumeken's shadow (two-handed, so no shield)
+      body: 21021, // Ancestral robe top
+      legs: 21024, // Ancestral robe bottom
+      hands: 31106, // Confliction gauntlets
+      boots: 31097, // Avernic treads (max)
+      ring: 28313, // Magus ring
+    },
+    inventory: bandosMagicInventory,
+    supplies: {
+      equippedAmmo: { id: 20232 }, // War blessing
+      quiverAmmo: null,
+      runePouch: {
+        kind: 'divine',
+        slots: [{ id: RUNE.soul }, { id: RUNE.blood }, { id: RUNE.death }, { id: RUNE.water }],
+      },
+      blowpipe: null,
+      selectedSpell: 'Ice Barrage', // Kodai wand autocast; the Shadow casts its own spell
+      spellbook: 'ancient',
     },
   },
   naked: NO_EQUIPMENT_FALLBACK,

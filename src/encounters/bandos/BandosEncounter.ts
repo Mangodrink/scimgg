@@ -107,7 +107,7 @@ export function parseBandosOptions(raw: Record<string, unknown> | undefined): Ba
   };
 }
 
-/** What a run draws once, as it opens: the sergeants' place in their cycle and the Mixed appearance. */
+/** What a run draws once, as it opens: the sergeants' place in their cycle and the random spawn tile. */
 interface BandosRunSchedule {
   readonly sergeantSpawnOffsetTicks: number;
   readonly mixedAppearance: GraardorAppearance;

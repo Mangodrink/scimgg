@@ -58,11 +58,11 @@ T0 is the tick he appears. He is visible and can be clicked on T0, targets the p
 takes his first step on T1, and is ready to attack from T0 with a clock old enough that his first
 hitsplat flinches him. All of that is as captured on K12's 11 respawns. [Open question 3.]
 
-He appears on his spawn tile. In 3 of K12's 11 respawns he was one tile off it, and the same lap
-then took hits, so the "Graardor Appears" setup choice offers the two captured tiles (South-East,
-North-West) and Mixed, which draws one of the three per run from the encounter seed by the captured
-counts, 8, 2 and 1. The default stays his spawn tile: what puts him off it is not known, and 11
-respawns do not make a rate. [Open question 12.]
+"Graardor's spawn" defaults to Random. Each run draws from the encounter seed using K12's counts:
+8 on his usual tile, 2 one tile south-east and 1 one tile north-west. The same lap took hits in
+the three off-tile starts. Players can pin any of the three tiles to repeat a particular start.
+The weights are for practice: what puts him off his usual tile is not known, and 11 respawns do
+not make a rate. [Open question 12.]
 
 ## 5. Sergeant projectiles
 
@@ -161,10 +161,12 @@ sounds are not played yet. [Open question 10.]
 
 ## 10. Loadout and markers
 
-The default loadout is the Wiki's Solo Ranged setup for the method (bow of Faerdhinen on Rapid
-with crystal armour), with a toxic blowpipe and supplies in the inventory. The middle row of the
-Wiki's altar-door tile markers is on by default as a tile pack. Both are ordinary settings the
-player can change. The simulator offers no timing assistance in the fight itself.
+The loadouts are the Wiki's three solo setups: Ranged (bow of Faerdhinen on Rapid with crystal
+armour, the default), Melee (Osmumten's fang) and Magic (Tumeken's shadow). Each carries the Wiki's
+Blood Barrage switch for the sergeants and the supplies its tab lists. The middle row of the
+Wiki's altar-door tile markers is on by default as a tile pack; the module's full set, with the
+west row the Wiki uses for the first kill, is a second pack, off by default. All are ordinary
+settings the player can change. The simulator offers no timing assistance in the fight itself.
 
 ## 11. Victory
 
@@ -173,7 +175,7 @@ are left as they are and attack no more; in K12 they fight on until the player k
 
 ## Practice toggles
 
-"Graardor Attacks" turns his attacks off and leaves him chasing; "Sergeants", a setup choice read
-as the run opens, leaves the three sergeants out. Both are on by default, and a run with either
-off is practice, not the fight. "Graardor Appears", also read as the run opens, is policy 4's
-choice of the tile he appears on.
+Mechanics groups two switches, both on by default. Turning off "Graardor attacks" leaves him
+chasing without attacking. Turning off "Sergeants" leaves the three sergeants out when the run
+opens, not mid-fight. A run with either off is practice, not the fight. "Graardor's spawn", also
+read as the run opens, is policy 4's choice of the tile he appears on.

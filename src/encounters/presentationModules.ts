@@ -360,9 +360,8 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       title: 'General Graardor',
       tagline: "God Wars Dungeon · Bandos' Stronghold",
       setupContext: 'Solo · in-room respawn',
-      entryName: 'Middle-row respawn',
-      blurb:
-        'General Graardor and his three sergeants from an in-room respawn, with the altar-door route marked on the middle row.',
+      entryName: 'Solo respawn',
+      blurb: 'Start in the room just before Graardor and his sergeants return.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/General_Graardor/Strategies',
       portrait: {
         npcTypeId: GRAARDOR_NPC_ID,

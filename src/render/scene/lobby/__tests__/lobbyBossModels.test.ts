@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { LobbyEncounter } from '../../../../encounters/lobby/LobbyEncounter';
 import { LOBBY_BOSS_NPCS } from '../../../../encounters/lobby/metadata';
 import { encounterDefaultCamera } from '../../../../encounters/presentationModules';
+import { GRAARDOR_NPC_ID, GRAARDOR_SIZE } from '../../../../npcs/bandos/constants';
 import { DUKE_NPC_ID } from '../../../../npcs/duke/duke';
 import { LEVIATHAN_NPC_ID } from '../../../../npcs/leviathan/leviathan';
 import { VARDORVIS_NPC_ID } from '../../../../npcs/vardorvis/vardorvis';
@@ -169,14 +170,16 @@ describe('applyLobbyBossTransforms', () => {
       { baseX: -15, baseZ: 57 },
       { baseX: 0, baseZ: 172 },
       { baseX: 7, baseZ: 16 },
+      { baseX: 18, baseZ: 44 },
       { baseX: -22, baseZ: -40 },
     ];
     expect(bases).toHaveLength(LOBBY_BOSS_NPCS.length);
-    // Zuk, Duke and the Leviathan are size 7, Vardorvis size 2, the rest size 5.
+    // Zuk, Duke and the Leviathan are size 7, Graardor size 4, Vardorvis size 2, the rest size 5.
     const sizes: Record<number, number> = {
       [ZUK_NPC_ID]: 7,
       [DUKE_NPC_ID]: 7,
       [LEVIATHAN_NPC_ID]: 7,
+      [GRAARDOR_NPC_ID]: GRAARDOR_SIZE,
       [VARDORVIS_NPC_ID]: 2,
     };
     const sizeOf = (npcTypeId: number) => sizes[npcTypeId] ?? 5;
@@ -337,10 +340,12 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
       expect(tallest, String(npcTypeId)).toBeGreaterThan(2);
       expect(tallest, String(npcTypeId)).toBeLessThan(3.9);
     }
-    // The Leviathan's display size sets it about as tall as Zuk and Zulrah.
+    // The Leviathan's and Graardor's display sizes set them about as tall as Zuk and Zulrah.
     const tallestOf = (npcTypeId: number) => report.find((entry) => entry.npcTypeId === npcTypeId)?.tallest ?? 0;
-    expect(Math.abs(tallestOf(LEVIATHAN_NPC_ID) - tallestOf(ZUK_NPC_ID))).toBeLessThan(0.3);
-    expect(Math.abs(tallestOf(LEVIATHAN_NPC_ID) - tallestOf(ZULRAH_RANGED_NPC_ID))).toBeLessThan(0.3);
+    for (const npcTypeId of [LEVIATHAN_NPC_ID, GRAARDOR_NPC_ID]) {
+      expect(Math.abs(tallestOf(npcTypeId) - tallestOf(ZUK_NPC_ID)), String(npcTypeId)).toBeLessThan(0.3);
+      expect(Math.abs(tallestOf(npcTypeId) - tallestOf(ZULRAH_RANGED_NPC_ID)), String(npcTypeId)).toBeLessThan(0.3);
+    }
   });
 
   it('stands every statue more than a tile clear of its neighbors on the floor', () => {

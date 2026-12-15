@@ -92,7 +92,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // back only.
   // 4: adding the Leviathan moved the statue blockers. The old brazier tiles are walkable again.
   // Versions 1-3 play back only.
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 4 },
+  // 5: adding General Graardor moved the statue blockers and opened the central aisle north. Versions
+  // 1-4 play back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 5 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.

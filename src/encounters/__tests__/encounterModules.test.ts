@@ -14,6 +14,7 @@ import { YamaSceneCompositor } from '../../render/scene/YamaSceneCompositor';
 import { encounterScene, UNBOOTSTRAPPED_CACHE_MANAGER } from '../../test/helpers/encounterScene';
 import { BOOLEAN_MECHANICS_KEY_SET, type MechanicsConfig, mergeMechanicsConfig } from '../../types/simulation';
 import {
+  BANDOS_KIND,
   baseEncounterKind,
   canonicalEncounterKind,
   ENCOUNTER_CATALOG,
@@ -313,6 +314,7 @@ describe('encounter registration invariants', () => {
     { kind: 'duke', actorId: 'lobby-npc-4' },
     { kind: 'vardorvis', actorId: 'lobby-npc-5' },
     { kind: LEVIATHAN_KIND, actorId: 'lobby-npc-6' },
+    { kind: BANDOS_KIND, actorId: 'lobby-npc-7' },
   ])("words the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
     const descriptor = encounterRegistry.getDescriptor(kind);
     expect(Object.entries(LOBBY_NPC_ENCOUNTERS).filter(([, card]) => card.encounterKind === kind)).toEqual([

@@ -1,9 +1,10 @@
+import { GRAARDOR_NPC_ID } from '../../npcs/bandos/constants';
 import { SOL_NPC_ID } from '../../npcs/colosseum/constants';
 import { DUKE_NPC_ID } from '../../npcs/duke/duke';
 import { LEVIATHAN_NPC_ID } from '../../npcs/leviathan/leviathan';
 import { VARDORVIS_NPC_ID } from '../../npcs/vardorvis/vardorvis';
 import { ZULRAH_RANGED_NPC_ID } from '../../npcs/zulrah/constants';
-import { LEVIATHAN_KIND, VARDORVIS_KIND } from '../catalog';
+import { BANDOS_KIND, LEVIATHAN_KIND, VARDORVIS_KIND } from '../catalog';
 
 export interface PortalDefinition {
   position: [number, number];
@@ -57,7 +58,7 @@ export const LOBBY_STATUE_SIZE = 3;
 // whole tiles. Its ends keep the end statues' idle poses clear of the edges of the default camera's view down to
 // 512x334 (lobbyBossModels.test.ts), so every statue fits in the same arc and another one closes up the ordinary
 // spacing; the aisles keep theirs. Snapping makes the tiles sensitive to these two numbers: LobbyEncounter.test.ts
-// pins the tiles and checks the spacing for one more statue than the lobby has.
+// pins the tiles, and checks the layout of one statue fewer than the lobby has, which is full at eight.
 const GALLERY_RADIUS = 13.4;
 /** End to end, in radians. */
 const GALLERY_ARC = (133 / 180) * Math.PI;
@@ -119,9 +120,10 @@ export function lobbyGalleryLayout(count: number): {
 }
 
 /**
- * The statues, west to east. The three Awakened fights stand together in the west, Yama at the center, then
- * the wave runs (the Inferno, the Colosseum) and Zulrah in the east. The narrow serpents take the ends, where
- * the default camera has the least room. Inserting a statue re-spaces the arc; give it the next unused `actorId`.
+ * The statues, west to east. The three Awakened fights stand together in the west, then Yama and Zuk either side
+ * of the aisle north, the Colosseum, General Graardor and Zulrah in the east. The narrow serpents take the ends,
+ * where the default camera has the least room. The gallery is full: a ninth statue needs a new layout. Give a new
+ * statue the next unused `actorId`.
  */
 const LOBBY_STATUES: readonly LobbyStatue[] = [
   {
@@ -190,6 +192,18 @@ const LOBBY_STATUES: readonly LobbyStatue[] = [
       description:
         'Start from any wave. Each cleared wave offers a choice of modifier and leads into the next, through to Sol Heredit at wave 12.',
     },
+  },
+  {
+    actorId: 'lobby-npc-7',
+    npcTypeId: GRAARDOR_NPC_ID,
+    card: {
+      encounterKind: BANDOS_KIND,
+      displayName: 'General Graardor',
+      description: 'Solo General Graardor and his three sergeants from an in-room respawn.',
+    },
+    // His idle (seq 7017, pinned cache) stands about 2.7 tiles tall at the default display size; this sets him
+    // about 2.85 tall, as Zuk, Zulrah and the Leviathan stand.
+    displaySize: 3.15,
   },
   {
     actorId: 'lobby-npc-3',

@@ -2,12 +2,12 @@ import { OSRS_TICK_MS } from '../../../types/simulation';
 import type { Viewport } from '../../core/camera';
 import type { RenderQueue } from '../../core/commands';
 import { getLocCenterHeight } from '../../shared/renderUtils';
-import { buildAmbientHaze, buildPlazaDust } from './lobbyAmbientFx';
+import { buildAmbientHaze, buildGroundMist, buildPlazaDust } from './lobbyAmbientFx';
 import { parseLobbyEffectState, pushAnimatedLobbyEffect } from './lobbyAnimations';
-import { buildArenaFloor, buildBoundaryGems } from './lobbyArenaBase';
-import { buildDebrisMesh, buildFallenColumnsMesh, buildScatteredRubblePiles } from './lobbyArenaProps';
+import { buildArenaFloor } from './lobbyArenaBase';
+import { buildDebrisMesh, buildFallenColumnsMesh } from './lobbyArenaProps';
 import { buildStatueBeams } from './lobbyBossEffects';
-import type { EmbeddedMeshCommand, FallenColumnEndpoint } from './lobbyShared';
+import type { EmbeddedMeshCommand } from './lobbyShared';
 import { ARENA_CENTER_X, ARENA_CENTER_Y } from './lobbyShared';
 import { buildStarfieldMesh } from './lobbySkybox';
 
@@ -26,12 +26,10 @@ export class LobbyArenaRenderer {
   private debrisCommand: EmbeddedMeshCommand | null = null;
   private fallenColumnsCommand: EmbeddedMeshCommand | null = null;
   private ambientHazeCommand: EmbeddedMeshCommand | null = null;
-  private boundaryGemsCommand: EmbeddedMeshCommand | null = null;
+  private groundMistCommand: EmbeddedMeshCommand | null = null;
   private statueBeamsCommand: EmbeddedMeshCommand | null = null;
-  private scatteredRubbleCommand: EmbeddedMeshCommand | null = null;
   private baseZ = 0;
   private terrainHeights: Int32Array[] | null = null;
-  private fallenColumnEndpoints: FallenColumnEndpoint[] = [];
 
   dispose(): void {
     this.setTerrainHeights(null);
@@ -66,9 +64,8 @@ export class LobbyArenaRenderer {
     this.debrisCommand = null;
     this.fallenColumnsCommand = null;
     this.ambientHazeCommand = null;
-    this.boundaryGemsCommand = null;
+    this.groundMistCommand = null;
     this.statueBeamsCommand = null;
-    this.scatteredRubbleCommand = null;
   }
 
   renderTo(queue: RenderQueue, viewport: Viewport): void {
@@ -84,17 +81,10 @@ export class LobbyArenaRenderer {
 
       this.statueBeamsCommand = buildStatueBeams(this.baseZ);
       this.plazaDustCommand = buildPlazaDust(this.baseZ);
-      this.debrisCommand = buildDebrisMesh({ baseZ: this.baseZ, fallenColumnEndpoints: this.fallenColumnEndpoints });
-      this.fallenColumnsCommand = buildFallenColumnsMesh({
-        baseZ: this.baseZ,
-        fallenColumnEndpoints: this.fallenColumnEndpoints,
-      });
+      this.fallenColumnsCommand = buildFallenColumnsMesh(this.baseZ);
+      this.debrisCommand = buildDebrisMesh(this.baseZ);
       this.ambientHazeCommand = buildAmbientHaze(this.baseZ);
-      this.boundaryGemsCommand = buildBoundaryGems(this.baseZ);
-      this.scatteredRubbleCommand = buildScatteredRubblePiles({
-        baseZ: this.baseZ,
-        fallenColumnEndpoints: this.fallenColumnEndpoints,
-      });
+      this.groundMistCommand = buildGroundMist(this.baseZ);
     }
 
     const effectOptions = {
@@ -108,13 +98,14 @@ export class LobbyArenaRenderer {
     pushAnimatedLobbyEffect(queue, 'midStars', this.midStarsCommand, effectOptions);
     pushAnimatedLobbyEffect(queue, 'closeStars', this.closeStarsCommand, effectOptions);
     pushAnimatedLobbyEffect(queue, 'shootingStars', this.shootingStarsCommand, effectOptions);
+    // These translucent meshes share a transform and sort in submission
+    // order. Only the distant ruins and the reflected light sit behind glass.
     pushAnimatedLobbyEffect(queue, 'ambientHaze', this.ambientHazeCommand, effectOptions);
-    pushAnimatedLobbyEffect(queue, 'debris', this.debrisCommand, effectOptions);
-    pushAnimatedLobbyEffect(queue, 'fallenColumns', this.fallenColumnsCommand, effectOptions);
-    pushAnimatedLobbyEffect(queue, 'boundaryGems', this.boundaryGemsCommand, effectOptions);
-    pushAnimatedLobbyEffect(queue, 'debris', this.scatteredRubbleCommand, effectOptions);
-    pushAnimatedLobbyEffect(queue, 'arenaFloorTiles', this.arenaFloorTilesCommand, effectOptions);
     pushAnimatedLobbyEffect(queue, 'statueBeams', this.statueBeamsCommand, effectOptions);
+    pushAnimatedLobbyEffect(queue, 'fallenColumns', this.fallenColumnsCommand, effectOptions);
+    pushAnimatedLobbyEffect(queue, 'arenaFloorTiles', this.arenaFloorTilesCommand, effectOptions);
+    pushAnimatedLobbyEffect(queue, 'ambientHaze', this.groundMistCommand, effectOptions);
+    pushAnimatedLobbyEffect(queue, 'debris', this.debrisCommand, effectOptions);
     if (this.plazaDustCommand) {
       const dust = {
         ...this.plazaDustCommand,

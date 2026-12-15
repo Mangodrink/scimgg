@@ -94,6 +94,19 @@ vec3 hslToRgb(int hsl) {
     return pow(rgb, vec3(OSRS_PALETTE_GAMMA));
 }
 
+// Smooth value noise for the lobby mist. Interpolate the four corners of
+// one world-space cell together so the field drifts continuously.
+float mistNoise(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 corners = cell.x + vec4(0.0, 1.0, 0.0, 1.0)
+                 + 113.0 * (cell.y + vec4(0.0, 0.0, 1.0, 1.0));
+    vec4 values = fract(sin(corners) * 43758.5453);
+    vec2 rows = mix(values.xz, values.yw, f.x);
+    return mix(rows.x, rows.y, f.y);
+}
+
 void main() {
     vec3 pos = a_position;
     float animType = u_animParams.x;
@@ -252,9 +265,11 @@ void main() {
         } else if (animType < 11.5) {
             vec4 eye = inverse(u_viewProjMatrix)[2];
             vec3 view = normalize(eye.xyz - eye.w * pos);
-            // Grazing sightlines fade at the side of a shaft and when seen end-on.
+            // Lobby backlights: the squared chord falls linearly at the
+            // silhouette. Square again so overlapping edges meet with zero slope.
             float chord = dot(normalize(a_normal), view);
-            animAlpha *= chord * chord;
+            float falloff = chord * chord;
+            animAlpha *= falloff * falloff;
         } else if (animType < 12.5) {
             // Two overlapping lateral drifts. Only the light cycles; a mote never
             // snaps back to its starting position when its glow has faded.
@@ -271,6 +286,36 @@ void main() {
             float light = 1.0 - smoothstep(0.67, 1.06, distance(pos.xy, a_normal.xy) / radius);
             float glint = smoothstep(0.35, 0.98, sin(seconds * mix(1.25, 1.9, seed) + phase.x));
             animAlpha *= mix(0.06, mix(0.43, 1.0, glint), light);
+        } else if (animType < 13.5 && a_normal.z == 0.0) {
+            // Stretch the banks along a shallow crosswind. Rotate successive
+            // scales so their lattice doesn't line up with the glass.
+            const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+            vec2 p = vec2(0.13 * a_normal.x, 0.24 * a_normal.y + 0.05 * a_normal.x)
+                   - t * vec2(0.021, 0.006);
+            float bank = mistNoise(turn * p + 4.1);
+            float eddy = mistNoise(p * 1.47 + 7.7 + t * 0.018);
+            vec2 flow = p * 2.35 + 0.94 * vec2(eddy, bank);
+            float veil = mistNoise(turn * flow + 3.4);
+            float curl = mistNoise(turn * turn * flow * 2.1 - t * 0.032);
+            float density = 0.31 * bank + 0.41 * veil + 0.28 * curl;
+            // A thin, continuous base remains between the denser pockets.
+            animAlpha *= mix(0.44, 1.0, smoothstep(0.24, 0.83, density));
+            // Only raise the broad banks. Steep ripples fold over each
+            // other at grazing angles and look like hard ridges of water.
+            pos.z += 0.15 * bank;
+        } else if (animType == 14.0) {
+            // Lobby ruins roll about their own long axes. a_normal is a point
+            // on the axis; a_texCoord is the signed rate (radians per second)
+            // times the axis's (run, rise) in the vertical plane across the
+            // outward direction from the arena center in u_animParams.zw.
+            // Rotate the rest pose, never an accumulated offset.
+            vec2 outward = normalize(a_normal.xy - u_animParams.zw);
+            float rate = length(a_texCoord);
+            vec3 axis = vec3(vec2(-outward.y, outward.x) * a_texCoord.x, a_texCoord.y) / max(rate, 1e-6);
+            float angle = u_currentTick * animSpeed * rate;
+            vec3 arm = pos - a_normal;
+            pos = a_normal + arm * cos(angle) + cross(axis, arm) * sin(angle)
+                + axis * dot(axis, arm) * (1.0 - cos(angle));
         }
     }
 

@@ -58,7 +58,10 @@ function createStar(
   const bz = nnx * ty - nny * tx;
   const centerIdx = mesh.vIdx();
 
-  mesh.addVertex(x, y, z, nnx, nny, nnz, colorCenter, alphaCenter);
+  // Leave a few dim points below the horizon, not a second sky competing
+  // with the highlights in the glass. Elevation is shared by the whole star.
+  const visibility = Math.min(1, Math.max(0.2, (nnz + 0.4) * 3.2));
+  mesh.addVertex(x, y, z, nnx, nny, nnz, colorCenter, alphaCenter * visibility);
 
   const baseRot = rand() * Math.PI * 2;
   for (let p = 0; p < numPoints; p++) {
@@ -88,42 +91,17 @@ function buildLayer(
   baseZ: number,
 ): EmbeddedMeshCommand {
   const mesh = createLobbyMeshBuilder();
-  const placedPoints: Array<{ x: number; y: number; z: number }> = [];
-
   for (let i = 0; i < numItems; i++) {
     const radius = radiusRange[0] + rand() * (radiusRange[1] - radiusRange[0]);
     const size = sizeRange[0] + rand() * (sizeRange[1] - sizeRange[0]);
-    let x = 0;
-    let y = 0;
-    let z = 0;
-
-    for (let retry = 0; retry <= 5; retry++) {
-      const theta = rand() * 2.0 * Math.PI;
-      const phi = Math.acos(rand());
-      const sinPhi = Math.sin(phi);
-      const cosPhi = Math.cos(phi);
-      x = ARENA_CENTER_X + radius * sinPhi * Math.cos(theta);
-      y = ARENA_CENTER_Y + radius * sinPhi * Math.sin(theta);
-      z = baseZ + radius * cosPhi;
-
-      let tooClose = false;
-      const minDistSq = size * 8 * (size * 8);
-      for (const point of placedPoints) {
-        const dx = point.x - x;
-        const dy = point.y - y;
-        const dz = point.z - z;
-        if (dx * dx + dy * dy + dz * dz < minDistSq) {
-          tooClose = true;
-          break;
-        }
-      }
-
-      if (!tooClose || retry === 5) {
-        placedPoints.push({ x, y, z });
-        generator(mesh, x, y, z, size, ARENA_CENTER_X, ARENA_CENTER_Y, baseZ, rand);
-        break;
-      }
-    }
+    // The sky continues under the tiles, even when looking straight down.
+    const theta = rand() * 2 * Math.PI;
+    const elevation = rand() * 1.12 - 0.74;
+    const planar = radius * Math.sqrt(1 - elevation ** 2);
+    const x = ARENA_CENTER_X + planar * Math.cos(theta);
+    const y = ARENA_CENTER_Y + planar * Math.sin(theta);
+    const z = baseZ + radius * elevation;
+    generator(mesh, x, y, z, size, ARENA_CENTER_X, ARENA_CENTER_Y, baseZ, rand);
   }
 
   return mesh.toCommand(id, 0, {
@@ -139,37 +117,15 @@ export function buildStarfieldMesh(ctx: LobbyRenderContext): EmbeddedMeshCommand
 
   const nebula = buildLayer(
     'starfield-nebula',
-    150,
-    [40, 95],
-    [10, 35],
-    [7.0, 0.4, 0.33, 0.0],
+    36,
+    [60, 95],
+    [13, 32],
+    [7.0, 0.07, 0.18, 0.0],
     (mesh, x, y, z, size, centerX, centerY, zBase, nextRand) => {
-      const colorRoll = nextRand();
-      let hue: number;
-      let sat: number;
-      let lum: number;
-      let alphaCenter: number;
-
-      if (colorRoll < 0.2) {
-        hue = 0;
-        sat = 16;
-        lum = 6;
-        alphaCenter = 0.17 + nextRand() * 0.03;
-      } else if (colorRoll < 0.7) {
-        hue = 0;
-        sat = 120 + nextRand() * 40;
-        lum = 15 + nextRand() * 10;
-        alphaCenter = 0.19 + nextRand() * 0.02;
-      } else {
-        hue = 0;
-        sat = 180;
-        lum = 25 + nextRand() * 15;
-        alphaCenter = 0.18 + nextRand() * 0.04;
-      }
-
-      const color = packHsl(hue, sat, lum);
+      const hue = nextRand() < 0.65 ? 0 : 252;
+      const color = packHsl(hue, 128, 4 + nextRand() * 18);
       const points = 5 + Math.floor(nextRand() * 4);
-      createStar(mesh, x, y, z, size, centerX, centerY, zBase, color, color, alphaCenter, points, nextRand);
+      createStar(mesh, x, y, z, size, centerX, centerY, zBase, color, color, 0.14, points, nextRand);
     },
     rand,
     baseZ,
@@ -177,9 +133,9 @@ export function buildStarfieldMesh(ctx: LobbyRenderContext): EmbeddedMeshCommand
 
   const farStars = buildLayer(
     'starfield-far',
-    2500,
+    1100,
     [80, 110],
-    [0.015, 0.035],
+    [0.05, 0.125],
     [7.0, 0.1, 0.3, 1.0],
     (mesh, x, y, z, size, centerX, centerY, zBase, nextRand) => {
       const lum = 100 + Math.floor(nextRand() * 60);
@@ -192,9 +148,9 @@ export function buildStarfieldMesh(ctx: LobbyRenderContext): EmbeddedMeshCommand
 
   const midStars = buildLayer(
     'starfield-mid',
-    800,
+    210,
     [50, 85],
-    [0.035, 0.07],
+    [0.09, 0.19],
     [7.0, 0.1, 0.6, 2.5],
     (mesh, x, y, z, size, centerX, centerY, zBase, nextRand) => {
       const roll = nextRand();
@@ -202,11 +158,11 @@ export function buildStarfieldMesh(ctx: LobbyRenderContext): EmbeddedMeshCommand
       let sat = 0;
       let lum = 130 + nextRand() * 50;
       if (roll < 0.15) {
-        hue = 0;
+        hue = 4;
         sat = 96 + nextRand() * 64;
         lum = 100 + nextRand() * 40;
       } else if (roll < 0.2) {
-        hue = 168;
+        hue = 252;
         sat = 64;
         lum = 120 + nextRand() * 40;
       }
@@ -220,21 +176,21 @@ export function buildStarfieldMesh(ctx: LobbyRenderContext): EmbeddedMeshCommand
 
   const closeStars = buildLayer(
     'starfield-close',
-    150,
-    [30, 55],
-    [0.07, 0.15],
-    [7.0, 0.3, 0.8, 5.0],
+    40,
+    [45, 64],
+    [0.14, 0.26],
+    [7.0, 0.14, 0.6, 5.0],
     (mesh, x, y, z, size, centerX, centerY, zBase, nextRand) => {
       const roll = nextRand();
       let hue = 0;
       let sat = 0;
       let lum = 180 + nextRand() * 45;
       if (roll < 0.25) {
-        hue = 0;
+        hue = 4;
         sat = 160;
         lum = 150 + nextRand() * 40;
       } else if (roll < 0.35) {
-        hue = 168;
+        hue = 252;
         sat = 96;
         lum = 160 + nextRand() * 40;
       }
@@ -248,8 +204,8 @@ export function buildStarfieldMesh(ctx: LobbyRenderContext): EmbeddedMeshCommand
 
   const shootingStars = buildLayer(
     'starfield-streaks',
-    40,
-    [35, 80],
+    12,
+    [52, 80],
     [1.0, 3.0],
     [8.0, 0.05, 0.08, 0.0],
     (mesh, x, y, z, size, centerX, centerY, zBase, nextRand) => {

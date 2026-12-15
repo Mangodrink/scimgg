@@ -1,609 +1,199 @@
 import { mulberry32 } from '../../../core/rng';
-import { LOBBY_BOSS_NPCS } from '../../../encounters/lobby/metadata';
-import { COLOR_BASE_STONE, COLOR_DARK_STONE, COLOR_DECO_STONE, darken, jitterLuminance } from './lobbyColorUtils';
-import type { EmbeddedMeshCommand, LobbyEnvironmentBuildState } from './lobbyConstants';
-import {
-  ARENA_CENTER_X,
-  ARENA_CENTER_Y,
-  faceLuminanceShift,
-  getLobbyBossCenter,
-  IDENTITY_MATRIX,
-} from './lobbyConstants';
-import { makeIndices } from './lobbyMeshBuilder';
+import { packHsl } from '../../../rs/util/ColorUtil';
+import { OSRS_TICK_MS } from '../../../types/simulation';
+import { DEBRIS_ALPHA } from '../lobbyEffectConfig';
+import { jitterLuminance } from './lobbyColorUtils';
+import { ARENA_CENTER_X, ARENA_CENTER_Y, type EmbeddedMeshCommand, faceLuminanceShift } from './lobbyConstants';
+import { createLobbyMeshBuilder } from './lobbyMeshBuilder';
 
-const PATHWAY_ANGLES = [(213.7 / 180) * Math.PI, (90.0 / 180) * Math.PI, (329.0 / 180) * Math.PI];
+const basalt = packHsl(235, 32, 5);
+const shaft = packHsl(234, 32, 14);
+const fracture = packHsl(2, 64, 30);
 
-function isInPathway(x: number, y: number, halfWidth: number): boolean {
-  const dx = x - ARENA_CENTER_X;
-  const dy = y - ARENA_CENTER_Y;
-  for (const angle of PATHWAY_ANGLES) {
-    const dirX = Math.cos(angle);
-    const dirY = Math.sin(angle);
-    const t = dx * dirX + dy * dirY;
-    const dPerp = Math.abs(dx * dirY - dy * dirX);
-    if (t > 3.2 && t < 16.8 && dPerp < halfWidth) return true;
-  }
-  return false;
-}
+// Offset from arrival (east, north, up), length, tilt from horizontal, radius.
+const columns = [
+  // Broken ends drifting below the glass.
+  [17.5, 2.7, -5.3, 4.2, 0.25, 0.62],
+  [-17.35, 4.6, -2.9, 3.3, -0.32, 0.47],
+  [-13, -11.6, -2.1, 2.6, 0.16, 0.46],
+  [7.2, -16.4, -1.6, 3.8, -0.72, 0.55],
+  [-14.7, 10.6, -9.5, 3.8, -0.46, 0.64],
+  [17.9, 0, -7.6, 3.1, -1.1, 0.45],
+  // The rest of the ruin, well beyond the edge. Vary both the gaps
+  // and the depth; leave the sky directly behind each statue open.
+  [-28.5, 27, 2.6, 7.6, 1.62, 0.98],
+  [-31.5, 40, 2.5, 2.6, -0.48, 0.56],
+  [-18, 58, 8.6, 3.2, 0.56, 0.58],
+  [18, 51, 7.8, 5.1, 1.83, 0.65],
+  [31, 24, 6.3, 5.1, -0.43, 0.71],
+  [44, -14, 4, 5.8, 1.72, 0.67],
+  [35, -34, 2.6, 5.5, -0.42, 0.75],
+  [17, -39, 9.8, 5.6, -1.34, 0.72],
+  [-14, -51, 1.4, 3.5, 0.71, 0.62],
+  [-35, -23, 4.2, 5, 1.18, 0.68],
+  [-48, -19, 3.4, 2.8, -0.28, 0.49],
+];
 
-function nearStructure(x: number, y: number, minDistCore: number, minDistBrazier: number): boolean {
-  for (let p = 0; p < 4; p++) {
-    const angle = Math.PI / 8 + (p * Math.PI) / 2;
-    const px = ARENA_CENTER_X + Math.cos(angle) * 14.8;
-    const py = ARENA_CENTER_Y + Math.sin(angle) * 14.8;
-    if ((x - px) * (x - px) + (y - py) * (y - py) < minDistCore * minDistCore) {
-      return true;
-    }
-  }
-
-  for (let b = 0; b < 8; b++) {
-    const angle = Math.PI / 8 + (b * Math.PI) / 4;
-    const bx = ARENA_CENTER_X + Math.cos(angle) * 11.0;
-    const by = ARENA_CENTER_Y + Math.sin(angle) * 11.0;
-    if ((x - bx) * (x - bx) + (y - by) * (y - by) < minDistBrazier * minDistBrazier) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function distToNearestStructure(x: number, y: number): number {
-  let minDistance = Infinity;
-  for (let p = 0; p < 4; p++) {
-    const angle = Math.PI / 8 + (p * Math.PI) / 2;
-    const px = ARENA_CENTER_X + Math.cos(angle) * 14.8;
-    const py = ARENA_CENTER_Y + Math.sin(angle) * 14.8;
-    const distance = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py));
-    if (distance < minDistance) {
-      minDistance = distance;
-    }
-  }
-  return minDistance;
-}
-
-export function buildDebrisMesh(state: LobbyEnvironmentBuildState): EmbeddedMeshCommand {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-  let vIdx = 0;
-  const rand = mulberry32(0x12345678);
-
-  const getSector = (theta: number): number => {
-    let t = theta % (Math.PI * 2);
-    if (t < 0) t += Math.PI * 2;
-    if (t >= 1.57 && t < 3.73) return 0;
-    if (t >= 3.73 && t < 5.74) return 1;
-    return 2;
-  };
-
-  const debrisList: Array<{ cx: number; cy: number; r: number }> = [];
-  const sectorCounts = [0, 0, 0];
-  const targetPerSector = 155 / 3;
-  const maxPerSector = targetPerSector * 1.2;
-
-  while (debrisList.length < 155) {
-    const r = 3.5 + rand() * 11.5;
-    const theta = rand() * Math.PI * 2;
-    const cx = ARENA_CENTER_X + Math.cos(theta) * r;
-    const cy = ARENA_CENTER_Y + Math.sin(theta) * r;
-
-    if (isInPathway(cx, cy, 1.2) || nearStructure(cx, cy, 1.1, 0.9)) {
-      continue;
-    }
-
-    let nearBoss = false;
-    for (let b = 0; b < LOBBY_BOSS_NPCS.length; b++) {
-      const boss = getLobbyBossCenter(b);
-      if (Math.sqrt((cx - boss.x) * (cx - boss.x) + (cy - boss.y) * (cy - boss.y)) < 3.8) {
-        nearBoss = true;
-        break;
-      }
-    }
-    if (nearBoss) continue;
-
-    let weight = 0;
-    if (r < 5.5) weight += 0.1;
-    else if (r < 8.0) weight += 0.3;
-    else if (r < 10.5) weight += 0.45;
-    else if (r < 13.5) weight += 0.7;
-    else weight += 1.2;
-
-    const distStruct = distToNearestStructure(cx, cy);
-    if (distStruct >= 1.0 && distStruct <= 2.2) {
-      weight += 0.45;
-    }
-
-    for (const endpoint of state.fallenColumnEndpoints) {
-      if (Math.hypot(cx - endpoint.x, cy - endpoint.y) < 1.5) {
-        weight += 0.4;
-      }
-    }
-
-    if (rand() >= weight / 2.2) continue;
-
-    const sector = getSector(theta);
-    if (sectorCounts[sector] >= maxPerSector) continue;
-    sectorCounts[sector]++;
-    debrisList.push({ cx, cy, r });
-  }
-
-  for (const debris of debrisList) {
-    let size: number;
-    let height: number;
-    const sizeRoll = rand();
-    if (debris.r < 6.0) {
-      size = 0.02 + rand() * 0.04;
-      height = 0.01 + rand() * 0.02;
-    } else if (sizeRoll < 0.5) {
-      size = 0.02 + rand() * 0.03;
-      height = 0.01 + rand() * 0.03;
-    } else if (sizeRoll < 0.85) {
-      size = 0.05 + rand() * 0.1;
-      height = 0.02 + rand() * 0.08;
-    } else {
-      size = 0.15 + rand() * 0.2;
-      height = 0.05 + rand() * 0.15;
-    }
-
-    let color = rand() < 0.3 ? COLOR_DARK_STONE : rand() < 0.6 ? COLOR_BASE_STONE : COLOR_DECO_STONE;
-    color = jitterLuminance(color, Math.floor(rand() * 10) - 5);
-    const points: Array<{ x: number; y: number }> = [];
-    const pointCount = 3 + Math.floor(rand() * 3);
-    const baseAngle = rand() * Math.PI * 2;
-
-    for (let p = 0; p < pointCount; p++) {
-      const angle = baseAngle + (p / pointCount) * Math.PI * 2 + (rand() - 0.5) * 0.5;
-      const distance = size * (0.5 + rand() * 0.5);
-      points.push({
-        x: debris.cx + Math.cos(angle) * distance,
-        y: debris.cy + Math.sin(angle) * distance,
-      });
-    }
-
-    const topIdx = vIdx;
-    for (let p = 0; p < pointCount; p++) {
-      positions.push(points[p].x, points[p].y, state.baseZ + 0.01 + height);
-      normals.push(0, 0, 1);
-      colors.push(jitterLuminance(color, faceLuminanceShift(0, 0, 1) + Math.floor(rand() * 3) - 1));
-      if (p >= 2) {
-        indices.push(topIdx, topIdx + p - 1, topIdx + p);
-      }
-    }
-    vIdx += pointCount;
-
-    const sideColor = darken(color, 12);
-    for (let p = 0; p < pointCount; p++) {
-      const next = (p + 1) % pointCount;
-      const i0 = vIdx;
-      const dx = points[next].x - points[p].x;
-      const dy = points[next].y - points[p].y;
-      const len = Math.sqrt(dx * dx + dy * dy) || 1;
-      const nx = dy / len;
-      const ny = -dx / len;
-
-      positions.push(
-        points[p].x,
-        points[p].y,
-        state.baseZ + 0.01,
-        points[next].x,
-        points[next].y,
-        state.baseZ + 0.01,
-        points[next].x,
-        points[next].y,
-        state.baseZ + 0.01 + height,
-        points[p].x,
-        points[p].y,
-        state.baseZ + 0.01 + height,
-      );
-      const litSide = jitterLuminance(sideColor, faceLuminanceShift(nx, ny, 0));
-      for (let k = 0; k < 4; k++) {
-        normals.push(nx, ny, 0);
-        colors.push(litSide);
-      }
-      indices.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
-      vIdx += 4;
-    }
-  }
-
-  return {
-    kind: 'mesh3d',
-    meshId: 'lobby-debris',
-    materialId: 'osrs-terrain',
-    modelMatrix: IDENTITY_MATRIX,
-    depth: 'readwrite',
-    cullFace: 'none',
-    zIndex: 0,
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    perVertexHslColors: new Float32Array(colors),
-    indices: makeIndices(indices),
-  };
-}
-
-export function buildFallenColumnsMesh(state: LobbyEnvironmentBuildState): EmbeddedMeshCommand {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-  let vIdx = 0;
+/**
+ * Each fragment rolls slowly about its own long axis as one rigid piece,
+ * so the shaft stays put while its facets and broken ends turn.
+ * Shader mode 14 reads, per vertex:
+ * - normal: the anchor, the center of the collar end, on the axis;
+ * - uv: the signed rate in radians per second times (run, rise), the axis
+ *   direction across the outward direction from the arena center, which the
+ *   shader derives from the anchor and u_animParams.zw.
+ */
+export function buildFallenColumnsMesh(baseZ: number) {
+  const mesh = createLobbyMeshBuilder();
+  const spins: number[] = [];
   const rand = mulberry32(0x3c6ef372);
-
-  interface ColumnDef {
-    p1x: number;
-    p1y: number;
-    p2x: number;
-    p2y: number;
-    radius: number;
-    angle: number;
-    color: number;
-    sideColor: number;
-    topColor: number;
-    z1: number;
-    z2: number;
-  }
-
-  const closestTOnSegment = (ax: number, ay: number, bx: number, by: number, px: number, py: number): number => {
-    const abx = bx - ax;
-    const aby = by - ay;
-    const apx = px - ax;
-    const apy = py - ay;
-    const lenSq = abx * abx + aby * aby;
-    if (lenSq < 0.0001) return 0;
-    return Math.max(0, Math.min(1, (apx * abx + apy * aby) / lenSq));
-  };
-
-  const segSegClosest = (
-    a1x: number,
-    a1y: number,
-    a2x: number,
-    a2y: number,
-    b1x: number,
-    b1y: number,
-    b2x: number,
-    b2y: number,
-  ) => {
-    let t1 = 0.5;
-    let t2 = 0.5;
-    for (let iter = 0; iter < 4; iter++) {
-      const px = b1x + (b2x - b1x) * t2;
-      const py = b1y + (b2y - b1y) * t2;
-      t1 = closestTOnSegment(a1x, a1y, a2x, a2y, px, py);
-      const qx = a1x + (a2x - a1x) * t1;
-      const qy = a1y + (a2y - a1y) * t1;
-      t2 = closestTOnSegment(b1x, b1y, b2x, b2y, qx, qy);
-    }
-    const cx1 = a1x + (a2x - a1x) * t1;
-    const cy1 = a1y + (a2y - a1y) * t1;
-    const cx2 = b1x + (b2x - b1x) * t2;
-    const cy2 = b1y + (b2y - b1y) * t2;
-    return {
-      dist: Math.sqrt((cx1 - cx2) * (cx1 - cx2) + (cy1 - cy2) * (cy1 - cy2)),
-      t1,
-      t2,
+  // A separate stream, so the broken ends keep their shapes and colors.
+  const spin = mulberry32(0x9e3779b9);
+  for (const [index, [east, north, height, length, tilt, radius]] of columns.entries()) {
+    const distance = Math.hypot(east, north);
+    const dx = east / distance;
+    const dy = north / distance;
+    const rise = Math.sin(tilt);
+    const run = Math.cos(tilt);
+    const alpha = 0.16 / Math.max(1, distance / 38, -height / 4);
+    const anchor = { x: ARENA_CENTER_X + east, y: ARENA_CENTER_Y + north, z: baseZ + height };
+    // 80–144 seconds per turn, alternating direction.
+    const degreesPerSecond = (2.5 + 2 * spin()) * (index % 2 ? -1 : 1);
+    const rate = (degreesPerSecond * Math.PI) / 180;
+    // A short beveled collar catches light at one broken end.
+    const profile = [
+      { scale: 1.12, offsets: Array.from({ length: 8 }, () => rand() * 0.34) },
+      { scale: 1.12, offsets: Array<number>(8).fill(0.62) },
+      { scale: 1, offsets: Array<number>(8).fill(0.84) },
+      { scale: 1, offsets: Array.from({ length: 8 }, () => length - rand() * radius * 1.45) },
+    ];
+    const rim = (corner: number, ring: number, color: number) => {
+      const { offsets, scale } = profile[ring];
+      const along = offsets[corner];
+      const angle = (Math.PI * corner) / 4;
+      const r = Math.cos(angle) * radius * scale;
+      // Rotate the shaft and its cross section together so even nearly
+      // upright pieces have a round break rather than a sheared end.
+      const h = Math.sin(angle) * radius * scale;
+      const tangent = along * run - h * rise;
+      return {
+        x: anchor.x + dx * r - dy * tangent,
+        y: anchor.y + dy * r + dx * tangent,
+        z: anchor.z + h * run + along * rise,
+        nx: anchor.x,
+        ny: anchor.y,
+        nz: anchor.z,
+        color,
+        alpha,
+      };
     };
-  };
-
-  const placed: ColumnDef[] = [];
-  state.fallenColumnEndpoints.length = 0;
-  let outerCount = 0;
-  let pedestalCount = 0;
-
-  for (let attempt = 0; placed.length < 7 && attempt < 200; attempt++) {
-    let cx = 0;
-    let cy = 0;
-    let length = 0;
-    let angle = 0;
-
-    if (outerCount < 5) {
-      const sourceIdx = Math.floor(rand() * 10);
-      const sourceAngle = sourceIdx < 6 ? (sourceIdx * Math.PI) / 3 : Math.PI / 8 + ((sourceIdx - 6) * Math.PI) / 2;
-      const sx = ARENA_CENTER_X + Math.cos(sourceAngle) * 14.8;
-      const sy = ARENA_CENTER_Y + Math.sin(sourceAngle) * 14.8;
-      const r = 13.0 + rand() * 2.0;
-      cx = ARENA_CENTER_X + Math.cos(sourceAngle + (rand() - 0.5) * 0.2) * r;
-      cy = ARENA_CENTER_Y + Math.sin(sourceAngle + (rand() - 0.5) * 0.2) * r;
-      angle =
-        Math.atan2(ARENA_CENTER_Y - sy, ARENA_CENTER_X - sx) +
-        Math.PI +
-        (rand() + rand() + rand() - 1.5) * ((40 / 180) * Math.PI);
-      length = 1.5 + rand() * 1.2;
-    } else if (pedestalCount < 2) {
-      const pathAngle = PATHWAY_ANGLES[Math.floor(rand() * 3)];
-      const theta = pathAngle + ((rand() < 0.5 ? 1 : -1) * (25 + rand() * 35) * Math.PI) / 180;
-      const r = 11.8 + rand() * 1.4;
-      cx = ARENA_CENTER_X + Math.cos(theta) * r;
-      cy = ARENA_CENTER_Y + Math.sin(theta) * r;
-      angle = pathAngle + Math.PI / 2 + (rand() - 0.5) * ((30 * Math.PI) / 180);
-      length = 1.2 + rand() * 1.0;
+    const start = mesh.vIdx();
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      const angle = (Math.PI * (i + 0.5)) / 4;
+      const r = Math.cos(angle);
+      const h = Math.sin(angle);
+      const light = faceLuminanceShift(dx * r + dy * h * rise, dy * r - dx * h * rise, h * run);
+      const color = jitterLuminance(shaft, light * 6);
+      const bevel = jitterLuminance(fracture, light * 7 + 12);
+      mesh.addQuad(rim(i, 0, color), rim(i, 1, color), rim(j, 1, color), rim(j, 0, color));
+      mesh.addQuad(rim(i, 1, bevel), rim(i, 2, bevel), rim(j, 2, bevel), rim(j, 1, bevel));
+      mesh.addQuad(rim(i, 2, color), rim(i, 3, color), rim(j, 3, color), rim(j, 2, color));
     }
-
-    if (isInPathway(cx, cy, 2.2)) continue;
-
-    let nearBoss = false;
-    for (let b = 0; b < LOBBY_BOSS_NPCS.length; b++) {
-      const boss = getLobbyBossCenter(b);
-      if (Math.sqrt((cx - boss.x) * (cx - boss.x) + (cy - boss.y) * (cy - boss.y)) < 4.2) {
-        nearBoss = true;
-        break;
+    for (const ring of [0, 3]) {
+      const first = mesh.vIdx();
+      for (let i = 0; i < 8; i++) {
+        const p = rim(i, ring, jitterLuminance(fracture, rand() * 24 - 8));
+        const v = mesh.addVertex(p.x, p.y, p.z, p.nx, p.ny, p.nz, p.color, p.alpha);
+        if (i >= 2) mesh.indices.push(first, v - 1, v);
       }
     }
-    if (nearBoss) continue;
-
-    const radius = 0.15 + rand() * 0.1;
-    let color = rand() < 0.5 ? COLOR_BASE_STONE : COLOR_DECO_STONE;
-    color = jitterLuminance(color, Math.floor(rand() * 10) - 5);
-    const sideColor = darken(color, 15);
-    const topColor = darken(color, 5);
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const p1x = cx - dx * length * 0.5;
-    const p1y = cy - dy * length * 0.5;
-    const p2x = cx + dx * length * 0.5;
-    const p2y = cy + dy * length * 0.5;
-    let z1 = state.baseZ + radius * 0.8;
-    let z2 = state.baseZ + radius * 0.8;
-
-    for (const other of placed) {
-      const result = segSegClosest(p1x, p1y, p2x, p2y, other.p1x, other.p1y, other.p2x, other.p2y);
-      const touchDist = radius + other.radius + 0.05;
-      if (result.dist >= touchDist) continue;
-      const otherZAtCross = other.z1 + (other.z2 - other.z1) * result.t2;
-      const liftZ = otherZAtCross + other.radius + radius + 0.02;
-      if (result.t1 < 0.5) {
-        const z1New = result.t1 < 0.99 ? (liftZ - z2 * result.t1) / (1 - result.t1) : liftZ;
-        z1 = Math.max(z1, z1New);
-      } else {
-        const z2New = result.t1 > 0.01 ? (liftZ - z1 * (1 - result.t1)) / result.t1 : liftZ;
-        z2 = Math.max(z2, z2New);
-      }
-    }
-
-    placed.push({ p1x, p1y, p2x, p2y, radius, angle, color, sideColor, topColor, z1, z2 });
-    state.fallenColumnEndpoints.push({ x: p1x, y: p1y }, { x: p2x, y: p2y });
-    if (outerCount < 5) outerCount++;
-    else pedestalCount++;
+    for (let v = start; v < mesh.vIdx(); v++) spins.push(rate * run, rate * rise);
   }
-
-  for (const column of placed) {
-    const dx = Math.cos(column.angle);
-    const dy = Math.sin(column.angle);
-    const nx = -dy;
-    const ny = dx;
-    const points: Array<{ x: number; y: number; z: number; nx: number; ny: number; nz: number }> = [];
-
-    for (let s = 0; s < 6; s++) {
-      const angle = (s / 6) * Math.PI * 2;
-      const ca = Math.cos(angle);
-      const sa = Math.sin(angle);
-      points.push({
-        x: nx * ca * column.radius,
-        y: ny * ca * column.radius,
-        z: sa * column.radius,
-        nx: nx * ca,
-        ny: ny * ca,
-        nz: sa,
-      });
-    }
-
-    for (let s = 0; s < 6; s++) {
-      const next = (s + 1) % 6;
-      const i0 = vIdx;
-      positions.push(
-        column.p1x + points[s].x,
-        column.p1y + points[s].y,
-        column.z1 + points[s].z,
-        column.p2x + points[s].x,
-        column.p2y + points[s].y,
-        column.z2 + points[s].z,
-        column.p2x + points[next].x,
-        column.p2y + points[next].y,
-        column.z2 + points[next].z,
-        column.p1x + points[next].x,
-        column.p1y + points[next].y,
-        column.z1 + points[next].z,
-      );
-
-      const normX = (points[s].nx + points[next].nx) * 0.5;
-      const normY = (points[s].ny + points[next].ny) * 0.5;
-      const normZ = (points[s].nz + points[next].nz) * 0.5;
-      const len = Math.sqrt(normX * normX + normY * normY + normZ * normZ) || 1;
-      const litSide = jitterLuminance(column.sideColor, faceLuminanceShift(normX / len, normY / len, normZ / len));
-      for (let k = 0; k < 4; k++) {
-        normals.push(normX / len, normY / len, normZ / len);
-        colors.push(litSide);
-      }
-      indices.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
-      vIdx += 4;
-    }
-
-    const cap1Idx = vIdx;
-    positions.push(column.p1x, column.p1y, column.z1);
-    normals.push(-dx, -dy, 0);
-    colors.push(jitterLuminance(column.topColor, faceLuminanceShift(-dx, -dy, 0)));
-    vIdx++;
-    for (let s = 0; s < 6; s++) {
-      positions.push(column.p1x + points[s].x, column.p1y + points[s].y, column.z1 + points[s].z);
-      normals.push(-dx, -dy, 0);
-      colors.push(jitterLuminance(column.topColor, faceLuminanceShift(-dx, -dy, 0)));
-      if (s > 0) {
-        indices.push(cap1Idx, cap1Idx + s, cap1Idx + s + 1);
-      }
-      vIdx++;
-    }
-    indices.push(cap1Idx, cap1Idx + 6, cap1Idx + 1);
-
-    const cap2Idx = vIdx;
-    positions.push(column.p2x, column.p2y, column.z2);
-    normals.push(dx, dy, 0);
-    colors.push(jitterLuminance(column.topColor, faceLuminanceShift(dx, dy, 0)));
-    vIdx++;
-    for (let s = 0; s < 6; s++) {
-      positions.push(column.p2x + points[s].x, column.p2y + points[s].y, column.z2 + points[s].z);
-      normals.push(dx, dy, 0);
-      colors.push(jitterLuminance(column.topColor, faceLuminanceShift(dx, dy, 0)));
-      if (s > 0) {
-        indices.push(cap2Idx, cap2Idx + s + 1, cap2Idx + s);
-      }
-      vIdx++;
-    }
-    indices.push(cap2Idx, cap2Idx + 1, cap2Idx + 6);
-  }
-
-  return {
-    kind: 'mesh3d',
-    meshId: 'lobby-fallen-columns',
-    materialId: 'osrs-terrain',
-    modelMatrix: IDENTITY_MATRIX,
-    depth: 'readwrite',
-    cullFace: 'none',
-    zIndex: 0,
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    perVertexHslColors: new Float32Array(colors),
-    indices: makeIndices(indices),
-  };
+  const command = mesh.toCommand('lobby-fallen-columns', 0, {
+    depth: 'read',
+    blend: 'normal',
+    shaderId: 'scene-effects',
+    // Like the plaza dust, the ruins keep turning under reduced motion.
+    uniforms: { u_animParams: [14, OSRS_TICK_MS / 1000, ARENA_CENTER_X, ARENA_CENTER_Y] },
+  });
+  return { ...command, uvs: new Float32Array(spins) };
 }
 
-export function buildScatteredRubblePiles(state: LobbyEnvironmentBuildState): EmbeddedMeshCommand {
-  const pos: number[] = [];
-  const norm: number[] = [];
-  const col: number[] = [];
-  const idx: number[] = [];
-  let vIdx = 0;
+// Offsets from arrival and radius, from the gallery to the rear panes.
+// A handful of broken edges with a loose chip or two, not a ring of gravel.
+const stones = [
+  [4.3, 7.1, 0.19],
+  [-6.9, 5.4, 0.24],
+  [-6.4, 5.1, 0.07],
+  [10.6, 2.3, 0.4],
+  [9.9, 1.92, 0.1],
+  [9.55, 1.8, 0.16],
+  [5.2, 1.1, 0.11],
+  [-8.9, 0.45, 0.12],
+  [-8.9, -0.8, 0.38],
+  [-8.55, -1.27, 0.09],
+  [-8.24, -1.42, 0.15],
+  [-5.45, -1.5, 0.31],
+  [-5.69, -1.92, 0.13],
+  [7.9, -2.2, 0.13],
+  [-4.83, -2.4, 0.06],
+  [4.68, -3.41, 0.08],
+  [4.9, -3.85, 0.36],
+  [4.44, -4.15, 0.16],
+  [5.35, -4.5, 0.08],
+  [10.4, -4.9, 0.33],
+  [-4.65, -5.2, 0.22],
+  [10, -5.4, 0.17],
+  [-5.1, -5.47, 0.08],
+  [-8.1, -6.5, 0.18],
+  [-6.3, -10.8, 0.3],
+  [-5.8, -11.3, 0.11],
+  [4.6, -13.3, 0.18],
+];
+
+export function buildDebrisMesh(baseZ: number): EmbeddedMeshCommand {
+  const mesh = createLobbyMeshBuilder();
   const rand = mulberry32(0x51f0ab12);
-
-  const clusters: Array<{ cx: number; cy: number }> = [];
-  let columnCount = 0;
-
-  for (let attempt = 0; clusters.length < 7 && attempt < 200; attempt++) {
-    let cx = 0;
-    let cy = 0;
-
-    if (columnCount < 3 && state.fallenColumnEndpoints.length > 0) {
-      const endpoint = state.fallenColumnEndpoints[Math.floor(rand() * state.fallenColumnEndpoints.length)];
-      const distance = 0.4 + rand() * 0.5;
-      const angle = rand() * Math.PI * 2;
-      cx = endpoint.x + Math.cos(angle) * distance;
-      cy = endpoint.y + Math.sin(angle) * distance;
-    } else if (columnCount < 3) {
-      const r = 14.0 + rand() * 1.5;
-      const angle = rand() * Math.PI * 2;
-      cx = ARENA_CENTER_X + Math.cos(angle) * r;
-      cy = ARENA_CENTER_Y + Math.sin(angle) * r;
-    } else {
-      const pathAngle = PATHWAY_ANGLES[Math.floor(rand() * 3)];
-      const theta = pathAngle + ((rand() < 0.5 ? 1 : -1) * (25 + rand() * 35) * Math.PI) / 180;
-      const r = 12.2 + rand() * 1.4;
-      cx = ARENA_CENTER_X + Math.cos(theta) * r;
-      cy = ARENA_CENTER_Y + Math.sin(theta) * r;
-    }
-
-    const clusterRadius = Math.sqrt(
-      (cx - ARENA_CENTER_X) * (cx - ARENA_CENTER_X) + (cy - ARENA_CENTER_Y) * (cy - ARENA_CENTER_Y),
-    );
-    if (clusterRadius > 15.5 || isInPathway(cx, cy, 1.6)) continue;
-
-    let nearBoss = false;
-    for (let b = 0; b < LOBBY_BOSS_NPCS.length; b++) {
-      const boss = getLobbyBossCenter(b);
-      if (Math.sqrt((cx - boss.x) * (cx - boss.x) + (cy - boss.y) * (cy - boss.y)) < 3.8) {
-        nearBoss = true;
-        break;
-      }
-    }
-    if (nearBoss) continue;
-
-    if (
-      clusters.some(
-        (cluster) => (cluster.cx - cx) * (cluster.cx - cx) + (cluster.cy - cy) * (cluster.cy - cy) < 1.8 * 1.8,
-      )
-    ) {
-      continue;
-    }
-
-    clusters.push({ cx, cy });
-    if (columnCount < 3) columnCount++;
-  }
-
-  for (const cluster of clusters) {
-    const rockCount = 3 + Math.floor(rand() * 4);
-    for (let rock = 0; rock < rockCount; rock++) {
-      const rockAngle = rand() * Math.PI * 2;
-      const rockDist = rand() * 0.4;
-      const rx = cluster.cx + Math.cos(rockAngle) * rockDist;
-      const ry = cluster.cy + Math.sin(rockAngle) * rockDist;
-      const size = 0.05 + rand() * 0.15;
-      const height = 0.05 + rand() * 0.15;
-      let color = rand() < 0.4 ? COLOR_DARK_STONE : rand() < 0.8 ? COLOR_BASE_STONE : COLOR_DECO_STONE;
-      color = jitterLuminance(color, Math.floor(rand() * 10) - 5);
-      const sideColor = darken(color, 15);
-      const pointCount = 4 + Math.floor(rand() * 3);
-      const points: Array<{ x: number; y: number }> = [];
-      const baseAngle = rand() * Math.PI * 2;
-
-      for (let p = 0; p < pointCount; p++) {
-        const angle = baseAngle + (p / pointCount) * Math.PI * 2 + (rand() - 0.5) * 0.5;
-        const distance = size * (0.6 + rand() * 0.4);
-        points.push({ x: rx + Math.cos(angle) * distance, y: ry + Math.sin(angle) * distance });
-      }
-
-      const topIdx = vIdx;
-      for (let p = 0; p < pointCount; p++) {
-        pos.push(points[p].x, points[p].y, state.baseZ + height);
-        norm.push(0, 0, 1);
-        col.push(jitterLuminance(color, faceLuminanceShift(0, 0, 1) + Math.floor(rand() * 3) - 1));
-        if (p >= 2) {
-          idx.push(topIdx, topIdx + p - 1, topIdx + p);
-        }
-      }
-      vIdx += pointCount;
-
-      for (let p = 0; p < pointCount; p++) {
-        const next = (p + 1) % pointCount;
-        const i0 = vIdx;
-        const dx = points[next].x - points[p].x;
-        const dy = points[next].y - points[p].y;
-        const len = Math.sqrt(dx * dx + dy * dy) || 1;
-        const nx = dy / len;
-        const ny = -dx / len;
-        pos.push(
-          points[p].x,
-          points[p].y,
-          state.baseZ,
-          points[next].x,
-          points[next].y,
-          state.baseZ,
-          points[next].x,
-          points[next].y,
-          state.baseZ + height,
-          points[p].x,
-          points[p].y,
-          state.baseZ + height,
-        );
-        const litSide = jitterLuminance(sideColor, faceLuminanceShift(nx, ny, 0));
-        for (let k = 0; k < 4; k++) {
-          norm.push(nx, ny, 0);
-          col.push(litSide);
-        }
-        idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
-        vIdx += 4;
-      }
+  for (const [dx, dy, r] of stones) {
+    const x = ARENA_CENTER_X + dx;
+    const y = ARENA_CENTER_Y + dy;
+    const height = r * (0.54 + 0.42 * rand());
+    const angle = rand() * Math.PI * 2;
+    const width = 0.62 + 0.36 * rand();
+    const sides = 4 + Math.floor(rand() * 3);
+    const points = Array.from({ length: sides }, (_, i) => {
+      const t = ((i + rand() * 0.3) * 2 * Math.PI) / sides;
+      const u = r * Math.cos(t);
+      const v = r * width * Math.sin(t);
+      const dx = u * Math.cos(angle) - v * Math.sin(angle);
+      const dy = u * Math.sin(angle) + v * Math.cos(angle);
+      const inset = 0.54 + 0.38 * rand();
+      return {
+        foot: { x: x + dx, y: y + dy, z: baseZ },
+        top: { x: x + dx * inset, y: y + dy * inset, z: baseZ + height * (0.72 + 0.28 * Math.cos(t)) },
+      };
+    });
+    const vertex = (p: (typeof points)[number]['foot'], color: number) =>
+      mesh.addVertex(p.x, p.y, p.z, 0, 0, 1, color, DEBRIS_ALPHA);
+    const tone = rand() * 10 - 4;
+    for (const [i, a] of points.entries()) {
+      const b = points[(i + 1) % sides];
+      const light = faceLuminanceShift((b.foot.y - a.foot.y) / r, (a.foot.x - b.foot.x) / r, 0.2);
+      const side = vertex(a.foot, basalt);
+      vertex(b.foot, basalt);
+      const wall = jitterLuminance(basalt, light * 2 + tone + 8);
+      vertex(b.top, wall);
+      vertex(a.top, wall);
+      mesh.indices.push(side, side + 1, side + 2, side, side + 2, side + 3);
+      const color = jitterLuminance(fracture, light * 3 + tone - 4);
+      const cap = vertex(a.top, color);
+      vertex(b.top, color);
+      vertex({ x, y, z: baseZ + height }, color);
+      mesh.indices.push(cap, cap + 1, cap + 2);
     }
   }
-
-  return {
-    kind: 'mesh3d',
-    meshId: 'lobby-scattered-rubble',
-    materialId: 'osrs-terrain',
-    modelMatrix: IDENTITY_MATRIX,
-    depth: 'readwrite',
-    cullFace: 'none',
-    zIndex: 0,
-    positions: new Float32Array(pos),
-    normals: new Float32Array(norm),
-    perVertexHslColors: new Float32Array(col),
-    indices: makeIndices(idx),
-  };
+  const command = mesh.toCommand('lobby-debris', 0, { depth: 'read', blend: 'normal' });
+  command.cullFace = 'back';
+  return command;
 }

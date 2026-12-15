@@ -1,4 +1,4 @@
-import { LOBBY_BOSS_NPCS } from '../../../encounters/lobby/metadata';
+import { LOBBY_BOSS_NPCS, LOBBY_CENTER, LOBBY_STATUE_SIZE } from '../../../encounters/lobby/metadata';
 import type { Mesh3DCommand } from '../../core/commands';
 
 export interface EmbeddedMeshCommand extends Mesh3DCommand {
@@ -9,28 +9,19 @@ export interface EmbeddedMeshCommand extends Mesh3DCommand {
   indices?: Uint16Array | Uint32Array;
 }
 
-export interface FallenColumnEndpoint {
-  x: number;
-  y: number;
-}
-
 export interface LobbyRenderContext {
   baseZ: number;
-}
-
-export interface LobbyEnvironmentBuildState extends LobbyRenderContext {
-  fallenColumnEndpoints: FallenColumnEndpoint[];
 }
 
 export const LOBBY_MAP_X = 25;
 export const LOBBY_MAP_Y = 73;
 export const LOBBY_LEVEL = 0;
 export const YAMA_LOBBY_ACTOR_ID = 'lobby-npc-1';
-export const LOBBY_DISPLAY_SIZE = 3;
+export const LOBBY_DISPLAY_SIZE = LOBBY_STATUE_SIZE;
 
 export const IDENTITY_MATRIX = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-export const ARENA_CENTER_X = 31.5;
-export const ARENA_CENTER_Y = 25.5;
+export const ARENA_CENTER_X = LOBBY_CENTER.x;
+export const ARENA_CENTER_Y = LOBBY_CENTER.y;
 
 export const LIGHT_DIR_X = -0.4;
 export const LIGHT_DIR_Y = 0.3;

@@ -1,10 +1,5 @@
 export { unpackHsl } from './lobbyColorUtils';
-export type {
-  EmbeddedMeshCommand,
-  FallenColumnEndpoint,
-  LobbyEnvironmentBuildState,
-  LobbyRenderContext,
-} from './lobbyConstants';
+export type { EmbeddedMeshCommand, LobbyRenderContext } from './lobbyConstants';
 export {
   ARENA_CENTER_X,
   ARENA_CENTER_Y,

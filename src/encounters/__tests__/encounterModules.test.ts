@@ -309,11 +309,16 @@ describe('encounter registration invariants', () => {
     }
   });
 
-  it("words the Vardorvis statue's card as his encounter's descriptor", () => {
-    const descriptor = encounterRegistry.getDescriptor('vardorvis');
-    expect(Object.values(LOBBY_NPC_ENCOUNTERS).filter((card) => card.encounterKind === 'vardorvis')).toEqual([
-      { encounterKind: 'vardorvis', displayName: descriptor?.displayName, description: descriptor?.description },
+  it.each([
+    { kind: 'duke', actorId: 'lobby-npc-4' },
+    { kind: 'vardorvis', actorId: 'lobby-npc-5' },
+    { kind: LEVIATHAN_KIND, actorId: 'lobby-npc-6' },
+  ])("words the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
+    const descriptor = encounterRegistry.getDescriptor(kind);
+    expect(Object.entries(LOBBY_NPC_ENCOUNTERS).filter(([, card]) => card.encounterKind === kind)).toEqual([
+      [actorId, { encounterKind: kind, displayName: descriptor?.displayName, description: descriptor?.description }],
     ]);
+    expect(LOBBY_BOSS_NPCS.find((npc) => npc.actorId === actorId)).toMatchObject({ available: true });
   });
 
   it('sends every lobby portal to a registered encounter', () => {

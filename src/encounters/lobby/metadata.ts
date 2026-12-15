@@ -1,8 +1,9 @@
 import { SOL_NPC_ID } from '../../npcs/colosseum/constants';
 import { DUKE_NPC_ID } from '../../npcs/duke/duke';
+import { LEVIATHAN_NPC_ID } from '../../npcs/leviathan/leviathan';
 import { VARDORVIS_NPC_ID } from '../../npcs/vardorvis/vardorvis';
 import { ZULRAH_RANGED_NPC_ID } from '../../npcs/zulrah/constants';
-import { VARDORVIS_KIND } from '../catalog';
+import { LEVIATHAN_KIND, VARDORVIS_KIND } from '../catalog';
 
 export interface PortalDefinition {
   position: [number, number];
@@ -11,12 +12,19 @@ export interface PortalDefinition {
   locId: number;
 }
 
-export interface LobbyBossNpcDefinition {
+export interface LobbyEncounterCard {
+  encounterKind: string;
+  displayName: string;
+  description: string;
+}
+
+/** What a statue is: everything but where it stands, which the gallery layout derives from its place in the roster. */
+interface LobbyStatue {
+  /** Stable identity: hit testing and the card lookup key on it, so it never follows the statue's place in the roster. */
   actorId: `lobby-npc-${number}`;
   npcTypeId: number;
-  position: [number, number];
-  facingAngle: number;
-  available?: boolean;
+  /** What clicking the statue opens. A statue without one stands as an unavailable, shaded silhouette. */
+  card?: LobbyEncounterCard;
   /** Scales the drawn statue only; its tile footprint and center stay fixed. */
   displaySize?: number;
   /** Optional optical focus of the light, in tiles forward from the footprint; does not move the NPC. */
@@ -29,78 +37,184 @@ export interface LobbyBossNpcDefinition {
   hiddenBelowModelY?: number;
 }
 
-export interface LobbyEncounterCard {
-  encounterKind: string;
-  displayName: string;
-  description: string;
+export interface LobbyBossNpcDefinition extends Omit<LobbyStatue, 'card'> {
+  /** Southwest tile of the statue's `LOBBY_STATUE_SIZE` square footprint. */
+  position: [number, number];
+  /** OSRS angle (0 south, 512 west, 1024 north, 1536 east); every statue faces the lobby center. */
+  facingAngle: number;
+  /** Whether the statue has a card to open. */
+  available: boolean;
 }
 
-// The statues form a flat arc over the north 140° of the lobby, 28° apart around its center
-// (31.5, 25.5) so the default camera shows all six. West to east: Duke, Vardorvis, Yama, Zuk, Sol,
-// Zulrah. The arc is symmetric about north (Duke mirrors Zulrah, Vardorvis Sol, Yama Zuk), so the
-// north pathway ends between Yama and Zuk. Neighboring statue centers are 5.8-6.0 tiles apart,
-// 11.7-12.4 tiles out; each faces the center.
-export const LOBBY_BOSS_NPCS: LobbyBossNpcDefinition[] = [
+/** The lobby's center: the middle of the arrival tile (31, 25). */
+export const LOBBY_CENTER = { x: 31.5, y: 25.5 } as const;
+/** The floor is every tile whose center lies within this many tiles of `LOBBY_CENTER`. */
+export const LOBBY_FLOOR_RADIUS = 16;
+/** Every statue blocks, and is centered on, a square footprint this many tiles wide. */
+export const LOBBY_STATUE_SIZE = 3;
+
+// The gallery: statues stand on one arc around the lobby center, facing it, symmetric about north, and snapped to
+// whole tiles. Its ends keep the end statues' idle poses clear of the edges of the default camera's view down to
+// 512x334 (lobbyBossModels.test.ts), so every statue fits in the same arc and another one closes up the ordinary
+// spacing; the aisles keep theirs. Snapping makes the tiles sensitive to these two numbers: LobbyEncounter.test.ts
+// pins the tiles and checks the spacing for one more statue than the lobby has.
+const GALLERY_RADIUS = 13.4;
+/** End to end, in radians. */
+const GALLERY_ARC = (133 / 180) * Math.PI;
+/** Tiles between the centers of the statues either side of an aisle: the gap between their blockers is a tile wide. */
+const AISLE_SPACING = 6;
+/** At eight, the closest footprints meet at a corner; nine would overlap. */
+const GALLERY_MAX_STATUES = 8;
+
+/**
+ * Whether the route north passes through gap `k` (between stations `k` and `k + 1` of `count`): the central gap
+ * of an even roster, or the two gaps beside an odd roster's center statue, so the route splits around it rather
+ * than ending at it.
+ */
+function isAisleGap(k: number, count: number): boolean {
+  return Math.abs(k + 0.5 - (count - 1) / 2) < 1;
+}
+
+/** Rounds half away from zero, so stations mirrored about north snap to mirrored tiles. */
+function roundSymmetric(value: number): number {
+  return Math.sign(value) * Math.round(Math.abs(value));
+}
+
+/** Where each of `count` statues stands, west to east. Throws for counts this arc cannot hold apart. */
+export function lobbyGalleryLayout(count: number): {
+  stations: Array<{ position: [number, number]; facingAngle: number }>;
+} {
+  if (!Number.isInteger(count) || count < 0 || count > GALLERY_MAX_STATUES) {
+    throw new RangeError(
+      `The lobby gallery holds 0 to ${GALLERY_MAX_STATUES} statues, not ${count}; a larger gallery needs a new layout.`,
+    );
+  }
+  if (count === 0) return { stations: [] };
+  const aisles = Array.from({ length: count - 1 }, (_, k) => isAisleGap(k, count));
+  const aisleCount = aisles.filter(Boolean).length;
+  const ordinaryCount = aisles.length - aisleCount;
+  // The ordinary gaps, if any (up to three statues have only aisles), share what the aisles leave of the arc.
+  const gaps = aisles.map(
+    (aisle) =>
+      (aisle ? AISLE_SPACING : (GALLERY_ARC * GALLERY_RADIUS - aisleCount * AISLE_SPACING) / ordinaryCount) /
+      GALLERY_RADIUS,
+  );
+
+  const bearings = [Math.PI / 2 + gaps.reduce((sum, gap) => sum + gap, 0) / 2];
+  for (const gap of gaps) bearings.push(bearings[bearings.length - 1] - gap);
+
+  const stations = bearings.map((bearing) => {
+    const offsetX = roundSymmetric(GALLERY_RADIUS * Math.cos(bearing));
+    const offsetY = Math.round(GALLERY_RADIUS * Math.sin(bearing));
+    const half = LOBBY_STATUE_SIZE / 2;
+    // Facing the center points back along the statue's (snapped) offset from it: atan2(east, north) is the
+    // OSRS angle of that offset, as 0 south, 512 west.
+    const facing = Math.round((Math.atan2(offsetX, offsetY) / (2 * Math.PI)) * 2048);
+    return {
+      position: [LOBBY_CENTER.x - half + offsetX, LOBBY_CENTER.y - half + offsetY] as [number, number],
+      facingAngle: ((facing % 2048) + 2048) % 2048,
+    };
+  });
+  return { stations };
+}
+
+/**
+ * The statues, west to east. The three Awakened fights stand together in the west, Yama at the center, then
+ * the wave runs (the Inferno, the Colosseum) and Zulrah in the east. The narrow serpents take the ends, where
+ * the default camera has the least room. Inserting a statue re-spaces the arc; give it the next unused `actorId`.
+ */
+const LOBBY_STATUES: readonly LobbyStatue[] = [
   {
-    actorId: 'lobby-npc-0',
-    npcTypeId: 7706, // TzKal-Zuk
-    // North-northeast, east of the north pathway's end, mirroring Yama, facing south-southwest.
-    position: [33, 36],
-    facingAngle: 80,
-    displaySize: 3.4,
-    available: true,
+    actorId: 'lobby-npc-6',
+    npcTypeId: LEVIATHAN_NPC_ID,
+    card: {
+      encounterKind: LEVIATHAN_KIND,
+      displayName: 'The Leviathan',
+      description: 'Face the Leviathan in Awakened mode from the opening or start at its enrage.',
+    },
+    // Its idle (seq 10276, pinned cache) is one continuous body about 780 model units tall, 380 wide and 830 deep,
+    // including the part below its origin that its lake hides in game; the lobby floor hides nothing, so it stands
+    // on that. At this size it stands about 2.9 tiles tall, as Zuk and Zulrah do.
+    displaySize: 3.3,
+  },
+  {
+    actorId: 'lobby-npc-4',
+    npcTypeId: DUKE_NPC_ID,
+    card: {
+      encounterKind: 'duke',
+      displayName: 'Duke Sucellus',
+      description: 'Face Duke Sucellus in Awakened mode from the opening or start at a later phase.',
+    },
+    displaySize: 2.15,
+    // Idle 10175 includes the ice alcove: the exposed face is about 185 model units
+    // in front of the ground-slab center, or 0.44 tile at this statue's scale.
+    beamFocusForward: 0.44,
+  },
+  {
+    actorId: 'lobby-npc-5',
+    npcTypeId: VARDORVIS_NPC_ID,
+    // At the default display size his idle (seq 10337, pinned cache) stands about 2.8 tiles tall, as Zuk and Zulrah do.
+    card: {
+      encounterKind: VARDORVIS_KIND,
+      displayName: 'Vardorvis',
+      description: 'Face Vardorvis in Awakened mode from the opening or start at a later phase.',
+    },
   },
   {
     actorId: 'lobby-npc-1',
-    npcTypeId: 14176,
-    // North-northwest, west of the north pathway's end, mirroring Zuk, facing south-southeast.
-    position: [27, 36],
-    facingAngle: 1968,
-    available: true,
+    npcTypeId: 14176, // Yama
+    card: {
+      encounterKind: 'yama_p3',
+      displayName: 'Yama (Phase 3)',
+      description: 'The third and final phase of the Yama fight.',
+    },
+  },
+  {
+    actorId: 'lobby-npc-0',
+    npcTypeId: 7706, // TzKal-Zuk
+    // The Zuk statue opens the whole Inferno, set to start at wave 69 (its retired `zuk` kind).
+    card: {
+      encounterKind: 'zuk',
+      displayName: 'The Inferno',
+      description:
+        'Start from any wave. Each cleared wave leads straight into the next, through to TzKal-Zuk at wave 69.',
+    },
+    displaySize: 3.4,
   },
   {
     actorId: 'lobby-npc-2',
     npcTypeId: SOL_NPC_ID,
-    // Northeast, mirroring Vardorvis, facing southwest.
-    position: [38, 33],
-    facingAngle: 237,
-    available: true,
+    card: {
+      encounterKind: 'sol_heredit',
+      displayName: 'Fortis Colosseum',
+      description:
+        'Start from any wave. Each cleared wave offers a choice of modifier and leads into the next, through to Sol Heredit at wave 12.',
+    },
   },
   {
     actorId: 'lobby-npc-3',
     npcTypeId: ZULRAH_RANGED_NPC_ID,
-    // East-northeast, the east end of the arc, mirroring Duke, facing west-southwest.
-    position: [41, 28],
-    facingAngle: 398,
+    card: {
+      encounterKind: 'zulrah',
+      displayName: 'Zulrah',
+      description: 'Zulrah at Zul-Andra: all four rotations, with its ranged, magic, jad and tail phases.',
+    },
     displaySize: 2.7,
-    available: true,
     // Zulrah rises from water at its model origin. In its idle (seq 5070, pinned cache), its body
     // reaches about 180 units below that, and a small near-black piece the water hides sits apart
     // at about 565-660 units. Standing on that piece left the visible body about 2 tiles up.
     hiddenBelowModelY: 384,
   },
-  {
-    actorId: 'lobby-npc-4',
-    npcTypeId: DUKE_NPC_ID,
-    // West-northwest, the west end of the arc, mirroring Zulrah, facing east-southeast.
-    position: [19, 28],
-    facingAngle: 1650,
-    displaySize: 2.15,
-    // Idle 10175 includes the ice alcove: the exposed face is about 185 model units
-    // in front of the ground-slab center, or 0.44 tile at this statue's scale.
-    beamFocusForward: 0.44,
-    available: true,
-  },
-  {
-    actorId: 'lobby-npc-5',
-    npcTypeId: VARDORVIS_NPC_ID,
-    // Northwest, beside Duke, mirroring Sol, facing southeast. At the default display size his idle
-    // (seq 10337, pinned cache) stands about 2.8 tiles tall, as Zuk and Zulrah do.
-    position: [22, 33],
-    facingAngle: 1811,
-    available: true,
-  },
 ];
+
+const GALLERY = lobbyGalleryLayout(LOBBY_STATUES.length);
+
+/** The statues, west to east, each standing at its gallery station. */
+export const LOBBY_BOSS_NPCS: LobbyBossNpcDefinition[] = LOBBY_STATUES.map(({ card, ...statue }, index) => ({
+  ...statue,
+  ...GALLERY.stations[index],
+  available: card !== undefined,
+}));
 
 export const LOBBY_PORTALS: PortalDefinition[] = [
   {
@@ -111,38 +225,7 @@ export const LOBBY_PORTALS: PortalDefinition[] = [
   },
 ];
 
-export const LOBBY_NPC_ENCOUNTERS: Record<string, LobbyEncounterCard> = {
-  'lobby-npc-0': {
-    // The Zuk statue opens the whole Inferno, set to start at wave 69 (its retired `zuk` kind).
-    encounterKind: 'zuk',
-    displayName: 'The Inferno',
-    description:
-      'Start from any wave. Each cleared wave leads straight into the next, through to TzKal-Zuk at wave 69.',
-  },
-  'lobby-npc-1': {
-    encounterKind: 'yama_p3',
-    displayName: 'Yama (Phase 3)',
-    description: 'The third and final phase of the Yama fight.',
-  },
-  'lobby-npc-2': {
-    encounterKind: 'sol_heredit',
-    displayName: 'Fortis Colosseum',
-    description:
-      'Start from any wave. Each cleared wave offers a choice of modifier and leads into the next, through to Sol Heredit at wave 12.',
-  },
-  'lobby-npc-3': {
-    encounterKind: 'zulrah',
-    displayName: 'Zulrah',
-    description: 'Zulrah at Zul-Andra: all four rotations, with its ranged, magic, jad and tail phases.',
-  },
-  'lobby-npc-4': {
-    encounterKind: 'duke',
-    displayName: 'Duke Sucellus',
-    description: 'Face Duke Sucellus in Awakened mode from the opening or start at a later phase.',
-  },
-  'lobby-npc-5': {
-    encounterKind: VARDORVIS_KIND,
-    displayName: 'Vardorvis',
-    description: 'Face Vardorvis in Awakened mode from the opening or start at a later phase.',
-  },
-};
+/** Each available statue's card, by its `actorId`. */
+export const LOBBY_NPC_ENCOUNTERS: Record<string, LobbyEncounterCard> = Object.fromEntries(
+  LOBBY_STATUES.flatMap((statue) => (statue.card ? [[statue.actorId, statue.card] as const] : [])),
+);

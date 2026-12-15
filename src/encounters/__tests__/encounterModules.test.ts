@@ -169,7 +169,7 @@ describe('encounter registration invariants', () => {
       variantKinds: [],
       slug: 'bandos',
       registered: true,
-      replayVersion: 1,
+      replayVersion: 2,
     });
     // Listed: the picker offers it. It has no lobby statue.
     expect(isEncounterListed('bandos')).toBe(true);

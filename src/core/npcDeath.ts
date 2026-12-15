@@ -215,7 +215,6 @@ export function startNpcDeath(npc: NpcActor): void {
   if (npc.combat.retaliation) {
     npc.combat.retaliation.pending = [];
     npc.combat.retaliation.lastIncomingAttackTick = null;
-    delete npc.combat.retaliation.lastIncomingLaunchTick;
   }
   refreshQueuedDeathAnimationTick(npc);
 }

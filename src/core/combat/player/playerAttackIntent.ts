@@ -10,12 +10,14 @@ interface PlayerAttackIntent {
   readonly manualCastSpell: string | null;
 }
 
-/**
- * Whether the player's current attack may still start on `target`. Only a manual cast (the
- * spell-on-NPC op) reaches an NPC on its kill tick; autocast and every other attack do not.
- */
+/** Only a manual cast (the spell-on-NPC op) reaches an NPC on its kill tick; autocast and every other attack do not. */
+function canAttackStartOn(manualCast: boolean, target: ActorBase): boolean {
+  return manualCast ? canReceiveKillTickSpell(target) : canReceiveNewAttack(target);
+}
+
+/** Whether the player's current attack may still start on `target`. */
 export function canPlayerStartAttackOn(player: PlayerActor, target: ActorBase): boolean {
-  return player.manualCastSpell ? canReceiveKillTickSpell(target) : canReceiveNewAttack(target);
+  return canAttackStartOn(Boolean(player.manualCastSpell), target);
 }
 
 export function clearPlayerAttackIntent(player: PlayerActor): void {
@@ -24,16 +26,27 @@ export function clearPlayerAttackIntent(player: PlayerActor): void {
   player.manualCastSpell = null;
 }
 
+/**
+ * An attack click on an NPC that is gone (a click buffered past its removal), dead, or attack-blocked
+ * starts nothing: it drops the attack in progress, as any attack click does, and leaves the NPC the
+ * player last interacted with as it was, so the red-X hold never reads a target that cannot be attacked.
+ */
 export function registerPlayerAttackIntent(player: PlayerActor, world: WorldState, intent: PlayerAttackIntent): void {
-  const target = intent.targetId === null ? null : world.getNpc(intent.targetId);
-  if (target && !canInitiateAttackOnNpc(target, world.tick)) {
+  const target = intent.targetId === null ? undefined : world.getNpc(intent.targetId);
+  if (
+    !target ||
+    !canInitiateAttackOnNpc(target, world.tick) ||
+    !canAttackStartOn(Boolean(intent.manualCastSpell), target)
+  ) {
     clearPlayerAttackIntent(player);
     return;
   }
-  player.attackTarget = intent.targetId;
-  if (target) player.lastAttackTarget = target.id;
-  player.attackInteractionActive = intent.targetId !== null;
-  player.manualCastSpell = intent.targetId === null ? null : intent.manualCastSpell;
+  player.attackTarget = target.id;
+  player.lastAttackTarget = target.id;
+  // Set as the click registers, not when the attack lands: the player is interacting from here on.
+  player.lastInteractedNpcId = target.id;
+  player.attackInteractionActive = true;
+  player.manualCastSpell = intent.manualCastSpell;
 }
 
 /**

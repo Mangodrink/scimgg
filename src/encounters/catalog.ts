@@ -134,7 +134,15 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 1 },
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 2 },
   { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, unlisted: true, replayVersion: 4 },
-  { kind: BANDOS_KIND, variantKinds: [], slug: 'bandos', registered: true, replayVersion: 1 },
+  {
+    kind: BANDOS_KIND,
+    variantKinds: [],
+    slug: 'bandos',
+    registered: true,
+    // 2: the sergeants fight on after Graardor dies, and the fight is won once all four are dead.
+    // Version 1 plays back only.
+    replayVersion: 2,
+  },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

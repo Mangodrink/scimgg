@@ -14,10 +14,9 @@ import { type Coordinate, createDefaultPrayerState } from '../../types/simulatio
 import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
 import { canNpcAttack } from '../combat/npcAttackRequest';
-import { createNpcRetaliation } from '../combat/retaliation';
 import { setArenaConfig } from '../constants';
 import { TickEvents } from '../events/TickEvents';
-import { isNpcMovementSuppressed, OBJECT_CLICK_HOLD_WINDOW_TICKS, standardNpcCombatMove } from '../npcCombatMovement';
+import { isNpcMovementSuppressed, standardNpcCombatMove } from '../npcCombatMovement';
 import type { NpcDefinitionContext } from '../npcs/types';
 import { WorldState } from '../WorldState';
 
@@ -418,6 +417,7 @@ describe('isNpcMovementSuppressed', () => {
     else {
       player.attackTarget = actor.id;
       player.attackInteractionActive = true;
+      player.lastInteractedNpcId = actor.id;
     }
 
     const requests = atTurnStart(actor, context);
@@ -432,6 +432,7 @@ describe('isNpcMovementSuppressed', () => {
     actor.combat.targetId = player.id;
     player.attackTarget = actor.id;
     player.attackInteractionActive = true;
+    player.lastInteractedNpcId = actor.id;
     expect(isNpcMovementSuppressed(actor, player, 10)).toBe(true);
 
     actor.movesWithAttackerUnder = true;
@@ -440,55 +441,32 @@ describe('isNpcMovementSuppressed', () => {
     expect(isNpcMovementSuppressed(actor, player, 10)).toBe(true);
   });
 
-  it('holds an NPC targeting the player while a pending Take is the red-X action, before RNG', () => {
+  it.each([
+    [
+      'a pending Take',
+      (player: PlayerActor): void => {
+        player.pendingItemPickup = { groundItemId: 'item' };
+      },
+    ],
+    [
+      'a pending object click',
+      (player: PlayerActor): void => {
+        player.pendingLocInteraction = 'altar';
+      },
+    ],
+  ] as const)('holds the NPC the player last interacted with while %s is the red-X action, before RNG', (_name, redX) => {
     const actor = makeNpc([10, 10], 3);
     const player = makePlayer([11, 11]);
     const context = makeContext(actor, player);
-    player.pendingItemPickup = { groundItemId: 'item' };
-
-    const requests = standardNpcCombatMove(actor, context);
-
-    expect(requests).toEqual([]);
-    expect(context.random).not.toHaveBeenCalled();
-  });
-
-  it('holds an NPC the player has just attacked while a pending object click is the red-X action, before RNG', () => {
-    const actor = makeNpc([10, 10], 3);
-    const player = makePlayer([11, 11]);
-    const context = makeContext(actor, player);
-    player.pendingLocInteraction = 'altar';
-    actor.combat.retaliation = { ...createNpcRetaliation(), lastIncomingLaunchTick: context.tick - 2 };
+    redX(player);
+    player.lastInteractedNpcId = actor.id;
 
     expect(standardNpcCombatMove(actor, context)).toEqual([]);
     expect(context.random).not.toHaveBeenCalled();
-
-    // The same player with nothing pending is not held: the NPC rolls its step off them.
-    player.pendingLocInteraction = undefined;
-    expect(isNpcMovementSuppressed(actor, player, context.tick)).toBe(false);
   });
 
-  it.each([
-    { name: 'an NPC the player never attacked', ticksSinceAttack: null, suppressed: false },
-    { name: 'an NPC attacked this tick', ticksSinceAttack: 0, suppressed: true },
-    { name: 'an NPC attacked six ticks ago, the longest captured hold', ticksSinceAttack: 6, suppressed: true },
-    { name: 'an NPC attacked at the end of the in-combat window', ticksSinceAttack: 8, suppressed: true },
-    { name: 'an NPC attacked a tick past the window', ticksSinceAttack: 9, suppressed: false },
-  ] as const)('object-click hold: $name', ({ ticksSinceAttack, suppressed }) => {
-    expect(OBJECT_CLICK_HOLD_WINDOW_TICKS).toBe(8);
-    const actor = makeNpc([10, 10], 3);
-    const player = makePlayer([11, 11]);
-    actor.combat.targetId = player.id;
-    player.pendingLocInteraction = 'door';
-    actor.combat.retaliation = createNpcRetaliation();
-    if (ticksSinceAttack !== null) actor.combat.retaliation.lastIncomingLaunchTick = 20 - ticksSinceAttack;
-
-    expect(isNpcMovementSuppressed(actor, player, 20)).toBe(suppressed);
-    // A pending Take is unchanged: it holds an NPC whether or not the player attacked it.
-    player.pendingLocInteraction = undefined;
-    player.pendingItemPickup = { groundItemId: 'item' };
-    expect(isNpcMovementSuppressed(actor, player, 20)).toBe(true);
-  });
-
+  // Mod Kieren (2022): any interaction the player is attempting holds the NPC under them, but only the
+  // NPC they last interacted with. `lastInteracted` is what the engine's clicks would have left.
   it.each([
     {
       name: 'attacking a different NPC while under one that targets the player',
@@ -496,6 +474,7 @@ describe('isNpcMovementSuppressed', () => {
       attackTarget: 'other',
       active: true,
       pickup: false,
+      lastInteracted: 'other',
       npcTargetsPlayer: true,
       suppressed: false,
     },
@@ -505,17 +484,29 @@ describe('isNpcMovementSuppressed', () => {
       attackTarget: 'mover',
       active: true,
       pickup: false,
+      lastInteracted: 'mover',
       npcTargetsPlayer: true,
       suppressed: true,
     },
     {
-      name: 'a pending Take, the attack cleared first as the UI does',
+      name: 'a pending Take after attacking the NPC, the attack cleared first as the UI does',
       position: [11, 11],
       attackTarget: null,
       active: false,
       pickup: true,
+      lastInteracted: 'mover',
       npcTargetsPlayer: true,
       suppressed: true,
+    },
+    {
+      name: 'a pending Take under an NPC the player never interacted with',
+      position: [11, 11],
+      attackTarget: null,
+      active: false,
+      pickup: true,
+      lastInteracted: undefined,
+      npcTargetsPlayer: true,
+      suppressed: false,
     },
     {
       name: 'a pending Take queued after attacking a different NPC',
@@ -523,8 +514,31 @@ describe('isNpcMovementSuppressed', () => {
       attackTarget: 'other',
       active: true,
       pickup: true,
+      lastInteracted: 'other',
+      npcTargetsPlayer: true,
+      suppressed: false,
+    },
+    {
+      name: 'a pending object click after attacking the NPC',
+      position: [11, 11],
+      attackTarget: null,
+      active: false,
+      pickup: false,
+      object: 'altar',
+      lastInteracted: 'mover',
       npcTargetsPlayer: true,
       suppressed: true,
+    },
+    {
+      name: 'a pending object click after attacking a different NPC',
+      position: [11, 11],
+      attackTarget: null,
+      active: false,
+      pickup: false,
+      object: 'altar',
+      lastInteracted: 'other',
+      npcTargetsPlayer: true,
+      suppressed: false,
     },
     {
       name: 'talking to a different NPC',
@@ -533,6 +547,7 @@ describe('isNpcMovementSuppressed', () => {
       active: false,
       pickup: false,
       talkTo: 'other',
+      lastInteracted: 'other',
       npcTargetsPlayer: true,
       suppressed: false,
     },
@@ -543,15 +558,17 @@ describe('isNpcMovementSuppressed', () => {
       active: false,
       pickup: false,
       talkTo: 'mover',
+      lastInteracted: 'mover',
       npcTargetsPlayer: true,
       suppressed: true,
     },
     {
-      name: 'under an NPC that targets the player with no interaction',
+      name: 'under the NPC last interacted with, but with no interaction now',
       position: [11, 11],
       attackTarget: null,
       active: false,
       pickup: false,
+      lastInteracted: 'mover',
       npcTargetsPlayer: true,
       suppressed: false,
     },
@@ -561,6 +578,7 @@ describe('isNpcMovementSuppressed', () => {
       attackTarget: 'mover',
       active: false,
       pickup: false,
+      lastInteracted: 'mover',
       npcTargetsPlayer: true,
       suppressed: false,
     },
@@ -570,15 +588,17 @@ describe('isNpcMovementSuppressed', () => {
       attackTarget: null,
       active: false,
       pickup: true,
+      lastInteracted: 'mover',
       npcTargetsPlayer: true,
       suppressed: false,
     },
     {
       name: 'a pending Take under an NPC that is not targeting the player',
       position: [11, 11],
-      attackTarget: 'other',
-      active: true,
+      attackTarget: null,
+      active: false,
       pickup: true,
+      lastInteracted: 'mover',
       npcTargetsPlayer: false,
       suppressed: false,
     },
@@ -588,6 +608,7 @@ describe('isNpcMovementSuppressed', () => {
       attackTarget: 'mover',
       active: true,
       pickup: false,
+      lastInteracted: 'mover',
       npcTargetsPlayer: false,
       suppressed: false,
     },
@@ -599,6 +620,9 @@ describe('isNpcMovementSuppressed', () => {
     pickup: boolean;
     /** A pending talk-to (`pendingNpcInteraction`), which the engine never pairs with an attack. */
     talkTo?: string;
+    /** A pending object click (`pendingLocInteraction`). */
+    object?: string;
+    lastInteracted: string | undefined;
     npcTargetsPlayer: boolean;
     suppressed: boolean;
   }[])('red-X hold: $name', (testCase) => {
@@ -608,8 +632,10 @@ describe('isNpcMovementSuppressed', () => {
     actor.combat.targetId = npcTargetsPlayer ? player.id : 'someone-else';
     player.attackTarget = attackTarget;
     if (testCase.talkTo !== undefined) player.pendingNpcInteraction = testCase.talkTo;
+    if (testCase.object !== undefined) player.pendingLocInteraction = testCase.object;
     player.attackInteractionActive = active;
     player.pendingItemPickup = pickup ? { groundItemId: 'item' } : null;
+    player.lastInteractedNpcId = testCase.lastInteracted;
 
     const result = isNpcMovementSuppressed(actor, player, 10);
 
@@ -621,6 +647,7 @@ describe('isNpcMovementSuppressed', () => {
     const player = makePlayer([10, 10]);
     actor.combat.targetId = player.id;
     player.pendingItemPickup = { groundItemId: 'item' };
+    player.lastInteractedNpcId = actor.id;
     expect(isNpcMovementSuppressed(actor, player, 10)).toBe(true);
 
     actor.movesWithAttackerUnder = true;

@@ -7,11 +7,6 @@
 `scheduleNpcAction(combat, actionTick, intervalTicks)` assigns
 `nextActionTick = actionTick + intervalTicks`. There are no decrements or tick-stage offsets.
 Outgoing and incoming attack timestamps are metadata, not standard-flinch eligibility inputs.
-An opted-in NPC also records the launch tick of the player's latest attack on it
-(`lastIncomingLaunchTick`), stamped as the attack is launched; only the object-click hold reads it
-([NPC combat movement](./npc-combat-movement.md)). An attack credited to the player but launched by
-another actor (the thrall) provokes the same reaction and does not stamp it: the caller says which
-(`notifyNpcOfPlayerAttack`'s `launcher`).
 The clock is not part of `NpcSnapshot`, state projections, or a persisted save format.
 
 An ordinary action at T schedules readiness at T + attack speed. Jad schedules its next

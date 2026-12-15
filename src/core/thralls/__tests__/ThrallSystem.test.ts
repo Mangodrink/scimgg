@@ -11,7 +11,6 @@ import { type NpcActor, submergeNpc } from '../../actors/NpcActor';
 import type { ArenaConfig } from '../../arena/ArenaConfig';
 import type { CombatSystem } from '../../combat/CombatSystem';
 import { hasNpcAttackReach } from '../../combat/npcAttackRequest';
-import { createNpcRetaliation } from '../../combat/retaliation';
 import { getArenaConfig, isWalkableTile, setArenaConfig } from '../../constants';
 import { type DecisionRandom, generatorDecisionRandom } from '../../decisionRandom';
 import type { EncounterOutcome } from '../../encounters/outcome';
@@ -24,7 +23,6 @@ import type {
 } from '../../encounters/types';
 import { isEncounterVisualEvent } from '../../events/encounterVisual';
 import { type GameEvent, isCoreEvent } from '../../events/types';
-import { isNpcMovementSuppressed } from '../../npcCombatMovement';
 import { recordNpcLethalTransition } from '../../npcDeath';
 import { canNpcTakeStep } from '../../npcMovementCollision';
 import { SimulationEngine } from '../../SimulationEngine';
@@ -474,37 +472,15 @@ describe('the thrall turn', () => {
     ]);
   });
 
-  // docs/encounters/bandos-policy.md §2: the red-X hold an object click puts on an NPC counts only
-  // an attack the player launched.
-  it("provokes its target but does not extend the object-click hold past the player's own shot", () => {
-    const dummy = createDummy('dummy', DUMMY_POS);
-    dummy.combat.retaliation = createNpcRetaliation();
-    const f = fixture({ dummies: [dummy] });
-    f.playerAttacksAt(3, 'dummy');
-    f.engine.setAttackTarget(null);
-    const player = f.world.getPlayer()!;
-    // Asked with the player standing under the dummy and walking to use an object, as at Graardor.
-    const holds = (): boolean => {
-      const at = player.position;
-      player.position = [...dummy.position] as Coordinate;
-      player.pendingLocInteraction = 'altar';
-      try {
-        return isNpcMovementSuppressed(dummy, player, f.engine.currentTick);
-      } finally {
-        player.position = at;
-        player.pendingLocInteraction = undefined;
-      }
-    };
-
-    f.runTo(11);
-    expect(f.playerAttackTicks()).toEqual([3]);
-    expect(dummy.combat.targetId).toBe('player');
-    expect(holds()).toBe(true);
-    f.runTo(12);
-    // The thrall swung this tick; the player's only shot is now nine ticks old.
-    expect(f.thrallAttackTicks()).toEqual([4, 8, 12]);
-    expect(dummy.combat.retaliation?.lastIncomingLaunchTick).toBe(3);
-    expect(holds()).toBe(false);
+  // Its attacks are the player's for credit, not an interaction of the player's: they never make the
+  // NPC the one a red-X click can hold (`npcCombatMovement.ts`).
+  it('does not make its target the NPC the player last interacted with', () => {
+    const f = fixture();
+    f.runTo(3);
+    f.ownerAttacks('dummy');
+    f.runTo(9);
+    expect(f.thrallAttackTicks()).toEqual([4, 8]);
+    expect(f.world.getPlayer()?.lastInteractedNpcId).toBeUndefined();
   });
 });
 

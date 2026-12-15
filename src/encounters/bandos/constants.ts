@@ -94,7 +94,7 @@ export const BANDOS_MIN_LEAD_IN_TICKS = 9;
  * time (A-3282).
  */
 export const BANDOS_SERGEANT_CYCLE_TICKS = 5;
-/** Ticks from Graardor's death to the victory screen. Simulator policy, as the other bosses'. */
+/** Ticks from the last enemy's death to the victory screen. Simulator policy, as the other bosses'. */
 export const BANDOS_VICTORY_DELAY_TICKS = 4;
 
 export const BANDOS_ALTAR_KEY = 'bandos-altar';

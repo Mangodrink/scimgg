@@ -4,7 +4,7 @@ import type { NpcActor } from '../../actors/NpcActor';
 import type { DamageType } from '../../actors/types';
 import type { EncounterContext, EncounterTickResult } from '../../encounters/types';
 import { TickEvents } from '../../events/TickEvents';
-import { markNpcDead, recordNpcLethalTransition, startNpcDeath } from '../../npcDeath';
+import { markNpcDead } from '../../npcDeath';
 import { SimulationEngine } from '../../SimulationEngine';
 import { WorldState } from '../../WorldState';
 import type { CombatSystem } from '../CombatSystem';
@@ -86,7 +86,7 @@ function fixture() {
 describe('NPC retaliation from committed player attacks', () => {
   it.each(['dead-source', 'missing-source', 'dead-target'] as const)('drops pending reactions for %s', (condition) => {
     const { world, player, npc } = fixture();
-    notifyNpcOfPlayerAttack(npc, 'player', {
+    notifyNpcOfPlayerAttack(npc, {
       sourceId: player.id,
       launchTick: 5,
       impactTick: 8,
@@ -124,7 +124,7 @@ describe('NPC retaliation from committed player attacks', () => {
     delete npc.combat.retaliation;
     const before = structuredClone(npc.combat);
 
-    notifyNpcOfPlayerAttack(npc, 'player', {
+    notifyNpcOfPlayerAttack(npc, {
       sourceId: 'player',
       launchTick: 5,
       impactTick: 8,
@@ -143,7 +143,7 @@ describe('NPC retaliation from committed player attacks', () => {
     for (const tick of [0, 0, 1, 2]) {
       world.tick = tick;
       processNpcRetaliations(world);
-      notifyNpcOfPlayerAttack(npc, 'player', {
+      notifyNpcOfPlayerAttack(npc, {
         sourceId: 'player',
         launchTick: tick,
         impactTick: tick + impactDelay,
@@ -163,7 +163,7 @@ describe('NPC retaliation from committed player attacks', () => {
     const npc = createFixtureNpc();
     npc.combat.nextActionTick = delay;
 
-    notifyNpcOfPlayerAttack(npc, 'player', {
+    notifyNpcOfPlayerAttack(npc, {
       sourceId: 'player',
       launchTick: 0,
       impactTick: 0,
@@ -181,7 +181,7 @@ describe('NPC retaliation from committed player attacks', () => {
   it('records projectile engagement only at impact and handles duplicate notifications before the NPC turn', () => {
     const { world, player, npc } = fixture();
     for (let duplicate = 0; duplicate < 2; duplicate++) {
-      notifyNpcOfPlayerAttack(npc, 'player', {
+      notifyNpcOfPlayerAttack(npc, {
         sourceId: player.id,
         launchTick: 5,
         impactTick: 8,
@@ -204,7 +204,7 @@ describe('NPC retaliation from committed player attacks', () => {
   it('records incoming metadata without extending combat eligibility and permits a later retag', () => {
     const npc = createFixtureNpc();
     for (const tick of [0, 8]) {
-      notifyNpcOfPlayerAttack(npc, 'player', {
+      notifyNpcOfPlayerAttack(npc, {
         sourceId: 'player',
         launchTick: tick,
         impactTick: tick,
@@ -218,7 +218,7 @@ describe('NPC retaliation from committed player attacks', () => {
     npc.combat.targetId = 'other-target';
     npc.combat.nextActionTick = 0;
 
-    notifyNpcOfPlayerAttack(npc, 'player', {
+    notifyNpcOfPlayerAttack(npc, {
       sourceId: 'player',
       launchTick: 9,
       impactTick: 9,
@@ -234,7 +234,7 @@ describe('NPC retaliation from committed player attacks', () => {
   it('clears incoming engagement and pending retaliation on death without fabricating an outgoing attack', () => {
     const npc = createFixtureNpc();
     for (const impactTick of [0, 3]) {
-      notifyNpcOfPlayerAttack(npc, 'player', {
+      notifyNpcOfPlayerAttack(npc, {
         sourceId: 'player',
         launchTick: 0,
         impactTick,
@@ -252,7 +252,7 @@ describe('NPC retaliation from committed player attacks', () => {
   it.each([false, true])('reconstructs fresh engagement on reset with replay config=%s', (replay) => {
     const { engine, npc } = fixture();
     const runConfig = replay ? engine.getRunConfig() : undefined;
-    notifyNpcOfPlayerAttack(npc, 'player', {
+    notifyNpcOfPlayerAttack(npc, {
       sourceId: 'player',
       launchTick: 5,
       impactTick: 5,
@@ -283,7 +283,7 @@ describe('NPC retaliation from committed player attacks', () => {
     npc.combat.nextActionTick = 5;
     npc.combat.retaliation = { mode, pending: [], lastIncomingAttackTick: 4 };
 
-    notifyNpcOfPlayerAttack(npc, 'player', {
+    notifyNpcOfPlayerAttack(npc, {
       sourceId: player.id,
       launchTick: 5,
       impactTick: 5 + delay,
@@ -452,43 +452,5 @@ describe('NPC retaliation from committed player attacks', () => {
         .filter((npc) => npc.archetypeId === 'retaliation-fixture')
         .map((npc) => npc.combat.lastAttackTick),
     ).toEqual([1, null]);
-  });
-});
-
-describe('the record of the player attacking an NPC', () => {
-  const hit = { sourceId: 'player', launchTick: 7, impactTick: 10, style: 'range' as const, accuracySucceeded: true };
-
-  it('stamps the launch tick as the attack is launched, before its reaction is due', () => {
-    const npc = createFixtureNpc();
-
-    notifyNpcOfPlayerAttack(npc, 'player', hit);
-
-    // The launch, not the impact: an arrow in the air already counts (npcCombatMovement.ts).
-    expect(npc.combat.retaliation).toMatchObject({ lastIncomingLaunchTick: 7, lastIncomingAttackTick: null });
-    notifyNpcOfPlayerAttack(npc, 'player', { ...hit, launchTick: 9, impactTick: 9 });
-    expect(npc.combat.retaliation?.lastIncomingLaunchTick).toBe(9);
-  });
-
-  it('is not stamped by an attack credited to the player but launched by another actor, which still provokes', () => {
-    const npc = createFixtureNpc();
-
-    notifyNpcOfPlayerAttack(npc, 'credited', { ...hit, launchTick: 9, impactTick: 9 });
-
-    expect(npc.combat.retaliation?.lastIncomingLaunchTick).toBeUndefined();
-    expect(npc.combat.retaliation?.lastIncomingAttackTick).toBe(9);
-    expect(npc.combat.targetId).toBe('player');
-  });
-
-  it('leaves a dead NPC without one, and clears it as death starts', () => {
-    const dead = createFixtureNpc('dead');
-    dead.alive = false;
-    notifyNpcOfPlayerAttack(dead, 'player', hit);
-    expect(dead.combat.retaliation?.lastIncomingLaunchTick).toBeUndefined();
-
-    const dying = createFixtureNpc('dying');
-    notifyNpcOfPlayerAttack(dying, 'player', hit);
-    recordNpcLethalTransition(dying, 8, 'hit-queue');
-    startNpcDeath(dying);
-    expect(dying.combat.retaliation?.lastIncomingLaunchTick).toBeUndefined();
   });
 });

@@ -192,6 +192,9 @@ export class WorldState {
     if (!actor) return;
     this.actors.delete(id);
     this.occupancy.remove(actor);
+    // A later NPC registered under the same id is a different NPC the player has not interacted with.
+    const player = this.getPlayer();
+    if (player?.lastInteractedNpcId === id) player.lastInteractedNpcId = undefined;
   }
 
   getPlayer(): PlayerActor | null {

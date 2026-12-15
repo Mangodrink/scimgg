@@ -356,8 +356,9 @@ the player's):
   (54, 44) on T2, the tick the player runs under him, and (54, 52) on T14. He is held there while
   the object click is pending and the player is under him (T3 and T15), and stays there until his
   next step on T7 and T19. Both anchors are K12's and the video's (derived; regression;
-  packet; video). The hold needs the player to have attacked him: K12's sergeants, not attacked, stepped
-  off under the same clicks.
+  packet; video). The hold needs him to be the NPC the player last interacted with (the rule Mod
+  Kieren described; [NPC combat movement](../architecture/npc-combat-movement.md)): K12's sergeants,
+  not attacked, stepped off under the same clicks.
 - **Why he does not swing.** Three shared rules meet, each with one tick to spare:
   1. *Hit delay.* The bow's hit on an NPC lands `1 + floor((46 + 5d) / 30)` ticks after the shot
      (`PROJ_ANIM_TIMINGS.arrow`): three ticks at distances 3 to 8, two at 1 and 2. That is the

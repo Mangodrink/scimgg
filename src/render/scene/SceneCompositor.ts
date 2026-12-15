@@ -1443,10 +1443,13 @@ export class SceneCompositor {
 
     // A jump keeps a live instance but drops in-flight corpses, so without this a seek past an
     // NPC's death restarts its clip from frame 0 (re-arming the clip's frame sounds) or loses the
-    // corpse entirely. Its age since `despawnTick` puts it back on the right frame.
+    // corpse entirely. Its age since `despawnTick` puts it back on the right frame. A boss is no
+    // different (one dead while its adds fight on leaves the outcome active); only the authored
+    // primary NPC is timed from the outcome, below. `reconstructDyingInstance` skips a boss whose
+    // type has no death clip opted in.
     const presentationTick = simulationState.currentTick + this.npcInterpFraction;
     for (const npc of remappedNpcs) {
-      if (npc.alive || npc.role === 'boss' || npc.despawnTick === undefined) continue;
+      if (npc.alive || npc.despawnTick === undefined || (primaryNpc && npc.id === PRIMARY_NPC_ACTOR_ID)) continue;
       this.npcInstanceManager.reconstructDyingInstance(
         npc,
         Math.max(0, presentationTick - npc.despawnTick) * OSRS_TICK_MS,

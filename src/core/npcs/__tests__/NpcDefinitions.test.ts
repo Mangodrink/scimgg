@@ -594,6 +594,8 @@ describe('SimulationEngine NPC movement dispatch', () => {
     if (!player) throw new TypeError('Missing movement player');
     player.attackTarget = actor.id;
     player.attackInteractionActive = true;
+    // What the attack click would also have set.
+    player.lastInteractedNpcId = actor.id;
     setArenaConfig({ bounds: null, walkableTiles: new Set(['0,0']), collisionMap: null }, true);
 
     engine.advanceTick([0, 0]);

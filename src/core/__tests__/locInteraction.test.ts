@@ -4,7 +4,7 @@ import { createEmptyInventory } from '../../types/inventory';
 import type { Coordinate } from '../../types/simulation';
 import type { PlayerActor } from '../actors/PlayerActor';
 import type { EncounterContext, EncounterLocInteraction, EncounterLocInteractionTarget } from '../encounters/types';
-import { SimulationEngine } from '../SimulationEngine';
+import { type EngineAction, SimulationEngine } from '../SimulationEngine';
 
 const START: Coordinate = [31, 25];
 
@@ -173,8 +173,6 @@ describe('using a scenery object', () => {
     run(engine, 1, destination);
     expect(player(engine).pendingLocInteraction).toBe('shrine');
 
-    // At full health, so the karambwan heals nothing: eating it still counts.
-    expect(player(engine).vitals.hp).toBe(player(engine).vitals.maxHp);
     engine.applyAction({ type: 'itemAction', inventoryIndex: 0 });
     run(engine, 5, destination);
     // The player still arrives on the tile the click marked, but the object is not used.
@@ -194,63 +192,84 @@ describe('using a scenery object', () => {
     expect(encounter.used).toEqual([]);
   });
 
-  // As with the attack target: only a consume that ran, or an equip that applied, calls the click off.
-  it('survives an eat refused by the cooldown and an equip that fails', () => {
+  // osrs-docs (Entity Interactions, community research): every inventory item click hard-cancels the
+  // interaction, whether or not the item then does anything. Each case's item is used once first, in
+  // the click's own tick and before it, so the second use does nothing.
+  it.each([
+    {
+      name: "a karambwan refused by the first one's cooldown",
+      first: { type: 'itemAction', inventoryIndex: 0 },
+      noOp: { type: 'itemAction', inventoryIndex: 1 },
+    },
+    {
+      name: 'a saturated heart on its own cooldown',
+      first: { type: 'itemAction', inventoryIndex: 3 },
+      noOp: { type: 'itemAction', inventoryIndex: 3 },
+    },
+    { name: 'an empty vial', first: null, noOp: { type: 'itemAction', inventoryIndex: 4 } },
+    {
+      name: 'a wield click on an item no longer in the pack',
+      first: null,
+      noOp: { type: 'equipFromInventory', inventoryIndex: 0, itemId: 4587, slot: 'weapon' },
+    },
+  ] satisfies {
+    name: string;
+    first: EngineAction | null;
+    noOp: EngineAction;
+  }[])('is called off by an inventory click that does nothing: $name', ({ first, noOp }) => {
     const { engine, encounter } = makeEngine();
-    engine.applyAction({ type: 'itemAction', inventoryIndex: 0 });
+    if (first) engine.applyAction(first);
     engine.applyAction({ type: 'locInteraction', key: 'shrine' });
     run(engine, 1);
     expect(player(engine).pendingLocInteraction).toBe('shrine');
+    const before = structuredClone({ inventory: player(engine).inventory, equipment: player(engine).equipment });
 
-    // The second karambwan is on the first one's cooldown.
-    engine.applyAction({ type: 'itemAction', inventoryIndex: 1 });
+    engine.applyAction(noOp);
     run(engine, 1);
-    expect(player(engine).inventory[1]).toEqual({ id: KARAMBWAN });
-    expect(player(engine).pendingLocInteraction).toBe('shrine');
+    expect({ inventory: player(engine).inventory, equipment: player(engine).equipment }).toEqual(before);
+    expect(player(engine).pendingLocInteraction).toBeUndefined();
+    run(engine, 4);
+    expect(encounter.used).toEqual([]);
+  });
 
-    // A wield click on an item that is not in the pack (a stale click) has nothing to equip.
-    engine.applyAction({ type: 'equipFromInventory', inventoryIndex: 0, itemId: 4587, slot: 'weapon' });
+  it('is not called off by unequipping from the equipment tab', () => {
+    const { engine, encounter } = makeEngine();
+    engine.applyAction({ type: 'equipFromInventory', inventoryIndex: 2, itemId: ABYSSAL_WHIP, slot: 'weapon' });
+    engine.applyAction({ type: 'locInteraction', key: 'shrine' });
     run(engine, 1);
-    expect(player(engine).equipment.weapon).not.toBe(4587);
-    expect(player(engine).pendingLocInteraction).toBe('shrine');
+    expect(player(engine).equipment.weapon).toBe(ABYSSAL_WHIP);
 
+    engine.applyAction({ type: 'unequip', slot: 'weapon' });
+    run(engine, 1);
+    expect(player(engine).equipment.weapon).toBeUndefined();
+    expect(player(engine).pendingLocInteraction).toBe('shrine');
     run(engine, 3);
     expect(encounter.used.map(({ key }) => key)).toEqual(['shrine']);
   });
 
-  // Neither of the next two is used up or does anything, so neither is the eat or drink that calls
-  // the click off.
-  it('survives a saturated heart on its own cooldown', () => {
+  it('is called off by dropping an item, and the walk the client asked for goes on', () => {
     const { engine, encounter } = makeEngine();
-    const magic = player(engine).stats.magic.current;
-    engine.applyAction({ type: 'itemAction', inventoryIndex: 3 });
+    const destination = engine.getLocInteractionDestination('shrine');
+    if (!destination) throw new Error('No destination');
     engine.applyAction({ type: 'locInteraction', key: 'shrine' });
-    run(engine, 1);
-    const boosted = player(engine).stats.magic.current;
-    expect(boosted).toBeGreaterThan(magic);
+    run(engine, 1, destination);
     expect(player(engine).pendingLocInteraction).toBe('shrine');
 
-    engine.applyAction({ type: 'itemAction', inventoryIndex: 3 });
-    run(engine, 1);
-    expect(player(engine).stats.magic.current).toBe(boosted);
-    expect(player(engine).inventory[3]).toEqual({ id: SATURATED_HEART });
-    expect(player(engine).pendingLocInteraction).toBe('shrine');
-
-    run(engine, 3);
-    expect(encounter.used.map(({ key }) => key)).toEqual(['shrine']);
+    engine.applyAction({ type: 'dropItem', inventoryIndex: 4 });
+    run(engine, 5, destination);
+    expect(engine.getState().groundItems.map(({ itemId }) => itemId)).toEqual([VIAL]);
+    expect(tile(engine)).toEqual(destination);
+    expect(player(engine).pendingLocInteraction).toBeUndefined();
+    expect(encounter.used).toEqual([]);
   });
 
-  it('survives an empty vial', () => {
+  it('stands when the object is clicked after a drop in the same tick', () => {
     const { engine, encounter } = makeEngine();
-    engine.applyAction({ type: 'locInteraction', key: 'shrine' });
-    run(engine, 1);
-    engine.applyAction({ type: 'itemAction', inventoryIndex: 4 });
-    run(engine, 1);
-    expect(player(engine).inventory[4]).toEqual({ id: VIAL });
-    expect(player(engine).pendingLocInteraction).toBe('shrine');
-
-    run(engine, 3);
-    expect(encounter.used.map(({ key }) => key)).toEqual(['shrine']);
+    engine.applyAction({ type: 'dropItem', inventoryIndex: 4 });
+    engine.applyAction({ type: 'locInteraction', key: 'gate' });
+    run(engine, 8);
+    expect(engine.getState().groundItems.map(({ itemId }) => itemId)).toEqual([VIAL]);
+    expect(encounter.used.map(({ key }) => key)).toEqual(['gate']);
   });
 
   it('stands when the object is clicked after eating in the same tick', () => {

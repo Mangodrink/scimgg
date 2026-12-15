@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { deriveVictoryStats } from '../../../components/VictoryModalStats';
 import { npcHitDelayFromEndTime } from '../../../core/combat/hitDelay';
 import {
   clearResolvedArenaConfigs,
@@ -7,7 +8,8 @@ import {
   setArenaConfig,
 } from '../../../core/constants';
 import { type EncounterVisualEvent, isEncounterVisualEvent } from '../../../core/events/encounterVisual';
-import { isNpcMovementSuppressed, OBJECT_CLICK_HOLD_WINDOW_TICKS } from '../../../core/npcCombatMovement';
+import { isNpcMovementSuppressed } from '../../../core/npcCombatMovement';
+import type { SimulationEngine } from '../../../core/SimulationEngine';
 import type { WorldState } from '../../../core/WorldState';
 import { getPresetsForEncounter } from '../../../data/tilePackPresets';
 import {
@@ -19,13 +21,14 @@ import {
 } from '../../../npcs/bandos/constants';
 import { graardorSlamSource } from '../../../npcs/bandos/graardor';
 import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
-import type { Coordinate } from '../../../types/simulation';
+import type { Coordinate, MechanicsConfig } from '../../../types/simulation';
 import { BandosEncounter, GRAARDOR_ACTOR_ID, parseBandosOptions, sergeantActorId } from '../BandosEncounter';
 import {
   BANDOS_ALTAR_KEY,
   BANDOS_DOOR_KEY,
   BANDOS_LOC_INTERACTIONS,
   BANDOS_MIDDLE_ROW,
+  BANDOS_NORMAL_RESPAWN_TICKS,
   BANDOS_PLAYER_START,
   BANDOS_ROOM,
   BANDOS_SERGEANT_CYCLE_TICKS,
@@ -34,7 +37,13 @@ import {
   GRAARDOR_SPAWN,
   SERGEANT_SPAWNS,
 } from '../constants';
-import { BANDOS_APPEARANCE_KEY, BANDOS_SERGEANTS_KEY, buildBandosControls, parseBandosAppearance } from '../controls';
+import {
+  BANDOS_APPEARANCE_KEY,
+  BANDOS_BOSS_ATTACKS_KEY,
+  BANDOS_SERGEANTS_KEY,
+  buildBandosControls,
+  parseBandosAppearance,
+} from '../controls';
 import { BANDOS_RENDER_CONFIG } from '../renderConfig';
 import {
   attack,
@@ -43,7 +52,9 @@ import {
   pray,
   runTrace,
   startTraceRun,
+  TRACE_SERGEANT_SPAWN_OFFSET_TICKS,
   type TraceRow,
+  type TraceRun,
   traceToCsv,
   walk,
 } from '../trace';
@@ -674,23 +685,34 @@ describe('General Graardor: the altar and the door', () => {
     expect(Math.abs(toX - fromX) + Math.abs(toY - fromY)).toBe(1);
   });
 
-  it('lets the hold lapse once the last shot is more than eight ticks old', () => {
-    expect(CAPTURE_K12.objectClickHold.longestTicksSinceTheShot).toBeLessThanOrEqual(OBJECT_CLICK_HOLD_WINDOW_TICKS);
-    const run = startTraceRun({ name: 'object-stale', seed: 5, mechanics: { bandosSergeants: false } });
+  it('holds him for as long as he is the NPC the player last interacted with, however old the shot', () => {
+    // K12's holds came two to six ticks after a shot, so the capture cannot tell a window from the
+    // pointer. Mod Kieren's rule (npc-combat-movement.md) has no window: what ends the hold is an
+    // interaction with another NPC.
+    expect(CAPTURE_K12.objectClickHold.longestTicksSinceTheShot).toBe(6);
+    const run = startTraceRun({ name: 'object-pointer', seed: 5 });
     while (run.nextTick() <= 0) run.step();
     run.step([attack()]);
+    while (run.nextTick() <= 6) run.step();
     const boss = run.world.getNpc(GRAARDOR_ACTOR_ID);
     const player = run.world.getPlayer();
     if (!boss || !player) throw new Error('No fight');
-    const shotTick = boss.combat.retaliation?.lastIncomingLaunchTick ?? Number.NaN;
-    expect(shotTick).toBe(run.world.tick);
-    boss.combat.targetId = player.id;
-    player.attackTarget = null;
-    player.attackInteractionActive = false;
-    player.pendingLocInteraction = BANDOS_ALTAR_KEY;
-    player.position = [boss.position[0] + 1, boss.position[1] + 1];
-    expect(isNpcMovementSuppressed(boss, player, shotTick + OBJECT_CLICK_HOLD_WINDOW_TICKS)).toBe(true);
-    expect(isNpcMovementSuppressed(boss, player, shotTick + OBJECT_CLICK_HOLD_WINDOW_TICKS + 1)).toBe(false);
+    const holdsUnder = (): boolean => {
+      boss.combat.targetId = player.id;
+      player.attackTarget = null;
+      player.attackInteractionActive = false;
+      player.pendingLocInteraction = BANDOS_ALTAR_KEY;
+      player.position = [boss.position[0] + 1, boss.position[1] + 1];
+      return isNpcMovementSuppressed(boss, player, run.world.tick + 100);
+    };
+    expect(player.lastInteractedNpcId).toBe(GRAARDOR_ACTOR_ID);
+    expect(holdsUnder()).toBe(true);
+
+    player.position = [...BANDOS_PLAYER_START] as Coordinate;
+    player.pendingLocInteraction = undefined;
+    run.step([attack('steelwill')]);
+    expect(player.lastInteractedNpcId).toBe(sergeantActorId('steelwill'));
+    expect(holdsUnder()).toBe(false);
   });
 });
 
@@ -764,21 +786,217 @@ describe('General Graardor: reset and determinism', () => {
     expect(labels).toEqual(['GeneralGraardor', 'SergeantStrongstack', 'SergeantSteelwill', 'SergeantGrimspike']);
     expect(encounter.getNpcDamageSourceLabel()).toBe('GeneralGraardor');
   });
+});
 
-  it('ends in victory a few ticks after his death and leaves the sergeants standing', () => {
-    const encounter = new BandosEncounter(undefined, 3);
-    const run = startTraceRun({ name: 'kill', seed: 3 });
-    void encounter;
-    while (run.nextTick() <= 5) run.step(run.nextTick() === 1 ? [pray('missiles'), attack()] : []);
-    const boss = run.world.getNpc(GRAARDOR_ACTOR_ID);
-    if (!boss) throw new Error('No boss');
-    boss.vitals.hp = 1;
-    let guard = 0;
-    while (run.engine.getEncounterOutcome().phase === 'active' && guard++ < 40) run.step([attack()]);
-    expect(run.engine.getEncounterOutcome().phase).not.toBe('active');
-    for (let i = 0; i < 6; i++) run.step();
-    expect(run.engine.getEncounterOutcome().phase).toBe('victory');
-    expect(SERGEANT_NAMES.every((sergeant) => run.world.getNpc(sergeantActorId(sergeant))?.alive)).toBe(true);
+describe('General Graardor: victory after the clean-up (policy 11)', () => {
+  const SERGEANT_IDS = SERGEANT_NAMES.map(sergeantActorId);
+  const EVERY_ENEMY = [GRAARDOR_ACTOR_ID, ...SERGEANT_IDS];
+  const worldOf = (engine: SimulationEngine) => Reflect.get(engine, 'worldState') as WorldState;
+  const phase = (engine: SimulationEngine) => engine.getEncounterOutcome().phase;
+  const stage = (engine: SimulationEngine) => {
+    const snapshot = engine.getEncounterSnapshot();
+    if (snapshot.kind !== 'bandos') throw new Error(`Expected a Bandos snapshot, got ${snapshot.kind}`);
+    return snapshot.state.stage;
+  };
+  const living = (world: WorldState) =>
+    world
+      .getNpcs()
+      .filter((npc) => npc.alive)
+      .map((npc) => npc.id);
+
+  /** Queues a hit for all of `npcId`'s hitpoints, landing on the next tick, as a shot in the air would. */
+  function queueKill(engine: SimulationEngine, npcId: string): void {
+    const world = worldOf(engine);
+    const player = world.getPlayer();
+    const npc = world.getNpc(npcId);
+    if (!player || !npc) throw new Error(`No player or no ${npcId}`);
+    enqueueEnginePendingHit(engine, {
+      sourceId: player.id,
+      targetId: npc.id,
+      style: 'range',
+      attackKind: 'range_arrow',
+      launchTick: world.tick - 1,
+      impactTick: world.tick + 1,
+      rolledDamage: npc.vitals.hp,
+      accuracySucceeded: true,
+    });
+  }
+
+  /** A run with every enemy out: the sergeants appear on T4 and act from T5. */
+  function intoTheFight(mechanics: Partial<MechanicsConfig> = {}): TraceRun {
+    const run = startTraceRun({ name: 'clean-up', seed: 1, mechanics });
+    while (run.nextTick() <= TRACE_SERGEANT_SPAWN_OFFSET_TICKS + 1) run.step();
+    return run;
+  }
+
+  it.each([
+    ['Graardor first', EVERY_ENEMY],
+    ['the sergeants first', [...SERGEANT_IDS, GRAARDOR_ACTOR_ID]],
+  ])('is won once, four ticks after the last enemy dies, with %s (Infinite Health on)', (_order, order) => {
+    const run = intoTheFight();
+    expect(living(run.world)).toEqual(EVERY_ENEMY);
+    const phases: string[] = [];
+    const step = () => {
+      run.step();
+      phases.push(phase(run.engine));
+    };
+    for (const npcId of order.slice(0, -1)) {
+      queueKill(run.engine, npcId);
+      step();
+      expect(run.world.getNpc(npcId)?.alive ?? false).toBe(false);
+    }
+    // Not won while one of them lives, however long it takes.
+    for (let tick = 0; tick < 20; tick++) step();
+    expect(living(run.world)).toEqual([order.at(-1)]);
+    expect(phases.every((value) => value === 'active')).toBe(true);
+    expect(stage(run.engine)).toBe('fight');
+
+    queueKill(run.engine, order.at(-1) as string);
+    step();
+    const decisiveTick = run.world.tick;
+    expect(run.engine.getEncounterOutcome()).toEqual({
+      phase: 'resolving',
+      decisiveTick,
+      completionTick: decisiveTick + 4,
+      primaryActorId: GRAARDOR_ACTOR_ID,
+      completionActorIds: EVERY_ENEMY,
+    });
+    expect(stage(run.engine)).toBe('defeated');
+    for (let tick = 0; tick < 6; tick++) step();
+    // The engine stops on the victory: one transition into it, on the fourth tick, and no tick after.
+    expect(run.world.tick).toBe(decisiveTick + 4);
+    expect(run.engine.canAdvance()).toBe(false);
+    expect(phases.filter((value, index) => value !== phases[index - 1])).toEqual(['active', 'resolving', 'victory']);
+    expect(run.engine.getEncounterOutcome()).toMatchObject({ phase: 'victory', decisiveTick });
+  });
+
+  it('times the victory screen to the full clear and counts the damage on every enemy', () => {
+    const run = intoTheFight();
+    const totalHp = EVERY_ENEMY.reduce((sum, id) => sum + (run.world.getNpc(id)?.vitals.maxHp ?? 0), 0);
+    queueKill(run.engine, GRAARDOR_ACTOR_ID);
+    run.step();
+    for (let tick = 0; tick < 30; tick++) run.step();
+    for (const id of SERGEANT_IDS) queueKill(run.engine, id);
+    run.step();
+    const decisiveTick = run.world.tick;
+    for (let tick = 0; tick < 4; tick++) run.step();
+    const stats = deriveVictoryStats(run.engine.getState());
+    const seconds = Math.floor((decisiveTick * 600) / 1000);
+    expect(stats).toMatchObject({
+      killTime: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+      damageDealt: totalHp,
+    });
+  });
+
+  it.each([true, false])('keeps the sergeants attacking after Graardor dies (Graardor attacks %s)', (bossAttacks) => {
+    const run = intoTheFight({ [BANDOS_BOSS_ATTACKS_KEY]: bossAttacks });
+    queueKill(run.engine, GRAARDOR_ACTOR_ID);
+    run.step();
+    expect(run.world.getNpc(GRAARDOR_ACTOR_ID)?.alive).toBe(false);
+    const rows = Array.from({ length: 20 }, () => run.step());
+    const attackers = new Set(rows.flatMap((row) => row.launches.map((launch) => launch.source)));
+    expect([...attackers].sort()).toEqual([...SERGEANT_NAMES].sort());
+    expect(rows.flatMap((row) => row.impacts).length).toBeGreaterThan(0);
+    expect(phase(run.engine)).toBe('active');
+  });
+
+  it('with Sergeants off, is won four ticks after Graardor dies', () => {
+    const run = intoTheFight({ [BANDOS_SERGEANTS_KEY]: false });
+    expect(living(run.world)).toEqual([GRAARDOR_ACTOR_ID]);
+    queueKill(run.engine, GRAARDOR_ACTOR_ID);
+    run.step();
+    const decisiveTick = run.world.tick;
+    expect(run.engine.getEncounterOutcome()).toMatchObject({
+      phase: 'resolving',
+      completionTick: decisiveTick + 4,
+      completionActorIds: [GRAARDOR_ACTOR_ID],
+    });
+    for (let tick = 0; tick < 4; tick++) run.step();
+    expect(phase(run.engine)).toBe('victory');
+    expect(run.world.tick).toBe(decisiveTick + 4);
+  });
+
+  it('brings nothing back during a clean-up longer than the respawn timer', () => {
+    const run = intoTheFight();
+    for (const id of [GRAARDOR_ACTOR_ID, sergeantActorId('strongstack'), sergeantActorId('steelwill')]) {
+      queueKill(run.engine, id);
+    }
+    run.step();
+    const grimspike = sergeantActorId('grimspike');
+    for (let tick = 0; tick < BANDOS_NORMAL_RESPAWN_TICKS + 20; tick++) {
+      run.step();
+      expect(living(run.world)).toEqual([grimspike]);
+    }
+    expect(phase(run.engine)).toBe('active');
+    queueKill(run.engine, grimspike);
+    run.step();
+    expect(phase(run.engine)).toBe('resolving');
+  });
+
+  it('restarts mid-clean-up into a clean attempt, with the setup chosen for it', () => {
+    const run = intoTheFight();
+    queueKill(run.engine, GRAARDOR_ACTOR_ID);
+    run.step();
+    // Into the clean-up until a sergeant's attack is in the air and Graardor's death is playing.
+    for (let tick = 0; tick < 10 && run.world.pendingHits.length === 0; tick++) run.step();
+    expect(run.world.pendingHits.length).toBeGreaterThan(0);
+    expect(run.world.getNpc(GRAARDOR_ACTOR_ID)?.alive).toBe(false);
+
+    run.engine.setMechanicsConfig({
+      ...run.engine.getMechanicsConfig(),
+      [BANDOS_SERGEANTS_KEY]: false,
+      [BANDOS_APPEARANCE_KEY]: 'south_east',
+    });
+    run.engine.reset([...BANDOS_PLAYER_START] as Coordinate);
+    const fresh = worldOf(run.engine);
+    expect(fresh.tick).toBe(0);
+    expect(fresh.getNpcs()).toEqual([]);
+    expect(fresh.pendingHits).toEqual([]);
+    expect(run.engine.getEncounterOutcome()).toEqual({ phase: 'active' });
+    expect(stage(run.engine)).toBe('lead_in');
+
+    const t0 = run.encounter.bossSpawnTick;
+    const advance = () => run.engine.advanceTick([...BANDOS_PLAYER_START] as Coordinate);
+    while (fresh.tick < t0) advance();
+    const [eastX, eastY] = GRAARDOR_APPEARANCE_OFFSETS.south_east;
+    expect(fresh.getNpc(GRAARDOR_ACTOR_ID)?.position).toEqual([GRAARDOR_SPAWN[0] + eastX, GRAARDOR_SPAWN[1] + eastY]);
+    while (fresh.tick < t0 + TRACE_SERGEANT_SPAWN_OFFSET_TICKS + 1) advance();
+    expect(fresh.getNpcs().map((npc) => npc.id)).toEqual([GRAARDOR_ACTOR_ID]);
+    queueKill(run.engine, GRAARDOR_ACTOR_ID);
+    advance();
+    expect(run.engine.getEncounterOutcome()).toMatchObject({
+      phase: 'resolving',
+      decisiveTick: fresh.tick,
+      completionActorIds: [GRAARDOR_ACTOR_ID],
+    });
+  });
+
+  it('ends the attempt if the player dies in the clean-up, even on the tick the last sergeant falls', () => {
+    const run = intoTheFight({ infiniteHealth: false });
+    for (const id of [GRAARDOR_ACTOR_ID, sergeantActorId('strongstack'), sergeantActorId('steelwill')]) {
+      queueKill(run.engine, id);
+    }
+    run.step();
+    const grimspike = sergeantActorId('grimspike');
+    const player = run.world.getPlayer();
+    if (!player) throw new Error('No player');
+    queueKill(run.engine, grimspike);
+    enqueueEnginePendingHit(run.engine, {
+      sourceId: grimspike,
+      targetId: player.id,
+      style: 'range',
+      attackKind: 'range_arrow',
+      launchTick: run.world.tick - 1,
+      impactTick: run.world.tick + 1,
+      rolledDamage: player.vitals.hp,
+      accuracySucceeded: true,
+      sourceDeathPolicy: 'persist',
+    });
+    run.step();
+    expect(player.alive).toBe(false);
+    expect(run.world.getNpc(grimspike)?.alive).toBe(false);
+    expect(phase(run.engine)).toBe('active');
+    expect(run.engine.canAdvance()).toBe(false);
   });
 });
 

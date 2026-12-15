@@ -1205,7 +1205,7 @@ export function openInfernoReplay(window: InfernoWindow): InfernoReplaySession {
         const simId = lifeToSim.get(notice.target);
         const npc = simId ? world.getNpc(simId) : undefined;
         if (!npc) continue;
-        notifyNpcOfPlayerAttack(npc, 'player', {
+        notifyNpcOfPlayerAttack(npc, {
           sourceId: player.id,
           launchTick: simTick(notice.launch),
           impactTick: simTick(notice.impact),

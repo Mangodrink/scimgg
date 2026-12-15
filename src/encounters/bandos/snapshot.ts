@@ -1,5 +1,6 @@
 import type { GraardorAttackStyle } from '../../npcs/bandos/graardor';
 
+/** `fight` lasts until Graardor and every sergeant the run spawned are dead; then `defeated`. */
 export type BandosStage = 'lead_in' | 'fight' | 'defeated';
 
 /**

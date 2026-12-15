@@ -92,7 +92,10 @@ export interface EngineRunBootstrap {
 // Version 30: the Blue Moon spear (28988) attacks with Bladed Staff styles and has Break Shackles,
 // and its Last Man Standing copy (29849) takes the styles without the special; an imported setup
 // could already carry either, which attacked as if unarmed before. Version 29 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 30;
+// Version 31: a red-X interaction holds the NPC the player stands under only if it is the NPC the
+// player last attacked or clicked an option on, so a pending Take no longer holds any NPC, and a
+// scenery-object click joins the red-X interactions. Version 30 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 31;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

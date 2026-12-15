@@ -3287,12 +3287,20 @@ export class SimulationEngine {
         case 'unequip_ammo':
         case 'unequip_quiver_ammo':
           this.applyEquipmentOp(op, attackOpSeen);
+          // Any click on an inventory item calls off an object the player was walking to use, whether
+          // or not the item op then goes through; the walk goes on. Equipment-tab clicks (the unequip
+          // ops) do not (osrs-docs, Entity Interactions). An object clicked after this op stands.
+          if (op.type === 'equip' || op.type === 'equip_ammo') player.pendingLocInteraction = undefined;
           break;
         case 'use_item':
           tracklessItemUsed = this.applyItemOp(op, attackOpSeen, tracklessItemUsed);
+          player.pendingLocInteraction = undefined;
           break;
         case 'drop_item':
           this.applyDropOp(op, tick);
+          // Drop is an inventory click too: it calls off the object click as eating does, but keeps the
+          // attack (queueDropItem) and the walk.
+          player.pendingLocInteraction = undefined;
           break;
         case 'special_attack_toggle':
           if (
@@ -3332,6 +3340,7 @@ export class SimulationEngine {
             player.pendingItemPickup = null;
             player.pendingLocInteraction = undefined;
             player.pendingNpcInteraction = op.targetId;
+            player.lastInteractedNpcId = op.targetId;
           }
           break;
         case 'loc_interaction':
@@ -3658,9 +3667,6 @@ export class SimulationEngine {
       } else {
         player.attackTarget = null;
       }
-      // Wielding likewise calls off an object the player was walking to use, though the walk goes
-      // on. An object clicked after this op in the same tick stands; a refused equip never gets here.
-      player.pendingLocInteraction = undefined;
     }
   }
 
@@ -3872,10 +3878,6 @@ export class SimulationEngine {
     if (!attackOpSeen) {
       player.attackTarget = null;
     }
-    // An object the player was walking to use is called off only by an item that was used up or did
-    // something. A saturated heart on its own cooldown and an empty vial reach here doing neither.
-    // The attack-target clear above stays as it is: recorded runs depend on it.
-    if (def.consume.type !== 'none' || effectApplied) player.pendingLocInteraction = undefined;
 
     if (def.playerGraphic !== undefined && effectApplied) {
       this.tickEvents.emit({

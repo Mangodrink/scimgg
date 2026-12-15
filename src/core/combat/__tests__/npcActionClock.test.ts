@@ -152,7 +152,7 @@ describe('NPC absolute action clock', () => {
           scheduleNpcAction(npc.combat, tick, npc.combat.attackSpeed);
         }
         if (tick === hit.launchTick) {
-          notifyNpcOfPlayerAttack(npc, 'player', { ...hit, sourceId: 'player' });
+          notifyNpcOfPlayerAttack(npc, { ...hit, sourceId: 'player' });
         }
       }
 
@@ -173,7 +173,7 @@ describe('NPC absolute action clock', () => {
         scheduleNpcAction(npc.combat, tick, npc.combat.attackSpeed);
       }
       if (tick === 3) {
-        notifyNpcOfPlayerAttack(npc, 'player', {
+        notifyNpcOfPlayerAttack(npc, {
           sourceId: 'player',
           launchTick: tick,
           impactTick: tick,

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
 import { chooseWeighted } from '../../core/decisionRandom';
-import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/encounters/outcome';
+import { AllDefeatedVictory, type EncounterOutcome } from '../../core/encounters/outcome';
 import type { EncounterSnapshot } from '../../core/encounters/snapshot';
 import type {
   Encounter,
@@ -156,7 +156,12 @@ export class BandosEncounter implements Encounter {
   private schedule: BandosRunSchedule;
   private appearance: GraardorAppearance | 'mixed' = 'spawn';
   private npcDefinitions: NpcDefinitionCollection;
-  private outcome: EncounterOutcome = ACTIVE_ENCOUNTER_OUTCOME;
+  /** Policy 11: won once Graardor and every sergeant the run spawns are dead. */
+  private readonly victory = new AllDefeatedVictory({
+    primaryActorId: GRAARDOR_ACTOR_ID,
+    otherRequiredActorIds: () => (this.sergeantsEnabled ? SERGEANT_NAMES.map(sergeantActorId) : []),
+    delayTicks: BANDOS_VICTORY_DELAY_TICKS,
+  });
   private stage: BandosStage = 'lead_in';
   private bossAttacksEnabled = true;
   private sergeantsEnabled = true;
@@ -219,7 +224,7 @@ export class BandosEncounter implements Encounter {
     ).encounterSeed;
     this.random = mulberry32(this.encounterSeed);
     this.schedule = drawRunSchedule(this.encounterSeed);
-    this.outcome = ACTIVE_ENCOUNTER_OUTCOME;
+    this.victory.reset();
     this.stage = 'lead_in';
     this.bossAttacksEnabled = true;
     this.lastBossAttack = null;
@@ -246,8 +251,8 @@ export class BandosEncounter implements Encounter {
     if (this.tickAttacks.tick !== ctx.tick) this.tickAttacks = { tick: ctx.tick, boss: [], sergeants: [] };
   }
 
+  /** The sergeants fight on after Graardor's death, as in K12, until each is killed (policy 11). */
   processNpcTick(actor: NpcActor, ctx: EncounterContext, _mechanics: Partial<MechanicsConfig>): EncounterTickResult {
-    if (this.stage === 'defeated') return { environmentalDamages: [] };
     return this.npcDefinitions.tick(actor, this.toDefinitionContext(ctx));
   }
 
@@ -255,10 +260,10 @@ export class BandosEncounter implements Encounter {
    * The spawn schedule. Actors added here, after every NPC's turn, are in the tick's snapshot and
    * can be clicked, and take their first turn on the next tick (docs/architecture/encounters.md,
    * Spawning and removing actors). So T0 is the tick the boss is first visible and targetable, a
-   * click made on seeing him reaches the engine on T1, and his first step is on T1.
+   * click made on seeing him reaches the engine on T1, and his first step is on T1. Each spawn has
+   * its one tick, so nothing respawns within a run, however long the clean-up after Graardor takes.
    */
   completeNpcBand(ctx: EncounterContext, _mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
-    if (this.stage === 'defeated') return [];
     const playerId = ctx.world.getPlayer()?.id ?? null;
     if (ctx.tick === this.bossSpawnTick && !ctx.world.getNpc(GRAARDOR_ACTOR_ID)) {
       ctx.spawnNpc(
@@ -294,25 +299,12 @@ export class BandosEncounter implements Encounter {
   }
 
   processPostTick(ctx: EncounterContext, _mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
-    if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick) {
-      this.outcome = { ...this.outcome, phase: 'victory' };
-    }
+    this.victory.advance(ctx.tick);
     return [];
   }
 
   onNpcDefeated(defeat: EncounterNpcDefeat, _ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
-    if (defeat.npcId !== GRAARDOR_ACTOR_ID || this.stage === 'defeated') return;
-    // The kill ends the run; the sergeants are left standing, as they are in the room.
-    this.stage = 'defeated';
-    if (ownership === 'encounter-owned') {
-      this.outcome = {
-        phase: 'resolving',
-        decisiveTick: defeat.tick,
-        completionTick: defeat.tick + BANDOS_VICTORY_DELAY_TICKS,
-        primaryActorId: defeat.npcId,
-        completionActorIds: [defeat.npcId],
-      };
-    }
+    if (this.victory.recordDefeat(defeat, ownership)) this.stage = 'defeated';
   }
 
   acceptsInput(input: EncounterInput, _ctx: EncounterEngineContext): boolean {
@@ -367,7 +359,7 @@ export class BandosEncounter implements Encounter {
   }
 
   getOutcome(): EncounterOutcome {
-    return this.outcome;
+    return this.victory.getOutcome();
   }
 
   getDefaultMechanicsConfig(): Partial<MechanicsConfig> {

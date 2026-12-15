@@ -21,45 +21,44 @@ Movement stopping and NPC attacks share `hasNpcAttackReach`: non-overlapping foo
 configured reach, and target-to-attacker LOS. Overlapping combat targets instead cause one
 random cardinal escape attempt. Binds and the [Red-X][wiki-red-x] hold suppress this before it
 consumes randomness. The hold applies while the NPC is targeting the player, the player stands
-under its footprint, and the player's current red-X interaction does not target another NPC. In
-the simulator that interaction is a pending Take, a pending click on a
+under its footprint, the player is attempting any interaction, and the NPC is the one the player
+last interacted with (`PlayerActor.lastInteractedNpcId`). The interaction need not be with that NPC:
+in the simulator it is a pending Take, a pending click on a
 [usable scenery object](./encounters.md#scenery-objects-the-player-can-use), a pending talk-to, or
-else an attack (a manual cast included) that eating, equipping or drinking has not canceled. A Take
-or an object click is the newest of these (an attack or talk click clears it, and the UI drops the
-attack before queueing it). A Take holds the NPC whatever the player attacked before. An object
-click holds only an NPC the player has recently attacked: one whose retaliation record shows an
-attack by the player launched no more than `OBJECT_CLICK_HOLD_WINDOW_TICKS` (8, the in-combat
-window) ago; any other NPC steps off. Eating, drinking or wielding calls an object click off as it
-does an attack. An attack or talk-to holds only its own target: an NPC the player stands under
-while attacking a different NPC is not held and steps off. A walk click ends every interaction. It
-gates every movement path through `isNpcMovementSuppressed`; Warband NPCs opt out with
-`movesWithAttackerUnder`. A bind is either a timed window
+an attack (a manual cast included) that eating, equipping or drinking has not canceled. The
+last-interacted NPC is set when the player's attack click on an NPC registers (not when the attack
+launches: the player is interacting from the click on) and when an NPC-option click is accepted.
+Walking, eating, Take and object clicks keep it; a thrall's attacks, credited to the player, never
+set it; a new run starts without one, and it is forgotten when that NPC is removed from the world.
+So an NPC the player stands under while attacking or talking to a different NPC is not held and
+steps off, and a Take or object click holds only the NPC the player last attacked or talked to. A
+walk click ends every interaction. It gates every movement path through `isNpcMovementSuppressed`;
+Warband NPCs opt out with `movesWithAttackerUnder`. A bind is either a timed window
 (`NpcDebuffs.boundFromTick`/`boundUntilTick`, from Ice spells and binding specials) or an
 encounter-owned open-ended bind (`NpcActor.indefinitelyBound`, phase-3 Yama:
 [Yama facts](../encounters/yama-facts-spec.md#bind-and-release)) that only `releaseNpcBinding` ends.
 
-Sources: the [Wiki][wiki-red-x] describes the hold as any red-X interaction, such as clicking a
-dropped item, while in combat with the monster, and maintainer observation in game confirms that
-red-X actions not aimed at an NPC hold it. The exception for another NPC comes from the Wiki's
-"monster in question" ("have recently attacked said monster") and from the captures. In Fortis
-Colosseum B:2102 ([capture index][colosseum-captures]) the player stands under a serpent shaman
-that targets them and sends `opnpc2` on a javelin colossus, and the shaman steps west off them
-that tick (C:1686 is the same with a javelin colossus left by a player attacking a warband
-archer). In the Inferno, P t2858, t5128 and t8809 ([capture index][inferno-captures]) a Jal-ImKot
-resurfaces onto a player who stands still shooting a Jal-Xil (a Jal-Zek at t5128), and steps off
-at up+3. RSMod's [overlap branch][overlap] holds while the player has any interaction, other NPCs
-included, with a TODO that the rule has changed; the captures take precedence for that case.
-
-The object click's condition is the Wiki's "have recently attacked said monster" again, from a
-General Graardor capture ([facts spec](../encounters/bandos-facts-spec.md), K12): with an altar or
-door click in force, Graardor, shot two to six ticks earlier, stayed under the player on 136 of 136
-ticks, and a sergeant the player had not attacked stepped off on 44 of 44. The engagement is
-recorded at the attack's launch (`lastIncomingLaunchTick`): the first hold of each kill comes
-before the first arrow lands. Only an attack the player launched counts: a thrall's, though
-credited to the player, does not extend the window ([Bandos policy](../encounters/bandos-policy.md)
-§2). The capture bounds "recently" only from below, at six ticks, so the
-window's end is simulator policy. It has no Take, so the Take rule above is unchanged; the same
-condition may apply to it ([open question 13](../encounters/bandos-open-questions.md)).
+Sources: Jagex's Mod Kieren described the engine rule in October 2022 ([reddit][kieren-rule]): an
+NPC trying to interact with the player is told to stand still rather than move towards them when
+the player is attempting to interact with something, but only if it is the NPC the player last
+interacted with; the code checks for any interaction, not one with the same NPC. That month's
+update had tweaked the behavior, and the tweak was reverted ([Mod Kieren][kieren-revert]: "we are
+reverting these changes ASAP"). The [Wiki][wiki-red-x] describes the hold as any red-X interaction,
+such as clicking a dropped item, while in combat with the monster. RSMod at
+[`80f22bf`][rsmod-under] (ISC), which reconstructs the 2020 behavior without the last-NPC check,
+corroborates the rest: its `NpcUnderTargetInteractionProcessorTest` keeps re-clicking a crate while
+under an NPC, which neither moves nor attacks, and steps off once the interaction stops. The
+captures agree with the last-NPC check. In Fortis Colosseum B:2102
+([capture index][colosseum-captures]) the player stands under a serpent shaman that targets them
+and sends `opnpc2` on a javelin colossus, and the shaman steps west off them that tick (C:1686 is
+the same with a javelin colossus left by a player attacking a warband archer). In the Inferno, P
+t2858, t5128 and t8809 ([capture index][inferno-captures]) a Jal-ImKot resurfaces onto a player who
+stands still shooting a Jal-Xil (a Jal-Zek at t5128), and steps off at up+3. In a General Graardor
+capture ([facts spec](../encounters/bandos-facts-spec.md), K12), with an altar or door click in
+force, Graardor, the NPC last shot, stayed under the player on 136 of 136 ticks, and a sergeant the
+player had not attacked stepped off on 44 of 44. What else sets or clears the last-interacted NPC
+in the game (an NPC attacking the player with auto-retaliate on, an item used on an NPC, its
+death) is not documented ([Bandos open question 13](../encounters/bandos-open-questions.md)).
 
 Immediately before each NPC's movement, after that actor's hit and timer stages, the engine
 samples footprint overlap with its live combat target. The sample is taken in that actor's turn,
@@ -182,5 +181,8 @@ these movement decisions. License notices for these references are in
 [wiki]: https://oldschool.runescape.wiki/w/Monster?oldid=15264774#Combat_features
 [wiki-pathfinding]: https://oldschool.runescape.wiki/w/Pathfinding?oldid=14947485#The_checkpoint_tiles_and_destination_tile
 [wiki-red-x]: https://oldschool.runescape.wiki/w/Red-X?oldid=15144408
+[kieren-rule]: https://www.reddit.com/r/2007scape/comments/y16vqg/fix_red_x_please/irvnvwd/
+[kieren-revert]: https://www.reddit.com/r/2007scape/comments/y196o7/psa_red_x_methods_do_not_currently_work/
+[rsmod-under]: https://github.com/rsmod/rsmod/commit/80f22bf97381be62e99f3b9d0041a62dac27c133
 [colosseum-captures]: ../encounters/fortis-colosseum-facts-spec.md#sources
 [inferno-captures]: ../encounters/inferno-facts-spec.md

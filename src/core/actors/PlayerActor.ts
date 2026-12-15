@@ -84,6 +84,13 @@ export interface PlayerActor extends ActorBase {
    * NPC the player stands under, and any walk, attack, talk or Take click replaces it.
    */
   pendingLocInteraction?: string;
+  /**
+   * The NPC the player last chose to interact with: the target of their latest accepted attack or
+   * NPC-option click. Only that NPC can be held by a red-X interaction (`npcCombatMovement.ts`).
+   * Walking, eating and object clicks keep it; a thrall's attacks never set it; a new run starts
+   * without one.
+   */
+  lastInteractedNpcId?: ActorId;
   activeEffects: EffectTimer[];
   /** Whether the quick-prayer set is engaged (OSRS varbit 4103, `QUICKPRAYER_ACTIVE`). */
   quickPrayersActive: boolean;

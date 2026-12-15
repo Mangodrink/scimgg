@@ -16,6 +16,7 @@ import type {
   EncounterCompletionOwnership,
   EncounterContext,
   EncounterEngineRules,
+  EncounterInput,
   EncounterNpcDefeat,
   EncounterPlayerAttackContext,
   EncounterPlayerAttackInfo,
@@ -28,7 +29,7 @@ import type {
 } from '../core/encounters/types';
 import { TickEvents } from '../core/events/TickEvents';
 import { isCoreEvent } from '../core/events/types';
-import { reviveNpc } from '../core/npcDeath';
+import { recordNpcLethalTransition, reviveNpc } from '../core/npcDeath';
 import { createNpcStepOccupancyPredicate } from '../core/npcOccupancy';
 import { createNpcDefinition, NpcDefinitionCollection } from '../core/npcs';
 import { VENOM_THRESHOLD } from '../core/poison';
@@ -2365,8 +2366,8 @@ describe('SimulationEngine', () => {
   describe('Red-X: a red-X interaction from underneath suppresses NPC movement', () => {
     // 5x5 NPC at [10,10] (footprint [10,10]-[14,14]) whose moveNpcs always steps its SW
     // corner east to [11,10] and targets the player. Red-X stalls that step only when the
-    // player is BOTH under the footprint AND has an active red-X interaction that does not
-    // target another NPC (an attack on this one, or a pending Take).
+    // player is BOTH under the footprint AND has an active red-X interaction (with anything),
+    // AND this is the NPC the player last interacted with (Mod Kieren, 2022).
     const makeRedXEngine = (opts: { attack: boolean; under: boolean }): SimulationEngine => {
       const npc: NpcActor = { ...createTrackingNpc([10, 10], 0), size: 5 };
       const testEngine = new SimulationEngine({
@@ -2420,6 +2421,58 @@ describe('SimulationEngine', () => {
       expect(npcPosition(testEngine)).toEqual([11, 10]); // moved
     });
 
+    /**
+     * The player under the tracking NPC and attacking it, with a second NPC to the east that is
+     * then removed (a click buffered past its removal), dead on its kill tick, or attack-blocked.
+     */
+    const makeStaleClickEngine = (other: 'removed' | 'dead' | 'attack-blocked'): SimulationEngine => {
+      const npc: NpcActor = { ...createTrackingNpc([10, 10], 0), size: 5 };
+      const second: NpcActor = { ...createTrackingNpc([20, 10], 0), id: 'other-npc', role: 'minion' };
+      class TwoNpcEncounter extends TrackingNpcEncounter {
+        override createNpcs(): NpcActor[] {
+          return [...super.createNpcs(), second];
+        }
+      }
+      const testEngine = new SimulationEngine({ encounter: new TwoNpcEncounter(npc, [[11, 10]]), startPos: [12, 12] });
+      testEngine.setAttackTarget(npc.id);
+      const world = getWorldState(testEngine);
+      const registered = world.getNpc(second.id);
+      if (!registered) throw new Error('No second NPC');
+      if (other === 'removed') world.removeActor(second.id);
+      else if (other === 'dead') recordNpcLethalTransition(registered, world.tick, 'hit-queue');
+      else registered.attackBlockedUntilTick = world.tick + 100;
+      return testEngine;
+    };
+
+    it.each([
+      'removed',
+      'dead',
+      'attack-blocked',
+    ] as const)('lets the NPC move, still the one last interacted with, after an attack click on another NPC that is %s', (other) => {
+      const testEngine = makeStaleClickEngine(other);
+
+      testEngine.applyAction({ type: 'attackTarget', targetId: 'other-npc' });
+      testEngine.advanceTick([12, 12]);
+
+      // The click dropped the attack on the tracking NPC and started none: no interaction holds it.
+      expect(getWorldState(testEngine).getPlayer()).toMatchObject({
+        attackTarget: null,
+        attackInteractionActive: false,
+        lastInteractedNpcId: 'tracking-npc',
+      });
+      expect(npcPosition(testEngine)).toEqual([11, 10]);
+    });
+
+    it('takes a manual cast on an NPC on its kill tick as an interaction with it', () => {
+      const testEngine = makeStaleClickEngine('dead');
+
+      testEngine.applyAction({ type: 'manualCast', targetId: 'other-npc', spellName: 'Ice Barrage' });
+      testEngine.advanceTick([12, 12]);
+
+      expect(getWorldState(testEngine).getPlayer()?.lastInteractedNpcId).toBe('other-npc');
+      expect(npcPosition(testEngine)).toEqual([11, 10]);
+    });
+
     // The fixture NPC keeps targeting the player after the Take clears the player's attack.
     const placePile = (testEngine: SimulationEngine, position: Coordinate): string => {
       const world = getWorldState(testEngine);
@@ -2453,7 +2506,7 @@ describe('SimulationEngine', () => {
       expect(npcPosition(testEngine)).toEqual([11, 10]);
     });
 
-    it('holds the NPC through a Take that replaces an attack on a different NPC', () => {
+    it('lets the NPC move through a Take that replaces an attack on a different NPC, the one last interacted with', () => {
       const testEngine = makeOtherTargetEngine();
       const pileTile: Coordinate = [14, 12];
       const pileId = placePile(testEngine, pileTile);
@@ -2461,8 +2514,58 @@ describe('SimulationEngine', () => {
       take(testEngine, pileId);
       testEngine.advanceTick(pileTile);
 
+      expect(getWorldState(testEngine).getPlayer()).toMatchObject({ lastInteractedNpcId: 'other-npc' });
       expect(getWorldState(testEngine).getPlayer()?.pendingItemPickup).not.toBeNull();
+      expect(npcPosition(testEngine)).toEqual([11, 10]);
+    });
+
+    it('lets the NPC move through a Take when the player never interacted with it', () => {
+      const testEngine = makeRedXEngine({ attack: false, under: true });
+      const pileTile: Coordinate = [14, 12];
+      take(testEngine, placePile(testEngine, pileTile));
+
+      testEngine.advanceTick(pileTile);
+
+      expect(getWorldState(testEngine).getPlayer()?.pendingItemPickup).not.toBeNull();
+      expect(npcPosition(testEngine)).toEqual([11, 10]);
+    });
+
+    it('holds the NPC through a Take after talking to it', () => {
+      const npc: NpcActor = { ...createTrackingNpc([10, 10], 0), size: 5 };
+      class TalkingEncounter extends TrackingNpcEncounter {
+        acceptsInput(input: EncounterInput): boolean {
+          return input.kind === 'npcInteraction';
+        }
+      }
+      const testEngine = new SimulationEngine({ encounter: new TalkingEncounter(npc, [[11, 10]]), startPos: [12, 12] });
+      testEngine.applyAction({ type: 'npcInteraction', targetId: npc.id });
+      const pileTile: Coordinate = [14, 12];
+      take(testEngine, placePile(testEngine, pileTile));
+
+      testEngine.advanceTick(pileTile);
+
+      expect(getWorldState(testEngine).getPlayer()).toMatchObject({ lastInteractedNpcId: npc.id });
       expect(npcPosition(testEngine)).toEqual([10, 10]);
+    });
+
+    it('remembers the NPC last interacted with through walking and eating, until a new run or its removal', () => {
+      const testEngine = makeRedXEngine({ attack: true, under: false });
+      testEngine.setInventory([{ id: 385 }]);
+      const player = (): PlayerActor | null => getWorldState(testEngine).getPlayer();
+      expect(player()?.lastInteractedNpcId).toBe('tracking-npc');
+
+      testEngine.applyAction({ type: 'attackTarget', targetId: null });
+      testEngine.advanceTick([10, 24]);
+      testEngine.applyAction({ type: 'itemAction', inventoryIndex: 0 });
+      testEngine.advanceTick([10, 24]);
+      expect(player()).toMatchObject({ attackTarget: null, lastInteractedNpcId: 'tracking-npc' });
+
+      getWorldState(testEngine).removeActor('tracking-npc');
+      expect(player()?.lastInteractedNpcId).toBeUndefined();
+
+      const fresh = makeRedXEngine({ attack: true, under: false });
+      fresh.reset([10, 20]);
+      expect(getWorldState(fresh).getPlayer()?.lastInteractedNpcId).toBeUndefined();
     });
 
     it('releases the NPC on the tick a walk click replaces a pending Take', () => {

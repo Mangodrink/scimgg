@@ -143,7 +143,9 @@ The Wiki says healing is not possible during the red-X click. That fits food cal
 interaction off, which the simulator does, but the Wiki does not say what happens to the walk.
 
 **Simulator choice.** Both resolve on arrival and do nothing but end the interaction, with a game
-message. Eating, drinking or wielding calls the interaction off and the walk goes on. See policy 3.
+message. Any inventory item click (eating, drinking, wielding or dropping, even one that does
+nothing) calls the interaction off and the walk goes on, as osrs-docs' community research describes
+for every interaction. See policy 3.
 
 ## 9. Graardor and the sergeants in the row
 
@@ -202,33 +204,33 @@ See policy 4.
 any tile but these three. The video's tiles have been read for one respawn so far (11:53.0), where
 he is on his spawn tile: (55, 45) on T1 and (54, 44) on T2.
 
-## 13. What an object click holds, and for how long
+## 13. What an object click holds
 
-**The gap.** The red-X hold is the Wiki's: a monster does not step out from over a player who is
-"in combat with them (have recently attacked said monster)" and whose last click was a red-X one.
-K12 shows the condition matters. With an altar or door click in force, Graardor, shot two to six
-ticks earlier, stayed on 136 of 136 ticks, and a sergeant the player had not attacked stepped off
-on 44 of 44. K12 has no tick that separates the two readings further: no object click under a
-Graardor not yet attacked, none under a sergeant the player had attacked, and none more than six
-ticks after the last shot. So "recently" has a lower bound of six ticks and no upper bound. What the
-NPC does to the player does not count: Steelwill stepped off five ticks after casting at the player,
-3 times in 3.
+**Narrowed.** Jagex's Mod Kieren described the engine rule in October 2022: the NPC trying to
+interact with the player stands still, rather than moving towards them, while the player is
+attempting any interaction, but only if it is the NPC the player last interacted with. The tweak
+that month was reverted. K12 fits it: with an altar or door click in force, Graardor, the NPC last
+shot, stayed on 136 of 136 ticks, and a sergeant the player had not attacked stepped off on 44 of
+44. There is no time window: the "recently attacked" of the Wiki is the last-interacted NPC. What
+the NPC does to the player does not count: Steelwill stepped off five ticks after casting at the
+player, 3 times in 3.
 
 It decides the reference recovery, in which a player who has not shot takes his first attack on
-Shoot-Altar and clicks the altar: with no hold he steps off the player in a random direction, and
-in the simulator about one run in sixteen (two steps north) leaves him close enough to swing again.
-With a hold that did not need an attack, that recovery would be clean every time.
+Shoot-Altar and clicks the altar: Graardor is not the NPC the player last interacted with, so he
+steps off the player in a random direction, and in the simulator about one run in sixteen (two
+steps north) leaves him close enough to swing again.
 
-The shared engine's hold for a pending Take (a dropped item) holds any NPC that targets the player,
-attacked or not, on the maintainers' own observation. K12 has no Take, so that rule is left as it
-is. If the Wiki's condition is the game's, a Take would carry it too.
+**The gap.** What sets and clears the pointer beyond the player's own attack and NPC-option clicks:
+whether auto-retaliate, an item or spell used on an NPC, or Graardor's death and respawn changes it.
 
-**Simulator choice.** An object click holds an NPC only while the player's latest attack on it was
-launched no more than eight ticks ago, the engine's in-combat window. See policy 2 and
-[NPC combat movement](../architecture/npc-combat-movement.md).
+**Simulator choice.** The player's attack click on an NPC (as it registers) and an accepted
+NPC-option click set it; walking, eating, Take and object clicks keep it; a thrall's attacks do not
+set it; a new run clears it, and so does that NPC's removal from the world. The same rule holds for
+a Take. See policy 2 and [NPC combat movement](../architecture/npc-combat-movement.md).
 
-**Settles it.** An object click under Graardor nine or more ticks after the last shot at him, and a
-Take under an NPC the player has not attacked.
+**Settles the rest.** An object click under an NPC that attacked the player while auto-retaliate
+was on and the player had not clicked it, and an object click under Graardor after the player used
+an item on another NPC.
 
 ## 14. The tick Graardor disappears
 

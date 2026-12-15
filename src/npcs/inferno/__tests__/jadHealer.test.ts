@@ -373,6 +373,8 @@ describe('Jad healer independent support and engagement', () => {
     else {
       player.attackTarget = first.id;
       player.attackInteractionActive = true;
+      // What the attack click would also have set.
+      player.lastInteractedNpcId = first.id;
     }
     const random = vi.fn(() => 0.5);
 
@@ -444,7 +446,7 @@ describe('Jad healer independent support and engagement', () => {
 
   it('suppresses healing while independently fighting a nearby player', () => {
     const { first, second, parent, context } = fixture();
-    notifyNpcOfPlayerAttack(first, 'player', {
+    notifyNpcOfPlayerAttack(first, {
       sourceId: 'player',
       launchTick: -1,
       impactTick: -1,
@@ -559,7 +561,7 @@ describe('Jad healer independent support and engagement', () => {
     first.position = [24, 39];
     player.position = [25, 41];
     const registration = jadHealerDefinition.register(undefined);
-    notifyNpcOfPlayerAttack(first, 'player', {
+    notifyNpcOfPlayerAttack(first, {
       sourceId: player.id,
       launchTick: 9819,
       impactTick: 9822,
@@ -894,7 +896,7 @@ describe('Jad healer independent support and engagement', () => {
       player.position = [playerX, 42];
       // Splashes cast the tick before: each reacts on this tick.
       if (tick < 2)
-        notifyNpcOfPlayerAttack(first, 'player', {
+        notifyNpcOfPlayerAttack(first, {
           sourceId: player.id,
           launchTick: tick - 1,
           impactTick: tick + 4,
@@ -943,7 +945,7 @@ describe('Jad healer independent support and engagement', () => {
       world.tick = tick;
       player.position = [25 - gap, 42];
       if (tick === 0 || tick === 2)
-        notifyNpcOfPlayerAttack(first, 'player', {
+        notifyNpcOfPlayerAttack(first, {
           sourceId: player.id,
           launchTick: tick,
           impactTick: tick + 5,
@@ -1054,7 +1056,7 @@ describe('Jad healer independent support and engagement', () => {
   it('first swings at splat + 2 after an accurate hit (Q t4801 -> t4803)', () => {
     const { first, player, world, context } = fixture();
     const registration = jadHealerDefinition.register(undefined);
-    notifyNpcOfPlayerAttack(first, 'player', {
+    notifyNpcOfPlayerAttack(first, {
       sourceId: player.id,
       launchTick: 4799,
       impactTick: 4801,
@@ -1098,7 +1100,7 @@ describe('Jad healer independent support and engagement', () => {
     first.combat.targetId = player.id;
     first.combat.retaliation = { mode: 'standard', pending: [], lastIncomingAttackTick: -4 };
     first.combat.nextActionTick = nextActionTick;
-    notifyNpcOfPlayerAttack(first, 'player', {
+    notifyNpcOfPlayerAttack(first, {
       sourceId: player.id,
       launchTick: -1,
       impactTick: 3,

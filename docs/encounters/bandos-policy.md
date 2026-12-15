@@ -24,13 +24,14 @@ shared breadth-first route to whichever of the object's approach tiles the searc
 the three floor tiles south of the altar, or the one floor tile east of the door. A floor click on
 the same tile walks the same route with no hold.
 
-While the click is pending it counts as a red-X interaction for an NPC the player has recently
-attacked: one that is targeting the player, has the player under it, and was the target of an
-attack the player launched no more than eight ticks ago does not step away. An NPC the player has
-not attacked steps off as it would under a floor click. Captured (K12): the click held Graardor on
-136 of 136 ticks, each two to six ticks after a shot at him, and never held a sergeant the player
-had not attacked, 44 of 44. Eight ticks is the engine's in-combat window, chosen because the
-capture gives only the lower bound of six. [Open question 13.]
+While the click is pending it is a red-X interaction, which holds the NPC the player last
+interacted with: if it is targeting the player and has the player under it, it does not step away.
+Shooting Graardor makes him that NPC until the player attacks or clicks an option on another one,
+however long ago the shot was; an NPC the player has not interacted with steps off as it would
+under a floor click. This is the engine rule Mod Kieren described
+([NPC combat movement](../architecture/npc-combat-movement.md)), not a Bandos rule. Captured (K12):
+the click held Graardor on 136 of 136 ticks, each two to six ticks after a shot at him, and never
+held a sergeant the player had not attacked, 44 of 44. [Open question 13.]
 
 The route is never bent to the marked row. A door click from D (54, 51) leaves the row, as the one
 such click in K12 did; the reference lap in the tests clicks the door from Shoot-Door and the floor
@@ -42,10 +43,13 @@ Arriving on an approach tile with the click still pending ends the interaction a
 "Nothing interesting happens." Prayer is not restored and the door does not open. The method needs
 the walk and the hold, and what the objects do mid-fight is not sourced.
 
-A later walk click, attack click or click on the other object replaces the interaction. Eating,
-drinking or wielding an item calls it off, as it does an attack, and the walk goes on to the tile
-the click marked; an object clicked after the item in the same tick stands. A stun, a teleport or
-an action lock ends it. [Open question 8.]
+A later walk click, attack click or click on the other object replaces the interaction. Any click
+on an inventory item (eating, drinking, wielding or dropping) calls it off, whether or not the item
+then does anything, and the walk goes on to the tile the click marked; unequipping from the
+equipment tab does not. An object clicked after the item in the same tick stands. A stun, a teleport or an action
+lock ends it. Source: [osrs-docs, Entity Interactions](https://osrs-docs.com/docs/mechanics/entity-interactions/)
+(community research): inventory item interactions hard-cancel the active interaction, and
+equipment-tab interactions are the exception. [Open question 8.]
 
 ## 4. The respawn preset
 
@@ -170,12 +174,18 @@ settings the player can change. The simulator offers no timing assistance in the
 
 ## 11. Victory
 
-The fight is won four ticks after Graardor dies, the delay the other bosses use. The sergeants
-are left as they are and attack no more; in K12 they fight on until the player kills them.
+The fight is won four ticks after the last of its enemies dies, the delay the other bosses use:
+Graardor and the three sergeants, in any order, or Graardor alone when the run opened without
+them. The sergeants fight on after Graardor dies, as in K12, until the player kills them, so a run
+can practise the clean-up. Nothing respawns within a run, however long the clean-up takes: the
+room's respawn timer is only the preset's lead-in (policy 4). The victory screen's kill time runs
+to the last death and its damage dealt counts all four. A player killed during the clean-up loses
+the attempt, as mid-fight, even on the tick the last enemy dies.
 
 ## Practice toggles
 
 Mechanics groups two switches, both on by default. Turning off "Graardor attacks" leaves him
-chasing without attacking. Turning off "Sergeants" leaves the three sergeants out when the run
-opens, not mid-fight. A run with either off is practice, not the fight. "Graardor's spawn", also
+chasing without attacking; the sergeants still attack, the clean-up included. Turning off
+"Sergeants" leaves the three sergeants out when the run opens, not mid-fight, and the fight is then
+won on Graardor's death. A run with either off is practice, not the fight. "Graardor's spawn", also
 read as the run opens, is policy 4's choice of the tile he appears on.

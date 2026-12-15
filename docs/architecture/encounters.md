@@ -323,16 +323,35 @@ differ.
   reaches. The destination the viewport marks is `getLocInteractionDestination(key)`; the engine
   re-routes each tick and never follows a clicked tile.
 - **Hold.** A pending object click is a red-X interaction
-  ([NPC combat movement](./npc-combat-movement.md)): an NPC that is targeting the player and has
-  them under its footprint does not step off.
+  ([NPC combat movement](./npc-combat-movement.md)): the NPC the player last interacted with, if it
+  is targeting the player and has them under its footprint, does not step off.
 - **Arrival.** On the tick the player stands on an approach tile after moving, the engine clears
   the interaction and calls `onLocInteraction`. What the object does is the encounter's.
 - **Ending it early.** A walk, attack, talk or Take click, or a click on another object, replaces
-  it. Eating, drinking or wielding calls it off and the walk the client asked for goes on; an
-  object clicked later in the same tick stands. A stun, teleport or action lock ends it.
+  it. Any inventory item click (eat, drink, wield, drop), whether or not the item then does
+  anything, calls it off and the walk the client asked for goes on; unequipping from the equipment
+  tab does not ([osrs-docs](https://osrs-docs.com/docs/mechanics/entity-interactions/), community research).
+  An object clicked later in the same tick stands. A stun, teleport or action lock ends it.
 
 A floor click on an approach tile is an ordinary walk: same route, no hold, no `onLocInteraction`.
 General Graardor's altar and door use this.
+
+## Winning the fight
+
+`getOutcome()` is the encounter's: `active`, then `resolving` from the decisive tick, then
+`victory` at `completionTick`, which stops the engine and opens the victory screen. Its
+`completionActorIds` are the NPCs whose damage the victory stats count, and its `decisiveTick` is
+the kill time. Only an `encounter-owned` run sets it; `onNpcDefeated` is not called once the player
+is dead, so a death on the deciding tick loses the attempt.
+
+A fight won only when several NPCs are all dead uses
+[`AllDefeatedVictory`](../../src/core/encounters/outcome.ts): the encounter names the primary NPC,
+a callback listing the other NPCs the run requires (read at each defeat, and including any not yet
+spawned) and the delay (at least one tick); it forwards `onNpcDefeated` to `recordDefeat`, calls `advance(tick)` from
+`processPostTick`, returns `getOutcome()`, and calls `reset()` with the run. It decides once, on
+whichever required defeat comes last. Which NPCs count, and that none respawns within the run, stay
+the encounter's (General Graardor: [policy 11](../encounters/bandos-policy.md#11-victory)). The
+single-boss encounters still write their own outcome.
 
 ## Practice controls
 
